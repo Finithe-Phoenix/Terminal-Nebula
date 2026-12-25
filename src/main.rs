@@ -1,3 +1,4 @@
+mod live;
 mod pty;
 use std::{
     env,
@@ -14,7 +15,11 @@ use std::{
 };
 
 const HELP: &str =
-    "neb shell [NOMBRE] | new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
+    "neb shell [NOMBRE] | new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]
+neb session list
+neb session new|info|attach|detach|stop|capture NOMBRE
+neb session rename NOMBRE NUEVO
+Ctrl+] desconecta el cliente y deja viva la shell.";
 
 struct Session {
     dir: PathBuf,
@@ -63,14 +68,11 @@ fn run() -> io::Result<i32> {
             return Ok(0);
         }
         ("shell", 1) => return Ok(exit_code(pty::shell(&env::current_dir()?)?)),
+        ("session", _) => return live::dispatch(&args[1..], &root()?.join("live")),
         ("shell", 2) | ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
     }
-    let root = env::var_os("NEBULA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|p| p.join(".nebula")))
-        .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("define NEBULA_HOME con una ruta absoluta"))?;
+    let root = root()?;
     let store = root.join("sessions");
     fs::create_dir_all(&store)?;
     if action == "list" {
@@ -92,16 +94,7 @@ fn run() -> io::Result<i32> {
         }
         return Ok(0);
     }
-    let name = args[1].to_str().unwrap_or("");
-    if !(1..=48).contains(&name.len())
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    {
-        return Err(io::Error::other(
-            "usa 1 a 48 caracteres ASCII alfanuméricos, - o _",
-        ));
-    }
+    let name = session_name(&args[1])?;
     let path = store.join(format!("{name}.state"));
     let lock = File::options()
         .write(true)
@@ -158,4 +151,26 @@ fn exit_code(status: process::ExitStatus) -> i32 {
     status
         .code()
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
+}
+
+fn session_name(value: &std::ffi::OsStr) -> io::Result<&str> {
+    let name = value.to_str().unwrap_or("");
+    if !(1..=48).contains(&name.len())
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(io::Error::other(
+            "usa 1 a 48 caracteres ASCII alfanuméricos, - o _",
+        ));
+    }
+    Ok(name)
+}
+
+fn root() -> io::Result<PathBuf> {
+    env::var_os("NEBULA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|p| p.join(".nebula")))
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("define NEBULA_HOME con una ruta absoluta"))
 }
