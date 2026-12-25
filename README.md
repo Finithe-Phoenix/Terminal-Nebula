@@ -1,5 +1,7 @@
 # Terminal Nebula
 
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md)
+
 Primer prototipo de persistencia para una terminal Android en Rust. La CLI
 `neb` se puede probar en Linux con Rust estable (1.89 o posterior).
 
@@ -59,7 +61,7 @@ puede conservar los comandos que escribas.
 
 Usa `neb cd` para cambiar el directorio persistente. Los cambios dentro de un
 shell hijo, las variables de entorno y los procesos activos no se restauran.
-Cerrar el cliente puede terminar la shell. El próximo hito es separar el
+Cerrar el cliente puede terminar la shell. El plan incluye separar el
 cliente del gestor de procesos para poder desconectar y volver a conectar.
 
 ## Verificación
