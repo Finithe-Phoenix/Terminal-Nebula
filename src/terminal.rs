@@ -252,7 +252,11 @@ impl Terminal {
                     if enter.is_some_and(|i| i < n)
                         && let Some(commands) = self.commands.as_mut()
                     {
-                        commands.start(cwd.unwrap_or_default());
+                        let submissions = sending[..n]
+                            .iter()
+                            .filter(|c| matches!(c, b'\r' | b'\n'))
+                            .count();
+                        commands.start(cwd.unwrap_or_default(), submissions);
                     }
                     self.input.drain(..n);
                 }

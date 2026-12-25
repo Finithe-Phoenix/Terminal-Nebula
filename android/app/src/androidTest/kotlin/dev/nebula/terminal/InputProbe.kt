@@ -104,6 +104,10 @@ class InputProbe : Instrumentation() {
         line("echo hiddenNormal")
         ui("normal success") { visible("Código 0 ·") != null }
         check(entries().isEmpty())
+        // Multiple submits in one paste, verify the final result even without logging.
+        commit("true\nfalse\n")
+        button(android.R.id.button1)
+        ui("last code of rapid pair") { visible("Código 1 ·") != null }
         click("Registro")
         click("+ Con historial")
         button(android.R.id.button1)

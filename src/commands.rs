@@ -31,6 +31,7 @@ struct Parser {
     overflow: bool,
     index: Option<u64>,
     pending: Option<(Instant, u128, String)>,
+    ahead: VecDeque<(Instant, u128, String)>,
     events: VecDeque<String>,
     logging: bool,
 }
@@ -44,23 +45,30 @@ impl Parser {
     }
 
     fn submit(&mut self, cwd: String) {
-        if self.pending.is_some() {
-            return;
-        }
         let start = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        self.pending = Some((Instant::now(), start, cwd));
+        let marker = (Instant::now(), start, cwd);
+        if self.pending.is_some() {
+            // The shell may accept more than one line before the first PS1.
+            // Keep candidate timestamps only, never the bytes typed into a program.
+            if self.ahead.len() < QUEUE {
+                self.ahead.push_back(marker);
+            }
+            return;
+        }
+        // Earlier extra returns may have been continuations or program input.
+        self.ahead.clear();
+        self.pending = Some(marker);
         self.push(format!("{start}\0-1\0-1\0-1\0\0"));
     }
 
     fn finish(&mut self, code: i32, signal: i32, text: &str) {
-        // No measured start for extra commands in one paste. Don't fabricate a duration.
-        let (start, elapsed, cwd) = match self.pending.take() {
+        // Every prompt carries a result, even if no start time was measured.
+        let (start, elapsed, cwd) = match self.pending.take().or_else(|| self.ahead.pop_front()) {
             Some((clock, time, dir)) => (time, clock.elapsed().as_millis() as i64, dir),
-            None if !text.is_empty() => (0, -2, String::new()),
-            None => return,
+            None => (0, -2, String::new()),
         };
         self.push(format!(
             "{start}\0{elapsed}\0{code}\0{signal}\0{cwd}\0{text}"
@@ -98,7 +106,10 @@ impl Parser {
             return false;
         };
         let previous = self.index.replace(index);
-        if previous.is_none() && self.pending.is_none() {
+        if previous.is_none() && (self.pending.is_none() || index == 1) {
+            return true;
+        }
+        if previous == Some(index) && self.pending.is_none() && self.ahead.is_empty() {
             return true;
         }
         let mut text = String::new();
@@ -154,8 +165,10 @@ impl Commands {
     pub fn fd(&self) -> i32 {
         self.pipe.as_ref().map_or(-1, AsRawFd::as_raw_fd)
     }
-    pub fn start(&mut self, dir: String) {
-        self.parser.submit(dir);
+    pub fn start(&mut self, dir: String, submissions: usize) {
+        for _ in 0..submissions.min(QUEUE) {
+            self.parser.submit(dir.clone());
+        }
     }
     pub fn end(&mut self, code: i32, signal: Option<i32>) {
         self.parser.finish(code, signal.unwrap_or(-1), "");
@@ -204,6 +217,27 @@ mod tests {
         parser.receive(b"0 2\n1\tprevious secret\n\0");
         assert!(!parser.events.back().unwrap().contains("secret"));
         assert_eq!(parser.events.len(), 4);
+    }
+
+    #[test]
+    fn normal_tab_reports_each_prompt_when_submissions_overlap() {
+        let mut parser = Parser::default();
+        parser.receive(b"0 1\n\0");
+        parser.submit("/".into());
+        parser.submit("/".into());
+        parser.receive(b"0 2\n\0");
+        parser.receive(b"1 3\n\0");
+        assert_eq!(parser.events.len(), 3);
+        let last = parser
+            .events
+            .back()
+            .unwrap()
+            .split('\0')
+            .collect::<Vec<_>>();
+        assert_eq!(last[2], "1");
+        assert!(last[1].parse::<i64>().unwrap() >= 0);
+        parser.receive(b"17 4\n\0");
+        assert!(parser.events.back().unwrap().starts_with("0\0-2\x0017\0"));
     }
 
     #[test]
@@ -265,7 +299,7 @@ fn real_mksh_prompt_and_foreground_interrupt() {
         ("sleep 10", 130),
         ("sh -c 'exit 130'", 130),
     ] {
-        observer.start("/test".into());
+        observer.start("/test".into(), 1);
         assert!(observer.event().is_some());
         write(
             &master,

@@ -36,8 +36,9 @@ interfaz. Un cierre repentino puede perder el cambio más reciente que siga
 en cola. El aviso de la versión anterior basado en un contador permite
 iniciar una shell nueva si todavía no hay una disposición guardada.
 
-Nebula no persiste la pantalla, el historial de entrada, las variables ni las
-órdenes de las pestañas. Las rutas y los nombres de tareas sí pueden revelar
+La disposición omite la pantalla, las variables y las órdenes. Las pestañas
+privadas quedan fuera de la recuperación. El [registro opcional de comandos](COMMANDS.md)
+utiliza una base separada y las pestañas restauradas arrancan sin grabación. Las rutas y los nombres de tareas sí pueden revelar
 información sobre proyectos. El almacenamiento es privado de la app y no
 añade cifrado propio. Las herramientas que use la shell pueden escribir sus
 propios archivos. No guardes credenciales reales en una APK de depuración.

@@ -26,6 +26,8 @@ Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run dem
 
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
 
+La barra inferior muestra el código y la duración. **Registro** permite buscar comandos guardados, filtrar errores y marcar favoritos. El guardado de texto requiere abrir una pestaña con historial y confirmarlo. [Modos de pestaña y privacidad](docs/COMMANDS.md).
+
 Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.
 
 ## Desconectar y reanudar en Linux
@@ -94,7 +96,7 @@ programa, `list` muestra el último resultado guardado.
 Los nombres admiten de 1 a 48 letras ASCII, dígitos, guiones y guiones bajos.
 `run` pasa argumentos directamente al programa y devuelve su código de salida.
 Si no puede iniciarlo, informa del error y conserva el resultado anterior.
-Nebula no registra argumentos ni salida. El historial del shell anfitrión
+La base de tareas de la CLI omite los argumentos y la salida. El historial del shell anfitrión
 puede conservar los comandos que escribas.
 
 Usa `neb cd` para cambiar el directorio persistente. Los cambios dentro de un

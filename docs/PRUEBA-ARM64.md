@@ -23,6 +23,8 @@ por dispositivo.
 | Cierre forzado | Aviso al abrir, ningún comando repetido, archivo con una sola línea | Pendiente |
 | Salida | `exit 17` muestra el resultado correcto | Pendiente |
 | Notificación | Con permiso concedido se vuelve a la app y se pueden detener las shells | Pendiente |
+| Registro | En una pestaña con historial, ejecutar `sh -c 'exit 17'`, filtrar errores, marcar un favorito y buscarlo después de reiniciar | Pendiente |
+| Modo privado | En una pestaña privada ejecutar `echo marcador`, comprobar que no aparece en el registro, capturas ni recuperación | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

@@ -114,7 +114,13 @@ wait(r"TASK")
 type_line("neb run api cat input | tr a-z A-Z > out")
 type_line("cat out")
 type_line("neb run api grep absent input")
-wait(r"Código 1 · \d+ ms", "text")
+try:
+    wait(r"Código 1 · \d+ ms", "text")
+except AssertionError:
+    save("failed-status")
+    type_line("echo observed-$?")
+    dump()
+    raise
 type_line("echo code-$?")
 wait("code-1")
 type_line("neb list")

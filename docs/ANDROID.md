@@ -84,8 +84,8 @@ Se espera `PRUEBA`, luego código 1 por la búsqueda sin coincidencias.
 subdir` cambia la ruta guardada, manteniendo el directorio de cada pestaña.
 Los metadatos sobreviven al cierre de la app. El registro de `neb` no guarda
 los argumentos ni la salida. En una tubería solo mide el programa pasado a
-`neb run`. Los comandos escritos directamente en la shell siguen usando
-`$?`. La opción `neb session` de Linux queda fuera del binario integrado,
+`neb run`. La barra inferior de la APK muestra el resultado interactivo
+de la shell, que también se puede consultar con `echo $?`. La opción `neb session` de Linux queda fuera del binario integrado,
 pues las sesiones vivas Android las gestiona el servicio de la aplicación.
 
 ## Uso
@@ -99,9 +99,12 @@ pues las sesiones vivas Android las gestiona el servicio de la aplicación.
 - Mantén pulsada la pantalla para seleccionar texto visible. Usa el menú **⋮**
   para pegar, cerrar una pestaña o abrir el diagnóstico. Revisa el contenido
   antes de pegar, especialmente si contiene varias líneas.
-- El estado al salir corresponde a la shell completa. Para inspeccionar cada
-  comando usa `echo $?`. La combinación física Ctrl+Shift+C abre el selector
-  de salida y Ctrl+Shift+V muestra el pegado.
+- **Registro** permite abrir una pestaña privada o guardar comandos en una
+  pestaña con historial. El guardado está desactivado por defecto. Consulta
+  la [guía de comandos](COMMANDS.md) antes de trabajar con datos sensibles.
+- Al terminar una shell, la barra muestra su estado final. La combinación
+  física Ctrl+Shift+C abre el selector de salida en pestañas no privadas.
+  Ctrl+Shift+V muestra el pegado.
 
 ## Desconectar y volver a las mismas shells
 
