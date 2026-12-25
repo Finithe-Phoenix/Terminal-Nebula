@@ -19,6 +19,7 @@ jobs:
       - run: cargo build --locked --release
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
+      - run: python3 tests/editor.py
       - run: timeout 60s python3 tests/live.py
       - run: timeout 65s python3 tests/workspace.py
       - run: bash tests/jni.sh
@@ -60,7 +61,10 @@ jobs:
           for abi in arm64-v8a x86_64; do
             unzip -t app-debug.apk "lib/$abi/libneb_core.so"
             unzip -t app-debug.apk "lib/$abi/libneb_cli.so"
+            unzip -t app-debug.apk "lib/$abi/libneb_git.so"
+            unzip -t app-debug.apk "lib/$abi/libneb_python.so"
           done
+          unzip -t app-debug.apk "assets/py314/encodings/__init__.py" "assets/tool-sources/git-*.tar.xz"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
           sha256sum app-debug.apk > app-debug.apk.sha256
       - uses: actions/upload-artifact@v6

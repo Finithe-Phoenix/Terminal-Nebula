@@ -1,0 +1,10 @@
+--- a/run-command.c
++++ b/run-command.c
+@@ -530,0 +531 @@
++#ifndef __ANDROID__
+@@ -533,0 +535 @@
++#endif
+@@ -541,0 +544 @@
++#ifndef __ANDROID__
+@@ -543,0 +547 @@
++#endif

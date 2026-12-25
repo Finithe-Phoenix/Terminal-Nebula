@@ -15,6 +15,7 @@ use std::{
 };
 
 mod diagnostic;
+pub mod tools;
 pub mod workspace;
 
 /// Caller owns and must reap the child. No process-wide signal handlers.

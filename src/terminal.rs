@@ -41,45 +41,7 @@ fn size(rows: i32, cols: i32) -> Winsize {
     }
 }
 
-/// Only the name is writable. The PIE lives in PackageManager's ABI directory.
-/// Android may change that directory on every update. Replace the link atomically.
-fn tool_path(home: &Path, libraries: &Path) -> io::Result<std::path::PathBuf> {
-    use std::{
-        fs,
-        os::unix::fs::symlink,
-        sync::atomic::{AtomicU64, Ordering},
-    };
-    static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let exe = libraries.join("libneb_cli.so");
-    if !exe.is_absolute() || !exe.is_file() {
-        return Err(io::ErrorKind::NotFound.into());
-    }
-    let bin = home.join(".nebula-bin");
-    fs::create_dir_all(&bin)?;
-    if !bin.symlink_metadata()?.is_dir() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let name = bin.join("neb");
-    if let Ok(meta) = name.symlink_metadata() {
-        if !meta.is_symlink() {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        if fs::read_link(&name)? == exe {
-            return Ok(bin);
-        }
-    }
-    let tmp = bin.join(format!(
-        ".neb-{}-{}",
-        std::process::id(),
-        SERIAL.fetch_add(1, Ordering::Relaxed)
-    ));
-    symlink(exe, &tmp)?;
-    if let Err(err) = fs::rename(&tmp, name) {
-        let _ = fs::remove_file(tmp);
-        return Err(err);
-    }
-    Ok(bin)
-}
+use crate::tools::tool_path;
 
 impl Terminal {
     pub fn start(
@@ -152,6 +114,10 @@ impl Terminal {
             if let Ok(bin) = tool_path(home, Path::new(libraries)) {
                 path.push(':');
                 path.push_str(&bin.to_string_lossy());
+                cmd.env("GIT_TEMPLATE_DIR", "")
+                    .env("GIT_EXEC_PATH", &bin)
+                    .env("GIT_CONFIG_NOSYSTEM", "1")
+                    .env("EDITOR", "neb edit");
             }
             cmd.env("NEBULA_PREVIEW_FD", "9")
                 .env("ENV", "/dev/null")

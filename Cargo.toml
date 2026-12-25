@@ -12,7 +12,9 @@ nix = { version = "0.30", features = ["term", "process", "poll", "fs", "signal",
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.10"
 toml = "0.9"
+unicode-width = "0.2"
 vt100 = { version = "0.18.1", default-features = false }
 
 [lib]

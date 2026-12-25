@@ -1,3 +1,4 @@
+mod editor;
 #[cfg(not(feature = "apk-tools"))]
 mod live;
 mod project_cli;
@@ -30,9 +31,14 @@ fn run() -> io::Result<i32> {
     let action = args.first().and_then(|s| s.to_str()).unwrap_or("");
     match (action, args.len()) {
         (_, 0) | ("--help" | "-h", _) => {
-            println!("{HELP}\n{}", project_cli::HELP);
+            println!("{HELP}\n{}\nneb edit ARCHIVO", project_cli::HELP);
+            if option_env!("NEBULA_TOOL_DIGESTS").is_some() {
+                println!("{}", neb_core::tools::HELP);
+            }
             return Ok(0);
         }
+        ("tool", _) => return neb_core::tools::dispatch(&args[1..]),
+        ("edit", 2) => return editor::run(&args[1]),
         ("workspace", _) => return project_cli::dispatch(&args[1..]),
         ("--version" | "-V", 1) => {
             println!("neb {} ({})", env!("CARGO_PKG_VERSION"), env::consts::ARCH);

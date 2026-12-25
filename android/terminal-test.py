@@ -101,6 +101,70 @@ def save(label):
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
 
 
+def offline_tools():
+    # Never change the user's tool selection or create a repository on real hardware.
+    if os.getenv("GITHUB_ACTIONS") != "true":
+        return
+    assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
+    import tempfile
+    report = []
+
+    def record(message):
+        report.append(message)
+        print(message, flush=True)
+        (evidence / "offline.txt").write_text("\n".join(report) + "\n")
+
+    def command(line, expected):
+        type_line(line)
+        wait(expected)
+        record("OK " + line)
+
+    def read_file(name):
+        return adb("exec-out", "run-as", package, "cat", "files/offline/" + name)
+
+    command("neb tool verify", "python OK")
+    command("neb tool remove git", "git 2.56.1 · retirado")
+    command("neb tool install git", "git 2.56.1 · activo")
+    command("git --version", r"git version 2\.56\.1")
+    command("python3 -V", r"Python 3\.14\.11")
+    save("toolchain")
+    type_line("mkdir offline && cd offline")
+    type_line("git init -b main")
+    type_line("git config user.name Nebula")
+    type_line("git config user.email test@example.invalid")
+    type_line("neb edit check.py")
+    wait("Esc men")
+    type_line('print("neb" + "ula")')
+    wait("print")
+    save("editor")
+    tap("Escape", "content-desc")
+    wait("W guardar")
+    adb("shell", "input text w")
+    wait(r"nebula \$")
+    assert read_file("check.py") == b'print("neb" + "ula")\n'
+    record("Saved check.py using the Rust editor")
+    command("python3 check.py | tr a-z A-Z", "NEBULA")
+    command("python -c 'import sqlite3,json,math; print(math.factorial(8))'", "40320")
+    command("git add check.py && git commit -m inicio", r"create mode 100644")
+    command("git log --oneline -1", r"[0-9a-f]{7,} inicio")
+    command("git show HEAD:check.py | python3 | tr a-z A-Z", "NEBULA")
+    save("git-local")
+    type_line("git bundle create repo.bundle --all && echo export-$?")
+    wait("export-0")
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "repo.bundle"
+        bundle.write_bytes(read_file("repo.bundle"))
+        copy = Path(tmp) / "desktop"
+        subprocess.run(["git", "clone", "-q", bundle, copy], check=True, timeout=20)
+        subprocess.run(["git", "-C", copy, "fsck", "--full"], check=True, timeout=20)
+        assert (copy / "check.py").read_bytes() == read_file("check.py")
+        log = subprocess.check_output(["git", "-C", copy, "log", "-1", "--format=%H %s"]).decode().strip()
+        assert re.fullmatch("[0-9a-f]{40} inicio", log)
+        record("Android bundle cloned on Linux, fsck clean, script identical, commit " + log)
+    type_line("cd ..")
+    type_line("clear")
+
+
 def panels():
     # Use the emulator's hardware keyboard path while measuring the full grid.
     assert os.getenv("GITHUB_ACTIONS") == "true"
@@ -290,6 +354,7 @@ def panels():
 
 
 wait(r"[$#]")
+offline_tools()
 if "--tablet" in sys.argv:
     first = pid()
     tap("Apariencia", "content-desc")

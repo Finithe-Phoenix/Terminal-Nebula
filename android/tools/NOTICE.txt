@@ -1,0 +1,16 @@
+Nebula offline developer tools
+
+Git 2.56.1 is a separate executable under GPLv2. The original distribution,
+COPYING, the Android patch and the build script are in this APK under
+assets/tool-sources. Extract that directory as android/tools in an empty
+folder, set ANDROID_NDK_HOME to NDK r27d and run bash android/tools/build.sh
+on Linux with GNU make, patch, tar, curl, sha256sum and Python 3.11+.
+Set NEBULA_DOWNLOADS to the absolute path of the extracted directory to
+reuse the included Git source. The script downloads missing Python inputs.
+The Nebula port changes run-command.c to omit pthread cancellation calls
+unavailable on Android. Signal masking and multithreading remain enabled.
+
+Python 3.14.11 uses the PSF Android embeddable packages. See Python-LICENSE.txt
+and Python-notices.txt. Nebula supplies the command launcher, imports standard
+library modules from the APK and ships a subset of native extensions. SQLite
+is in the public domain. Android supplies libc, libm, libdl, liblog and libz.

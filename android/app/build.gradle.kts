@@ -12,11 +12,17 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.0-workspaces"
+        versionCode = 10
+        versionName = "0.4.1-offline"
     }
 
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // The hashes embedded by Rust cover the exact PackageManager files.
+            keepDebugSymbols += "**/*.so"
+        }
+    }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
     }
@@ -30,7 +36,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 val verifyNative by tasks.registering {
     doLast {
         for (abi in listOf("arm64-v8a", "x86_64")) {
-            for (name in listOf("libneb_core.so", "libneb_cli.so")) {
+            for (name in listOf("libneb_core.so", "libneb_cli.so", "libneb_git.so", "libneb_python.so", "libpython3.14.so")) {
                 check(file("src/main/jniLibs/$abi/$name").isFile) {
                     "Missing $abi $name. Run android/build-native.sh first."
                 }
