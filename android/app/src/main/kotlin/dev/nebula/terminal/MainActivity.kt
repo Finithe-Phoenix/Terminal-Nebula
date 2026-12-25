@@ -184,18 +184,19 @@ class MainActivity : Activity() {
         top.removeAllViews()
         top.setPadding(dp(12), 0, dp(4), 0)
         val compact = resources.configuration.screenWidthDp < 365
-        top.addView(key(if (compact) "◫" else "◫  Paneles") { panelMenu() }.apply {
-            contentDescription = "Paneles"
-            minWidth = dp(if (compact) 38 else 48)
-            textSize = if (compact) 19f else 14f
-            setTextColor(violet)
-        })
+        if (!compact) top.addView(label(">_", 19f, violet))
         top.addView(label(" Nebula", 17f, colors.text).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setSingleLine()
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             textSize = if (compact) 15f else 17f
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(key(if (compact) "◫" else "◫  Paneles") { panelMenu() }.apply {
+            contentDescription = "Paneles"
+            minWidth = dp(if (compact) 38 else 48)
+            textSize = if (compact) 19f else 14f
+            setTextColor(violet)
+        })
         top.addView(key("Registro") { showCommands() }.apply {
             setTextColor(mint)
             textSize = 13f

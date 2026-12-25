@@ -200,7 +200,7 @@ internal class SessionService : Service() {
 
     private fun updated(tab: Shell) {
         if (tab !in tabs) return
-        if (tab !== selected && tab.mode != TabMode.PRIVATE) tab.unread = true
+        if (tab.takeOutput() && tab !== selected && tab.mode != TabMode.PRIVATE) tab.unread = true
         if (tab.finished) recordCount() else snapshot()
         observer?.invoke(tab)
     }

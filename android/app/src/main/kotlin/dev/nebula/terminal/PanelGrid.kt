@@ -107,7 +107,7 @@ internal class PanelGrid(
             session.mode == TabMode.PRIVATE -> ""
             session.finished -> "   ·   salida"
             last?.pending == true -> "   ·   en curso"
-            last != null && last.code >= 0 -> "   ·   ${last.code}"
+            last != null && last.code >= 0 -> "   ·   código ${last.code}"
             else -> ""
         }
         val title = "${i + 1}   ${session.label}$state"
@@ -136,6 +136,8 @@ internal class PanelGrid(
             val margin = if (multiple) dp(8) else 0
             params.setMargins(margin, margin, margin, margin)
         }
+        // Keep the column grip visible even at the centre intersection.
+        vertical.setPadding(0, 0, 0, if (panels.ids.size == 4) dp(58) else 0)
         for (bar in listOf(vertical, horizontal)) {
             bar.setTextColor(colors.muted)
             bar.setBackgroundColor(colors.background)
@@ -149,11 +151,14 @@ internal class PanelGrid(
         includeFontPadding = false
         contentDescription = if (across) "Ajustar columnas" else "Ajustar filas"
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        var start = 0f
-        var initial = 50
+        var startX = 0f
+        var startY = 0f
+        var atCrossing = false
+        var moveX = across
+        var initial = Panels()
         var moved = false
-        fun setRatio(value: Int) {
-            panels = if (across) panels.copy(x = value) else panels.copy(y = value)
+        fun setRatio(value: Int, x: Boolean = across) {
+            panels = if (x) panels.copy(x = value) else panels.copy(y = value)
             this@PanelGrid.requestLayout()
         }
         setOnClickListener {
@@ -163,19 +168,34 @@ internal class PanelGrid(
         }
         isFocusable = false
         setOnTouchListener { _, e ->
-            val pos = if (across) e.rawX else e.rawY
-            val span = if (across) this@PanelGrid.width else this@PanelGrid.height
+            val dx = e.rawX - startX
+            val dy = e.rawY - startY
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     moved = false
-                    initial = if (across) panels.x else panels.y
-                    start = pos
+                    initial = panels
+                    startX = e.rawX
+                    startY = e.rawY
+                    // The horizontal divider is drawn on top at the junction.
+                    // Choose the drag direction once, after crossing touch slop.
+                    atCrossing = !across && panels.ids.size == 4 &&
+                        abs(e.x - boxes[0].right - gap() / 2f) <= gap()
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(pos - start) > slop) moved = true
-                    if (moved && span > 0) setRatio((initial + (pos - start) * 100 / span).toInt().coerceIn(25,75))
+                    if (!moved && maxOf(abs(dx), abs(dy)) > slop) {
+                        moveX = if (atCrossing) abs(dx) > abs(dy) else across
+                        moved = true
+                    }
+                    val span = if (moveX) this@PanelGrid.width else this@PanelGrid.height
+                    if (moved && span > 0) {
+                        val value = if (moveX) initial.x + dx * 100 / span else initial.y + dy * 100 / span
+                        setRatio(value.toInt().coerceIn(25, 75), moveX)
+                    }
                 }
-                MotionEvent.ACTION_CANCEL -> setRatio(initial)
+                MotionEvent.ACTION_CANCEL -> if (moved) {
+                    panels = initial
+                    this@PanelGrid.requestLayout()
+                }
                 MotionEvent.ACTION_UP -> if (moved) changed(panels) else performClick()
             }
             true

@@ -67,6 +67,8 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val output = java.util.concurrent.atomic.AtomicBoolean()
+    fun takeOutput() = output.getAndSet(false)
     private val latest = AtomicReference<Frame?>()
     private val lock = Any()
     private val keys = ByteArrayOutputStream()
@@ -153,6 +155,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         }
                         if (packet == null) continue
                         val next = Frame(packet)
+                        if (next.modes and 8 != 0) output.set(true)
                         // Only keep the newest screen during large bursts of output.
                         if (latest.getAndSet(next) == null) {
                             main.post {

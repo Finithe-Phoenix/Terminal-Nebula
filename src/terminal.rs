@@ -264,13 +264,14 @@ impl Terminal {
                 Err(e) => return Err(e.into()),
             }
         }
+        let mut output = false;
         if ready & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
-            changed |= self.drain_output()?;
+            output = self.drain_output()?;
         }
         if let Some(status) = self.child.try_wait()? {
             // The shell can print and exit between poll() and try_wait().
             // Collect its final bytes before publishing the exit status.
-            self.drain_output()?;
+            output |= self.drain_output()?;
             self.exit = Some(
                 status
                     .code()
@@ -282,7 +283,12 @@ impl Terminal {
             }
             changed = true;
         }
-        Ok(changed.then(|| frame(self.parser.screen(), self.exit)))
+        Ok((changed || output).then(|| {
+            let mut packet = frame(self.parser.screen(), self.exit);
+            // Mode bit 3 distinguishes PTY output from resize/scroll redraws.
+            packet[8] |= u8::from(output) << 3;
+            packet
+        }))
     }
     fn drain_output(&mut self) -> io::Result<bool> {
         // Bound each turn so input is processed even under continuous output.
