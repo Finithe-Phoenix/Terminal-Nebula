@@ -173,3 +173,22 @@ fn private_shell_creates_no_task_files() {
     assert!(!result.status.success());
     assert_eq!(fs::read_dir(&s.0).unwrap().count(), 0);
 }
+
+#[test]
+fn opening_a_busy_database_waits_without_replaying_the_command() {
+    let s = Sandbox::new("busy-open");
+    s.call(&["new", "worker"], 0);
+    let db = rusqlite::Connection::open(s.0.join("sessions/tasks.sqlite3")).unwrap();
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_neb"))
+        .env("NEBULA_HOME", &s.0)
+        .args(["run", "worker", "sh", "-c", "echo once >> tally"])
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(480));
+    assert!(child.try_wait().unwrap().is_none());
+    assert!(!s.0.join("tally").exists());
+    db.execute_batch("COMMIT").unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(fs::read(s.0.join("tally")).unwrap(), b"once\n");
+}

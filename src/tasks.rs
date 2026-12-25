@@ -11,12 +11,18 @@ use std::{
         fs::OpenOptionsExt,
     },
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub struct Store(Connection);
 
 fn sql(err: rusqlite::Error) -> io::Error {
-    io::Error::other(format!("estado SQLite: {err}"))
+    let kind = if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) {
+        io::ErrorKind::WouldBlock
+    } else {
+        io::ErrorKind::Other
+    };
+    io::Error::new(kind, format!("estado SQLite: {err}"))
 }
 
 fn invalid() -> io::Error {
@@ -68,6 +74,26 @@ fn import(db: &Connection, path: &Path) -> io::Result<()> {
 
 impl Store {
     pub fn open(dir: &Path) -> io::Result<Self> {
+        // SQLite can skip the busy handler to avoid a lock upgrade deadlock.
+        // Drop the entire connection (and any incomplete migration) between
+        // attempts. The schema version is checked again under BEGIN IMMEDIATE.
+        // Never retry a command, a task result, or a non-contention error.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut delay = Duration::from_millis(2 + u64::from(std::process::id() % 7));
+        loop {
+            match Self::open_once(dir) {
+                Err(err)
+                    if err.kind() == io::ErrorKind::WouldBlock && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(delay);
+                    delay = (delay * 2).min(Duration::from_millis(60));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn open_once(dir: &Path) -> io::Result<Self> {
         let path = dir.join("tasks.sqlite3");
         let file = File::options()
             .read(true)
@@ -86,8 +112,7 @@ impl Store {
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )
         .map_err(sql)?;
-        db.busy_timeout(std::time::Duration::from_secs(3))
-            .map_err(sql)?;
+        db.busy_timeout(Duration::from_millis(150)).map_err(sql)?;
         db.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;
                           PRAGMA max_page_count=2048;",
@@ -136,6 +161,7 @@ impl Store {
             1 => (),
             _ => return Err(io::Error::other("versión de tareas no compatible")),
         }
+        db.busy_timeout(Duration::from_secs(3)).map_err(sql)?;
         Ok(Self(db))
     }
 
