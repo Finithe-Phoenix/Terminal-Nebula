@@ -61,11 +61,15 @@ internal class TerminalView(context: Context) : View(context) {
         font.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
             appearance.size.toFloat(), resources.displayMetrics)
         val spacing = appearance.spacing / 100f
-        // Preserve at least the PTY minimum of 8 columns by 2 rows in split
-        // windows or a very short landscape viewport with the IME visible.
+        // Android mksh blanks the prompt when its input area gets too
+        // narrow. Keep 20 columns in compact panes and two rows above IME.
         val factor = min(1f, min((height / 2) / (font.fontSpacing * spacing),
-            width / (8f * font.measureText("M"))))
+            width / (20f * font.measureText("M"))))
         font.textSize = (font.textSize * factor).coerceAtLeast(1f)
+        // Some system fonts round the advance to whole pixels.
+        while (font.textSize > 1f && font.measureText("M") * 20 > width) {
+            font.textSize = (font.textSize - .5f).coerceAtLeast(1f)
+        }
         cw = font.measureText("M").coerceAtLeast(1f)
         ch = ceil(font.fontSpacing * spacing).coerceAtMost((height / 2).coerceAtLeast(1).toFloat())
         baseline = (ch - font.descent() - font.ascent()) / 2

@@ -393,6 +393,12 @@ class InputProbe : Instrumentation() {
             until("both lines after confirmation") {
                 pasted.exists() && pasted.readText().trim() == "one\ntwo"
             }
+            // File writes may complete before mksh has resumed reading the
+            // next line. Send EOF only once the shell is at its prompt again.
+            ui("ready for Ctrl+D after paste") {
+                app.currentFocus?.contentDescription?.trimEnd()?.endsWith("nebula $") == true &&
+                    visible("Código 0 ·") != null
+            }
             runOnMainSync { check(findText(app.window.decorView, "^D")?.performClick() == true) }
             until("Ctrl+D") {
                 var finished = false

@@ -183,7 +183,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(ink)
         top.removeAllViews()
         top.setPadding(dp(12), 0, dp(4), 0)
-        val compact = resources.configuration.screenWidthDp < 365
+        val compact = resources.configuration.screenWidthDp < 530
         if (!compact) top.addView(label(">_", 19f, violet))
         top.addView(label(" Nebula", 17f, colors.text).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL

@@ -110,7 +110,8 @@ internal class PanelGrid(
             last != null && last.code >= 0 -> "   ·   código ${last.code}"
             else -> ""
         }
-        val title = "${i + 1}   ${session.label}$state"
+        val brief = boxes[i].width() < dp(260)
+        val title = if (brief) "${i + 1}  ${session.label}" else "${i + 1}   ${session.label}$state"
         if (headings[i].text != title) headings[i].text = title
     }
 
@@ -213,7 +214,7 @@ internal class PanelGrid(
         val n = visibleTabs.size
         val splitX = n >= 3 || (n == 2 && panels.columns)
         val splitY = n >= 3 || (n == 2 && !panels.columns)
-        val tiny = w < dp(if (splitX) 252 else 116) || h < dp(if (splitY) 212 else 96)
+        val tiny = w < dp(if (splitX) 284 else 132) || h < dp(if (splitY) 212 else 96)
         if (tiny != compact) { compact = tiny; style() }
         val dx = if (multiple && splitX) gap() else 0
         val dy = if (multiple && splitY) gap() else 0
@@ -221,7 +222,7 @@ internal class PanelGrid(
             val limit = min.coerceAtMost(span / 2)
             return (span * percent / 100).coerceIn(limit, span - limit)
         }
-        val x = if (dx > 0) cut(w - dx, panels.x, dp(116)) else w
+        val x = if (dx > 0) cut(w - dx, panels.x, dp(180)) else w
         val y = if (dy > 0) cut(h - dy, panels.y, dp(96)) else h
         vertical.visibility = if (dx > 0) VISIBLE else GONE
         horizontal.visibility = if (dy > 0) VISIBLE else GONE
@@ -234,6 +235,7 @@ internal class PanelGrid(
             val box = boxes[i]
             box.set(if (right) x + dx else 0, if (bottom) y + dy else 0,
                 if (right || (bottom && n == 3)) w else x, if (bottom) h else y)
+            if (multiple) caption(i)
             cell.measure(exact(box.width()), exact(box.height()))
         }
     }

@@ -256,13 +256,17 @@ def panels():
     lines = [line for line in tasks.splitlines() if "Task{" in line and package in line]
     (evidence / "window.txt").write_text(result.decode() + "\n" + "\n".join(lines))
     if any("mode=freeform" in line for line in lines):
-        grid(4)
-        focus(0)
-        read_pid(0)
+        windows = grid(4)
+        assert all("nebula $" in v.get("content-desc") for v in windows), "Missing prompt in freeform"
+        freeform = []
+        for i in range(4):
+            focus(i)
+            freeform.append(read_pid(i))
+        assert len(set(freeform)) == 4
         save("multiwindow")
-        record("Android freeform task accepted, all panes visible and keyboard routed")
+        record(f"Android freeform task, four visible prompts and keyboard targets: {freeform}")
     else:
-        record("Freeform task unavailable on this emulator")
+        raise AssertionError("Freeform task unavailable on this emulator")
 
 
 wait(r"[$#]")
