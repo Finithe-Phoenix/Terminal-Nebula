@@ -70,6 +70,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert saved.stat().st_mode & 0o777 == 0o600
     assert call("workspace", "show", "team") == saved.read_text()
     assert call("workspace", "list").splitlines() == ["base", "paths", "team"]
+    # Parallel saves through the directory lock publish a single complete file.
+    writers = [subprocess.Popen([neb, "workspace", "save", "race", folder], cwd=home,
+               env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for folder in dirs * 3]
+    for writer in writers:
+        writer.communicate(timeout=6)
+    assert sum(writer.returncode == 0 for writer in writers) == 1
+    assert sum(f'dir = "{d}"' in call("workspace","show","race") for d in dirs) == 1
+    assert not list(saved.parent.glob("*.tmp"))
+    dangling = saved.parent / "dangling.toml"
+    dangling.symlink_to(home / "unowned")
+    call("workspace", "save", "dangling", success=False)
+    call("workspace", "export", "base", dangling, success=False)
+    assert dangling.is_symlink() and not (home / "unowned").exists()
     for bad in ["../bad", "/tmp", "no-dir", "./../bad"]:
         call("workspace", "save", "bad", bad, success=False)
     (home / "alias").symlink_to(home / "backend")

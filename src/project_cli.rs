@@ -80,7 +80,7 @@ pub fn dispatch(args: &[OsString]) -> io::Result<i32> {
             println!("Importado {}", project.name);
         }
         ("show" | "export", 2) => print!("{}", catalog.load(name()?, None)?.1),
-        ("export", 3) => workspace::publish(Path::new(&args[2]), &catalog.load(name()?, None)?.1)?,
+        ("export", 3) => workspace::export(Path::new(&args[2]), &catalog.load(name()?, None)?.1)?,
         ("open", 2) => open(&catalog, name()?, false)?,
         #[cfg(not(feature = "apk-tools"))]
         ("open", 3) if args[2] == "--start" => open(&catalog, name()?, true)?,

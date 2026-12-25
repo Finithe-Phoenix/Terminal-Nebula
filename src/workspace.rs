@@ -158,31 +158,56 @@ pub fn read_file(path: &Path) -> io::Result<String> {
     Ok(data)
 }
 
-// Publish only complete files. Concurrent creates cannot overwrite an existing project.
-pub fn publish(path: &Path, data: &str) -> io::Result<()> {
-    let parent = path.parent().ok_or_else(|| invalid("destino no válido"))?;
-    let tmp = parent.join(format!(
-        ".nebula-{}-{}.tmp",
-        std::process::id(),
-        SERIAL.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = File::options()
+fn create(path: &Path) -> io::Result<File> {
+    File::options()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(&tmp)?;
+        .open(path)
+}
+
+// Export destinations can be outside the private catalog. Reserve the name
+// exclusively even if another application creates a file at the same time.
+pub fn export(path: &Path, data: &str) -> io::Result<()> {
+    let mut file = create(path)?;
+    file.write_all(data.as_bytes())?;
+    file.sync_all()
+}
+
+// Android denies hard links to app_data_file. Serialize catalog writers on
+// the directory across JNI and CLI processes. Readers see a complete TOML
+// only after rename. Do not follow or replace existing symlinks.
+fn publish(dir: &Path, path: &Path, data: &str) -> io::Result<()> {
+    let folder = File::options()
+        .read(true)
+        .custom_flags(nix::libc::O_DIRECTORY | nix::libc::O_NOFOLLOW)
+        .open(dir)?;
+    folder.lock()?;
+    match path.symlink_metadata() {
+        Ok(_) => return Err(invalid("el proyecto ya existe")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
+    }
+    let (tmp, mut file) = loop {
+        let tmp = dir.join(format!(
+            ".nebula-{}-{}.tmp",
+            std::process::id(),
+            SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        match create(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
     let result = (|| {
         file.write_all(data.as_bytes())?;
         file.sync_all()?;
-        fs::hard_link(&tmp, path).map_err(|e| {
-            if e.kind() == io::ErrorKind::AlreadyExists {
-                invalid("el proyecto o archivo ya existe")
-            } else {
-                e
-            }
-        })
+        fs::rename(&tmp, path)
     })();
-    let _ = fs::remove_file(&tmp);
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
     result
 }
 
@@ -239,7 +264,7 @@ impl Catalog {
 
     pub fn save(&self, data: &Workspace) -> io::Result<()> {
         let text = data.encode(&self.home)?;
-        publish(&self.path(&data.name)?, &text)
+        publish(&self.dir, &self.path(&data.name)?, &text)
     }
 
     pub fn load(&self, name: &str, reviewed: Option<&str>) -> io::Result<(Workspace, String)> {
