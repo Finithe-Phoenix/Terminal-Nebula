@@ -2,8 +2,12 @@
 
 [Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md)
 
-Primer prototipo de persistencia para una terminal Android en Rust. La CLI
-`neb` se puede probar en Linux con Rust estable (1.89 o posterior).
+Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
+
+- **Android 10+** — [Nebula Lab](docs/ANDROID.md) abre y cierra 20 pseudoterminales desde una APK de diagnóstico. Usa la shell del sistema y el directorio privado de la app, sin root ni Termux.
+- **Linux** — La CLI `neb` ofrece una shell interactiva y guarda el estado de sesiones con nombre. Usa Rust estable (1.89 o posterior).
+
+La APK de diagnóstico ejecuta una prueba fija. La entrada interactiva en Android está prevista para H06.
 
 ## Abrir una shell interactiva
 
@@ -72,6 +76,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
 python3 tests/interactive.py  # Linux, Python 3.11+
+bash tests/jni.sh            # JDK 17 o 21
 rustup target add aarch64-linux-android
 cargo check --locked --target aarch64-linux-android
 ```
@@ -79,5 +84,6 @@ cargo check --locked --target aarch64-linux-android
 El flujo **Nebula CI** se ejecuta en pushes, pull requests y de forma manual.
 Usa el NDK del runner para enlazar el ejecutable ARM64 (API 29). El artefacto
 `neb-cli` contiene los dos binarios. Tras descomprimirlo puede hacer falta
-restaurar el permiso de ejecución con `chmod +x`. El binario Android es para
-pruebas desde una shell, aún sin APK ni interfaz gráfica.
+restaurar el permiso de ejecución con `chmod +x`. El trabajo `android` genera por separado
+`nebula-diagnostic` (APK y SHA-256) y `emulator-evidence` (captura y resultados).
+Las instrucciones de descarga y compilación están en la [guía Android](docs/ANDROID.md).
