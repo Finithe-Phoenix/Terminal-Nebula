@@ -6,8 +6,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
+import android.view.*
 import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
 import android.widget.TextView
@@ -90,6 +89,83 @@ class InputProbe : Instrumentation() {
         waitForIdleSync()
     }
 
+    private fun checkAppearance(app: Activity, commit: (String) -> Unit) {
+        for (p in Palette.entries) {
+            for (foreground in listOf(p.accent, p.text, p.muted, p.good, p.danger)) {
+                for (background in listOf(p.background, p.panel, p.key, p.active)) {
+                    val ratio = (android.graphics.Color.luminance(foreground) + .05) /
+                        (android.graphics.Color.luminance(background) + .05)
+                    check(ratio >= 4.5) { "$p contrast $ratio" }
+                }
+            }
+        }
+        fun view() = app.currentFocus as TerminalView
+        fun read() = Appearance.read(targetContext)
+        fun shortcut(code: Int, meta: Int = KeyEvent.META_CTRL_ON) {
+            val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)
+            check(view().dispatchKeyEvent(event))
+        }
+        runOnMainSync {
+            val terminal = view()
+            val info = terminal.createAccessibilityNodeInfo()
+            check(info.isScrollable && info.contentDescription.contains("nebula $"))
+            val plus = info.actionList.single { it.label == "Ampliar texto" }
+            check(terminal.performAccessibilityAction(plus.id, null))
+            check(read().size == 15)
+            shortcut(KeyEvent.KEYCODE_MINUS)
+            check(read().size == 14)
+            val coords = MotionEvent.PointerCoords().apply {
+                setAxisValue(MotionEvent.AXIS_VSCROLL, 1f)
+            }
+            val wheel = MotionEvent.obtain(0, 0, MotionEvent.ACTION_SCROLL, 1,
+                arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }),
+                arrayOf(coords), KeyEvent.META_CTRL_ON, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+            check(terminal.onGenericMotionEvent(wheel))
+            wheel.recycle()
+            check(read().size == 15)
+            shortcut(KeyEvent.KEYCODE_0)
+            shortcut(KeyEvent.KEYCODE_F11, 0)
+            check(read().immersive)
+            shortcut(KeyEvent.KEYCODE_F11, 0)
+            shortcut(KeyEvent.KEYCODE_COMMA)
+        }
+        click("Azul")
+        click("Cancelar")
+        check(read() == Appearance())
+        click("⚙")
+        click("AMOLED")
+        click("Noto Sans Mono")
+        click("^Z")
+        click("Guardar")
+        val saved = read()
+        check(saved.noto && saved.palette == Palette.AMOLED && saved.keys.last() == ExtraKey.STOP)
+        ui("IME target ready") { app.hasWindowFocus() && app.currentFocus is TerminalView }
+        runOnMainSync { view().performClick() }
+        val ime = WindowInsets.Type.ime()
+        ui("keyboard visible") { view().rootWindowInsets.isVisible(ime) }
+        SystemClock.sleep(600)
+        runOnMainSync { shortcut(KeyEvent.KEYCODE_EQUALS) }
+        commit("seq 1 60; echo displayOK")
+        commit("\n")
+        ui("cursor above IME after scroll and zoom") {
+            val v = view()
+            val insets = v.rootWindowInsets
+            val pos = IntArray(2)
+            v.getLocationInWindow(pos)
+            val bottom = app.window.decorView.height - insets.getInsets(ime).bottom
+            insets.isVisible(ime) && v.contentDescription.contains("displayOK") &&
+                v.contentDescription.trimEnd().endsWith("nebula $") && v.cursorBottom <= v.height &&
+                pos[1] + v.height <= bottom && v.hasFocus()
+        }
+        runOnMainSync { app.window.insetsController?.hide(ime) }
+        ui("keyboard closed") { !view().rootWindowInsets.isVisible(ime) }
+        click("⚙")
+        click("Restablecer ajustes")
+        click("Guardar")
+        check(read() == Appearance())
+        ui("terminal focus restored") { app.hasWindowFocus() && app.currentFocus is TerminalView }
+    }
+
     private fun checkCommands(app: Activity, commit: (String) -> Unit) {
         fun entries() = CommandLog(targetContext).use { it.entries() }
         fun line(text: String) { commit(text); commit("\n") }
@@ -167,7 +243,11 @@ class InputProbe : Instrumentation() {
         TabStore(targetContext).use { db ->
             check(db.read().none { it.id == 4 || it.folder == "privateTest" })
         }
-        runOnMainSync { check(app.currentFocus?.contentDescription == "Terminal privada") }
+        runOnMainSync {
+            val info = checkNotNull(app.currentFocus).createAccessibilityNodeInfo()
+            check(info.contentDescription == "Terminal privada")
+            check(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK !in info.actionList)
+        }
         click("Registro")
         click("Borrar")
         button(android.R.id.button1)
@@ -194,6 +274,7 @@ class InputProbe : Instrumentation() {
                 runOnMainSync { ready = app.currentFocus?.contentDescription?.contains("nebula $") == true }
                 ready
             }
+            checkAppearance(app, ::commit)
             commit("echo café > ${accent.name}")
             commit("\n")
             until("UTF-8 data") { accent.exists() && accent.readText().trim() == "café" }
@@ -241,7 +322,7 @@ class InputProbe : Instrumentation() {
 
     override fun onStart() {
         val outcome = runCatching { runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

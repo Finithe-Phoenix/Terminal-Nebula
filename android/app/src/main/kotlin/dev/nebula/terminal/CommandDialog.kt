@@ -23,12 +23,13 @@ internal class CommandDialog(
     private val app: Activity, private val owner: SessionService,
     private val create: (TabMode) -> Unit
 ) : Dialog(app) {
-    private val ink = Color.rgb(11,14,28)
-    private val panel = Color.rgb(27,32,55)
-    private val violet = Color.rgb(188,168,255)
-    private val mint = Color.rgb(87,230,195)
-    private val muted = Color.rgb(174,185,212)
-    private val danger = Color.rgb(255,150,156)
+    private val palette = Appearance.read(app).palette
+    private val ink = palette.background
+    private val panel = palette.panel
+    private val violet = palette.accent
+    private val mint = palette.good
+    private val muted = palette.muted
+    private val danger = palette.danger
     private var entries = emptyList<Entry>()
     private var shown = emptyList<Entry>()
     private var filter = 0

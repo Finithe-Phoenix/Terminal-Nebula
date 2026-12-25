@@ -5,7 +5,11 @@ import android.graphics.*
 import android.text.InputType
 import android.view.*
 import android.view.inputmethod.*
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.ceil
+import kotlin.math.min
 
 internal class TerminalView(context: Context) : View(context) {
     var output: (String) -> Unit = {}
@@ -20,14 +24,45 @@ internal class TerminalView(context: Context) : View(context) {
             contentDescription = if (privateTab) "Terminal privada" else value?.visible.orEmpty().ifBlank { "Terminal" }
             invalidate()
         }
+    var zoom: (Int) -> Unit = {}
+    var shortcut: (KeyEvent) -> Boolean = { false }
+    private var appearance = Appearance()
     private val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
-        textSize = resources.displayMetrics.scaledDensity * 14
+        fontFeatureSettings = "'liga' 0, 'calt' 0"
     }
     private val block = Paint()
-    private val cw = font.measureText("M")
-    private val ch = ceil(font.fontSpacing * 1.17f)
-    private val baseline = (ch - font.descent() - font.ascent()) / 2
+    private var cw = 1f
+    private var ch = 1f
+    private var baseline = 0f
+
+    fun configure(next: Appearance) {
+        appearance = next
+        font.typeface = next.typeface(context)
+        setBackgroundColor(next.palette.background)
+        measureCells()
+        invalidate()
+    }
+
+    private fun measureCells() {
+        if (height <= 0 || width <= 0) return
+        font.isFakeBoldText = false
+        font.textSkewX = 0f
+        font.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+            appearance.size.toFloat(), resources.displayMetrics)
+        val spacing = appearance.spacing / 100f
+        // Preserve at least the PTY minimum of 8 columns by 2 rows in split
+        // windows or a very short landscape viewport with the IME visible.
+        val factor = min(1f, min((height / 2) / (font.fontSpacing * spacing),
+            width / (8f * font.measureText("M"))))
+        font.textSize = (font.textSize * factor).coerceAtLeast(1f)
+        cw = font.measureText("M").coerceAtLeast(1f)
+        ch = ceil(font.fontSpacing * spacing).coerceAtMost((height / 2).coerceAtLeast(1).toFloat())
+        baseline = (ch - font.descent() - font.ascent()) / 2
+        resize(rows, cols)
+    }
+
+    val cursorBottom get() = ((frame?.row ?: 0) + 1) * ch
     val rows get() = (height / ch).toInt().coerceIn(2, 160)
     val cols get() = (width / cw).toInt().coerceIn(8, 320)
 
@@ -35,22 +70,35 @@ internal class TerminalView(context: Context) : View(context) {
         isFocusableInTouchMode = true
         isFocusable = true
         isClickable = true
+        setOnLongClickListener { copy(); true }
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (w > 0 && h > 0) resize(rows, cols)
+        measureCells()
     }
 
     override fun onDraw(canvas: Canvas) {
         val screen = frame ?: return
+        val palette = appearance.palette
         for (run in screen.runs) {
             val left = run.col * cw
             val top = run.row * ch
-            block.color = run.bg
+            val inverse = run.style and 64 != 0
+            val defaultFg = run.style and 16 != 0
+            val defaultBg = run.style and 32 != 0
+            block.color = when {
+                inverse && defaultFg -> palette.text
+                !inverse && defaultBg -> palette.background
+                else -> run.bg
+            }
             canvas.drawRect(left, top, left + run.width * cw, top + ch, block)
-            font.color = run.fg
+            font.color = when {
+                inverse && defaultBg -> palette.background
+                !inverse && defaultFg -> palette.text
+                else -> run.fg
+            }
             font.isFakeBoldText = run.style and 1 != 0
             font.isUnderlineText = run.style and 2 != 0
             font.textSkewX = if (run.style and 4 != 0) -0.2f else 0f
@@ -60,7 +108,7 @@ internal class TerminalView(context: Context) : View(context) {
         if (screen.modes and 1 == 0) {
             val x = screen.col.coerceAtMost(cols - 1) * cw
             val y = screen.row * ch
-            block.color = Color.rgb(87, 230, 195)
+            block.color = palette.accent
             canvas.drawRect(x, y + 1, x + cw * .25f, y + ch - 1, block)
         }
     }
@@ -76,7 +124,7 @@ internal class TerminalView(context: Context) : View(context) {
     private val gesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean { remainder = 0f; return true }
         override fun onSingleTapUp(e: MotionEvent) = performClick()
-        override fun onLongPress(e: MotionEvent) = copy()
+        override fun onLongPress(e: MotionEvent) { performLongClick() }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             remainder -= dy
             val lines = (remainder / ch).toInt()
@@ -85,11 +133,72 @@ internal class TerminalView(context: Context) : View(context) {
         }
     })
 
-    override fun onTouchEvent(event: MotionEvent) = gesture.onTouchEvent(event)
-    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.action != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
-        scroll((event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 3).toInt())
+    private var pinching = false
+    private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        private var scale = 1f
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            scale = 1f
+            return true
+        }
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            scale *= detector.scaleFactor
+            if (scale > 1.09f || scale < .91f) {
+                zoom(if (scale > 1) 1 else -1)
+                scale = 1f
+            }
+            return true
+        }
+    }).apply { isQuickScaleEnabled = false }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pinching = false
+        if (!pinching && event.pointerCount > 1) {
+            pinching = true
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            gesture.onTouchEvent(cancel)
+            cancel.recycle()
+        }
+        pinch.onTouchEvent(event)
+        if (!pinching) gesture.onTouchEvent(event)
         return true
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
+            event.actionButton == MotionEvent.BUTTON_SECONDARY) return performLongClick()
+        if (event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
+        val amount = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+        if (amount == 0f) return false
+        if (event.metaState and KeyEvent.META_CTRL_ON != 0) zoom(if (amount > 0) 1 else -1)
+        else scroll((amount * 3).toInt())
+        return true
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isScrollable = true
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(ACTION_PLUS, "Ampliar texto"))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(ACTION_MINUS, "Reducir texto"))
+        if (privateTab) info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> scroll((rows - 1).coerceAtLeast(1))
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> scroll(-(rows - 1).coerceAtLeast(1))
+            ACTION_PLUS -> zoom(1)
+            ACTION_MINUS -> zoom(-1)
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        return true
+    }
+
+    private companion object {
+        const val ACTION_PLUS = 0x01020001
+        const val ACTION_MINUS = 0x01020002
     }
 
     override fun onCheckIsTextEditor() = true
@@ -136,6 +245,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (shortcut(event)) return true
         if (event.isCtrlPressed && event.isShiftPressed && keyCode == KeyEvent.KEYCODE_V) {
             paste(null); return true
         }

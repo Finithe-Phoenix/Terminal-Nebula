@@ -336,14 +336,21 @@ fn frame(screen: &vt100::Screen, exit: Option<i32>) -> Vec<u8> {
             if cell.is_wide_continuation() {
                 continue;
             }
+            // Mark default colors explicitly. The UI may theme them, but a
+            // program requesting that same RGB value keeps the exact color.
+            let default_fg = cell.fgcolor() == vt100::Color::Default;
+            let default_bg = cell.bgcolor() == vt100::Color::Default;
             let fg = color(cell.fgcolor(), 0xe2e7f5);
             let bg = color(cell.bgcolor(), 0x0b0e1c);
             let (fg, bg) = if cell.inverse() { (bg, fg) } else { (fg, bg) };
             let flags = u8::from(cell.bold())
                 | u8::from(cell.underline()) << 1
                 | u8::from(cell.italic()) << 2
-                | u8::from(cell.dim()) << 3;
-            if !cell.has_contents() && bg == 0x0b0e1c && !cell.underline() {
+                | u8::from(cell.dim()) << 3
+                | u8::from(default_fg) << 4
+                | u8::from(default_bg) << 5
+                | u8::from(cell.inverse()) << 6;
+            if !cell.has_contents() && default_bg && !cell.inverse() && !cell.underline() {
                 run = None;
                 continue;
             }
@@ -402,6 +409,22 @@ mod tests {
     fn parser() -> vt100::Parser {
         vt100::Parser::new(4.try_into().unwrap(), 20.try_into().unwrap(), 12)
     }
+    #[test]
+    fn explicit_rgb_does_not_inherit_the_theme() {
+        for (line, flags) in [
+            ("X", 0x30),
+            ("\x1b[7mX", 0x70),
+            ("\x1b[38;2;226;231;245mX", 0x20),
+            ("\x1b[48;2;11;14;28m ", 0x10),
+            ("\x1b[7;38;2;1;2;3mX", 0x60),
+        ] {
+            let mut p = parser();
+            p.process(line.as_bytes());
+            let packet = frame(p.screen(), None);
+            assert_eq!(packet[11 + 14], flags, "{line:?}");
+        }
+    }
+
     #[test]
     fn screen_modes_and_unicode() {
         let mut p = parser();

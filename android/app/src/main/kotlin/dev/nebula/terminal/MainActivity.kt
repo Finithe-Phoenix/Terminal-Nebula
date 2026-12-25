@@ -10,7 +10,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.view.WindowInsetsController
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -21,11 +21,19 @@ import android.view.WindowManager
 import android.widget.*
 
 class MainActivity : Activity() {
-    private val ink = Color.rgb(11, 14, 28)
-    private val panel = Color.rgb(21, 25, 45)
-    private val mint = Color.rgb(87, 230, 195)
-    private val violet = Color.rgb(179, 159, 255)
-    private val muted = Color.rgb(171, 182, 211)
+    private lateinit var appearance: Appearance
+    private val colors get() = appearance.palette
+    private val ink get() = colors.background
+    private val panel get() = colors.panel
+    private val mint get() = colors.good
+    private val violet get() = colors.accent
+    private val muted get() = colors.muted
+    private lateinit var root: LinearLayout
+    private lateinit var top: LinearLayout
+    private lateinit var tools: LinearLayout
+    private lateinit var strip: HorizontalScrollView
+    private lateinit var toolStrip: HorizontalScrollView
+    private var settings: AppearanceDialog? = null
     private lateinit var terminal: TerminalView
     private lateinit var tabs: LinearLayout
     private lateinit var status: TextView
@@ -58,9 +66,11 @@ class MainActivity : Activity() {
         setTextColor(color)
     }
     private fun key(s: String, action: () -> Unit) = label(s, 14f, Color.WHITE).apply {
-        minWidth = dp(44)
-        minHeight = dp(46)
+        minWidth = dp(48)
+        minHeight = dp(48)
         setPadding(dp(9), 0, dp(9), 0)
+        setSingleLine()
+        background = keycap(Color.TRANSPARENT, dp(8))
         setOnClickListener { action() }
         // The terminal must remain the only keyboard target on a resize.
         isFocusable = false
@@ -69,7 +79,17 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
+        appearance = Appearance.read(this)
+        root = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+                this@MainActivity.top.visibility = if (available < dp(235)) GONE else VISIBLE
+                strip.visibility = if (available < dp(176)) GONE else VISIBLE
+                status.visibility = if (available < dp(120)) GONE else VISIBLE
+                toolStrip.visibility = if (available < dp(98)) GONE else VISIBLE
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ink)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -85,25 +105,10 @@ class MainActivity : Activity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-        val top = row()
-        top.setPadding(dp(14), 0, dp(4), 0)
-        top.addView(label(">_", 20f, mint))
-        top.addView(label(" Nebula", 18f, Color.WHITE).apply {
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(key("Registro") { showCommands() }.apply {
-            setTextColor(mint)
-            textSize = 13f
-        })
-        top.addView(key("＋") { addShell() }.apply { contentDescription = "Nueva pestaña" })
-        top.addView(key("⋮") { menu(top.getChildAt(top.childCount - 1)) }.apply {
-            contentDescription = "Opciones"
-            textSize = 21f
-        })
+        top = row()
         root.addView(top)
         tabs = row()
-        val strip = HorizontalScrollView(this).apply {
+        strip = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(dp(10), 0, dp(10), dp(5))
             addView(tabs)
@@ -111,6 +116,8 @@ class MainActivity : Activity() {
         root.addView(strip)
         terminal = TerminalView(this).apply {
             output = { send(it) }
+            shortcut = ::handleShortcut
+            zoom = ::zoomBy
             paste = { confirmPaste(it) }
             copy = { selectOutput() }
             scroll = { current?.send(scroll = it) }
@@ -127,32 +134,146 @@ class MainActivity : Activity() {
         root.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             setMargins(dp(13), dp(8), dp(13), 0)
         })
-        status = label("", 11f).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, 0, 0) }
-        root.addView(status, -1, dp(25))
-        val tools = row().apply {
-            addView(key("ESC") { send("\u001b") })
-            addView(key("TAB") { send("\t") })
-            addView(key("^C") { send("\u0003") }.apply { setTextColor(mint) })
-            addView(key("^D") { send("\u0004") })
-            for ((icon, dir) in listOf("←" to "D", "↑" to "A", "↓" to "B", "→" to "C")) {
-                addView(key(icon) { terminal.arrow(dir) })
-            }
-            addView(key("Pegar") { confirmPaste(null) }.apply { setTextColor(violet) })
+        status = label("", 12f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+            setSingleLine()
+            minHeight = dp(28)
         }
-        root.addView(HorizontalScrollView(this).apply {
-            setBackgroundColor(panel)
+        root.addView(status, -1, -2)
+        tools = row().apply { setPadding(dp(4), 0, dp(4), 0) }
+        toolStrip = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(tools)
-        }, -1, -2)
-        root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val compact = v.height - v.paddingTop - v.paddingBottom < dp(265)
-            val height = if (compact) dp(32) else dp(46)
-            if (top.layoutParams.height != height) {
-                top.post { top.layoutParams = top.layoutParams.apply { this.height = height } }
-            }
         }
+        root.addView(toolStrip, -1, -2)
+        renderAppearance()
         setContentView(root)
         terminal.requestFocus()
+    }
+
+    private fun showAppearance() {
+        if (settings != null || isFinishing) return
+        settings = AppearanceDialog(this, appearance) { next ->
+            appearance = next
+            next.save(this)
+            renderAppearance()
+        }.also {
+            it.setOnDismissListener { settings = null }
+            it.show()
+        }
+    }
+
+    private fun renderAppearance() {
+        root.setBackgroundColor(ink)
+        top.removeAllViews()
+        top.setPadding(dp(12), 0, dp(4), 0)
+        top.addView(label(">_", 19f, violet))
+        top.addView(label(" Nebula", 17f, colors.text).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setSingleLine()
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(key("Registro") { showCommands() }.apply {
+            setTextColor(mint)
+            textSize = 13f
+        })
+        top.addView(key("⚙") { showAppearance() }.apply {
+            contentDescription = "Apariencia"
+            textSize = 19f
+        })
+        top.addView(key("＋") { addShell() }.apply {
+            contentDescription = "Nueva pestaña"
+            textSize = 18f
+        })
+        top.addView(key("⋮") { menu(top.getChildAt(top.childCount - 1)) }.apply {
+            contentDescription = "Opciones"
+            textSize = 21f
+        })
+        tools.removeAllViews()
+        toolStrip.setBackgroundColor(panel)
+        for (k in appearance.keys) {
+            val button = key(k.label) {
+                when (k) {
+                    ExtraKey.LEFT -> terminal.arrow("D")
+                    ExtraKey.UP -> terminal.arrow("A")
+                    ExtraKey.DOWN -> terminal.arrow("B")
+                    ExtraKey.RIGHT -> terminal.arrow("C")
+                    ExtraKey.PASTE -> confirmPaste(null)
+                    ExtraKey.KEYBOARD -> terminal.performClick()
+                    ExtraKey.ZOOM_IN -> zoomBy(1)
+                    ExtraKey.ZOOM_OUT -> zoomBy(-1)
+                    else -> send(k.code)
+                }
+            }.apply {
+                contentDescription = k.description
+                background = keycap(colors.key, dp(9))
+                setTextColor(when (k) {
+                    ExtraKey.BREAK -> mint
+                    ExtraKey.PASTE, ExtraKey.ESC -> violet
+                    else -> colors.text
+                })
+            }
+            tools.addView(button, LinearLayout.LayoutParams(-2, -2).apply {
+                setMargins(dp(2), dp(4), dp(2), dp(4))
+            })
+        }
+        terminal.configure(appearance)
+        refreshTabs()
+        updateStatus()
+        applyFullscreen()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyFullscreen() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.apply {
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (appearance.immersive) hide(WindowInsets.Type.systemBars())
+                else show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = if (appearance.immersive)
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else View.SYSTEM_UI_FLAG_VISIBLE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::appearance.isInitialized) applyFullscreen()
+    }
+
+    private fun zoomBy(steps: Int) {
+        val next = (appearance.size + steps).coerceIn(10, 26)
+        if (next == appearance.size) return
+        appearance = appearance.copy(size = next)
+        appearance.save(this)
+        terminal.configure(appearance)
+    }
+
+    private fun handleShortcut(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        when {
+            code == KeyEvent.KEYCODE_F11 -> if (event.repeatCount == 0) {
+                appearance = appearance.copy(immersive = !appearance.immersive)
+                appearance.save(this)
+                applyFullscreen()
+            }
+            !event.isCtrlPressed || event.isAltPressed -> return false
+            code == KeyEvent.KEYCODE_COMMA -> showAppearance()
+            code == KeyEvent.KEYCODE_0 -> zoomBy(14 - appearance.size)
+            code == KeyEvent.KEYCODE_MINUS -> zoomBy(-1)
+            code == KeyEvent.KEYCODE_EQUALS || code == KeyEvent.KEYCODE_PLUS -> zoomBy(1)
+            code == KeyEvent.KEYCODE_T && event.isShiftPressed -> if (event.repeatCount == 0) addShell()
+            code == KeyEvent.KEYCODE_TAB -> if (shells.isNotEmpty()) {
+                val delta = if (event.isShiftPressed) -1 else 1
+                activate(shells[(shells.indexOf(current) + delta + shells.size) % shells.size])
+            }
+            else -> return false
+        }
+        return true
     }
 
     override fun onStart() {
@@ -169,6 +290,8 @@ class MainActivity : Activity() {
     }
 
     private fun disconnect() {
+        settings?.dismiss()
+        settings = null
         browser?.dismiss()
         browser = null
         warning?.dismiss()
@@ -285,11 +408,9 @@ class MainActivity : Activity() {
             val tab = key("$name  ${shell.id}") { activate(shell) }.apply {
                 setTextColor(if (selected) violet else muted)
                 setPadding(dp(17), 0, dp(17), 0)
-                minHeight = dp(36)
-                if (selected) background = GradientDrawable().apply {
-                    setColor(Color.rgb(39, 35, 71))
-                    cornerRadius = dp(10).toFloat()
-                }
+                minHeight = dp(40)
+                isSelected = selected
+                if (selected) background = keycap(colors.active, dp(10))
             }
             tabs.addView(tab)
             if (selected) tab.post { tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height)) }
@@ -301,11 +422,13 @@ class MainActivity : Activity() {
         val frame = tab.frame
         val result = tab.last
         status.setTextColor(when {
-            tab.error != null || (result?.code ?: 0) > 0 -> Color.rgb(255,150,156)
+            tab.error != null || (result?.code ?: 0) > 0 -> colors.danger
             result?.code == 0 -> mint
             else -> muted
         })
-        status.text = tab.error ?: when {
+        status.accessibilityLiveRegion = if (tab.mode == TabMode.PRIVATE)
+            View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val message = tab.error ?: when {
             frame == null -> "Iniciando /system/bin/sh…"
             frame.exit >= 0 && result != null && result.signal > 0 -> "Salida ${frame.exit} · Señal ${result.signal}"
             frame.exit >= 0 -> "Salida ${frame.exit}  ·  Pulsa ＋ para otra shell"
@@ -315,6 +438,7 @@ class MainActivity : Activity() {
             tab.mode == TabMode.RECORDED -> "Historial activo · se guardan los comandos"
             else -> "sh   ·   ${terminal.cols}×${terminal.rows}   ·   ${Build.SUPPORTED_ABIS.first()}   ·   UTF-8"
         }
+        if (status.text.toString() != message) status.text = message
         status.setOnClickListener {
             if ((frame?.offset ?: 0) > 0) tab.send(scroll = -2000)
             else if (result != null && tab.mode != TabMode.PRIVATE) {

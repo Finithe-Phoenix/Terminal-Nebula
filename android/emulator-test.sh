@@ -13,8 +13,24 @@ adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-android
 if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
   adb shell pm grant dev.nebula.terminal.debug android.permission.POST_NOTIFICATIONS
 fi
+if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
+  adb shell settings put secure show_ime_with_hard_keyboard 1
+  if [[ ${NEBULA_TABLET:-} == true ]]; then
+    adb shell wm density 160
+    adb shell wm size 1200x840
+    adb shell settings put system font_scale 1.3
+    sleep 4
+  fi
+fi
+adb shell pm list packages | grep -i talkback > evidence/talkback.txt || echo "No TalkBack package detected" > evidence/talkback.txt
+adb shell wm size > evidence/display.txt
+adb shell settings get system font_scale >> evidence/display.txt
 adb shell am instrument -w dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/input-test.txt
-grep -q "NEBULA_INPUT_OK" evidence/input-test.txt
+grep -q "NEBULA_DISPLAY_OK" evidence/input-test.txt
 adb shell am force-stop dev.nebula.terminal.debug
 adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
-python3 android/terminal-test.py
+if [[ ${NEBULA_TABLET:-} == true ]]; then
+  python3 android/terminal-test.py --tablet
+else
+  python3 android/terminal-test.py
+fi
