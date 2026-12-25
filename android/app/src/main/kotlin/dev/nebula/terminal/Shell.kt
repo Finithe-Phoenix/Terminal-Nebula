@@ -51,7 +51,8 @@ internal class Frame(bytes: ByteArray) {
 
 /** One owner per PTY. Wake a blocked poll only on an empty-to-ready transition. */
 internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
-                     initialDir: String, update: (Shell) -> Unit) {
+                     initialDir: String, val mode: TabMode, report: (Shell, CommandResult) -> Unit,
+                     update: (Shell) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val latest = AtomicReference<Frame?>()
     private val lock = Any()
@@ -65,6 +66,8 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     private var width = cols
     private var delta = 0
     private var stopped = false
+    var last: CommandResult? = null
+        private set
     var frame: Frame? = null
         private set
     var error: String? = null
@@ -92,7 +95,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             try {
                 val bridge = NativeBridge()
                 try {
-                    bridge.open(home, libraries, initialDir, rows, cols)
+                    bridge.open(home, libraries, initialDir, rows, cols, mode.nativeId)
                     var nextProbe = 0L
                     var dirty = true
                     while (true) {
@@ -114,6 +117,16 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             keys.reset()
                         }
                         val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
+                        val events = mutableListOf<CommandResult>()
+                        while (true) events.add(CommandResult.parse(bridge.event() ?: break))
+                        if (events.isNotEmpty()) {
+                            main.post {
+                                for (result in events) {
+                                    last = result.copy(command = "")
+                                    report(this, result)
+                                }
+                            }
+                        }
                         if (packet != null) dirty = true
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (dirty && now >= nextProbe) {

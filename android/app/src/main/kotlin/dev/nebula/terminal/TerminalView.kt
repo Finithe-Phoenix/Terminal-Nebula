@@ -13,10 +13,11 @@ internal class TerminalView(context: Context) : View(context) {
     var resize: (Int, Int) -> Unit = { _, _ -> }
     var scroll: (Int) -> Unit = {}
     var copy: () -> Unit = {}
+    var privateTab = false
     var frame: Frame? = null
         set(value) {
             field = value
-            contentDescription = value?.visible.orEmpty().ifBlank { "Terminal" }
+            contentDescription = if (privateTab) "Terminal privada" else value?.visible.orEmpty().ifBlank { "Terminal" }
             invalidate()
         }
     private val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {

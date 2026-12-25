@@ -1,6 +1,6 @@
 //! Each tab has one worker. All PTY state belongs to that thread, so JNI never
 //! hands the app a raw Rust pointer or touches another tab's child.
-use crate::spawn_pty;
+use crate::{commands::Commands, spawn_pty};
 use nix::{
     errno::Errno,
     libc,
@@ -29,6 +29,7 @@ pub struct Terminal {
     parser: vt100::Parser,
     input: VecDeque<u8>,
     exit: Option<i32>,
+    commands: Option<Commands>,
 }
 
 fn size(rows: i32, cols: i32) -> Winsize {
@@ -81,7 +82,14 @@ fn tool_path(home: &Path, libraries: &Path) -> io::Result<std::path::PathBuf> {
 }
 
 impl Terminal {
-    pub fn start(dir: &str, libraries: &str, cwd: &str, rows: i32, cols: i32) -> io::Result<Self> {
+    pub fn start(
+        dir: &str,
+        libraries: &str,
+        cwd: &str,
+        rows: i32,
+        cols: i32,
+        mode: i32,
+    ) -> io::Result<Self> {
         let home = Path::new(dir);
         if !home.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -98,6 +106,10 @@ impl Terminal {
         } else {
             "/bin/sh"
         });
+        cmd.env_remove("NEBULA_PRIVATE");
+        if mode == 2 {
+            cmd.env("NEBULA_PRIVATE", "1");
+        }
         cmd.arg("-i")
             .current_dir(working)
             .env_remove("PWD")
@@ -121,6 +133,11 @@ impl Terminal {
                 .env("PATH", path)
                 .env("SHELL", "/system/bin/sh");
         }
+        let commands = if cfg!(target_os = "android") {
+            Some(Commands::install(&mut cmd, mode == 1)?)
+        } else {
+            None
+        };
         let (master, child) = spawn_pty(cmd, ws, None, SigSet::empty())?;
         let parser = vt100::Parser::new(
             ws.ws_row.try_into().unwrap(),
@@ -133,7 +150,12 @@ impl Terminal {
             parser,
             input: VecDeque::new(),
             exit: None,
+            commands,
         })
+    }
+
+    pub fn event(&mut self) -> Option<String> {
+        self.commands.as_mut()?.event()
     }
 
     pub fn directory(&self) -> Option<String> {
@@ -192,6 +214,11 @@ impl Terminal {
                 revents: 0,
             },
             libc::pollfd {
+                fd: self.commands.as_ref().map_or(-1, Commands::fd),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
                 fd: wake,
                 events: libc::POLLIN,
                 revents: 0,
@@ -204,16 +231,29 @@ impl Terminal {
         } else {
             1000
         };
-        // SAFETY: both pollfd entries are initialized and remain live. Negative
+        // SAFETY: all pollfd entries are initialized and remain live. Negative
         // wake fds are ignored by poll (host tests have no Android UI pipe).
         let res = unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout) };
         if res < 0 && Errno::last() != Errno::EINTR {
             return Err(io::Error::last_os_error());
         }
+        if fds[1].revents != 0
+            && let Some(commands) = self.commands.as_mut()
+        {
+            commands.drain();
+        }
         let ready = fds[0].revents;
         if ready & libc::POLLOUT != 0 {
-            match write(&self.master, self.input.as_slices().0) {
+            let sending = self.input.as_slices().0;
+            let enter = sending.iter().position(|c| matches!(c, b'\r' | b'\n'));
+            let cwd = enter.and_then(|_| self.directory());
+            match write(&self.master, sending) {
                 Ok(n) => {
+                    if enter.is_some_and(|i| i < n)
+                        && let Some(commands) = self.commands.as_mut()
+                    {
+                        commands.start(cwd.unwrap_or_default());
+                    }
                     self.input.drain(..n);
                 }
                 Err(Errno::EAGAIN | Errno::EINTR | Errno::EIO) => {}
@@ -232,6 +272,10 @@ impl Terminal {
                     .code()
                     .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)),
             );
+            if let Some(commands) = self.commands.as_mut() {
+                commands.drain();
+                commands.end(self.exit.unwrap_or(-1), status.signal());
+            }
             changed = true;
         }
         Ok(changed.then(|| frame(self.parser.screen(), self.exit)))

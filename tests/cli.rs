@@ -160,3 +160,16 @@ fn quota_failure_keeps_previous_rows() {
     s.call(&["new", "overflow"], 1);
     assert_eq!(s.call(&["list"], 0).stdout, before);
 }
+
+#[test]
+fn private_shell_creates_no_task_files() {
+    let s = Sandbox::new("private");
+    let result = Command::new(env!("CARGO_BIN_EXE_neb"))
+        .env("NEBULA_HOME", &s.0)
+        .env("NEBULA_PRIVATE", "1")
+        .args(["new", "hidden"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert_eq!(fs::read_dir(&s.0).unwrap().count(), 0);
+}

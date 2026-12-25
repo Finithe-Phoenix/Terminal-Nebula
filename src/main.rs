@@ -45,6 +45,11 @@ fn run() -> io::Result<i32> {
         ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
     }
+    if env::var_os("NEBULA_PRIVATE").is_some() {
+        return Err(io::Error::other(
+            "las tareas guardadas no están disponibles en pestañas privadas",
+        ));
+    }
     let root = root()?;
     let store = root.join("sessions");
     fs::create_dir_all(&store)?;

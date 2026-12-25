@@ -46,4 +46,5 @@ pub fn spawn_pty(
     Ok((pair.master, child))
 }
 mod bridge;
+mod commands;
 mod terminal;

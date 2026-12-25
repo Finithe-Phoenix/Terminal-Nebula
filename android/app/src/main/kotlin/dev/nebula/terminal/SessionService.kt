@@ -34,6 +34,7 @@ internal class SessionService : Service() {
         }
     private val home by lazy { filesDir.canonicalFile }
     private val database by lazy { TabStore(applicationContext) }
+    private val journal = lazy { CommandLog(applicationContext) }
     private val main = Handler(Looper.getMainLooper())
     private val pending = AtomicReference<List<SavedTab>?>()
     private var previous: List<SavedTab>? = null
@@ -77,13 +78,13 @@ internal class SessionService : Service() {
     private fun warnStorage() {
         if (disposed || storageWarning) return
         storageWarning = true
-        Toast.makeText(this, "No se pudo guardar o leer la disposición. Comprueba el almacenamiento.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "No se pudieron leer o guardar los datos. Comprueba el almacenamiento.", Toast.LENGTH_LONG).show()
     }
 
     /** Snapshot only metadata. Never queue a transaction for each terminal frame. */
     fun snapshot() {
         if (!ready || disposed || restoring || interrupted > 0) return
-        val data = tabs.map { shell ->
+        val data = tabs.filter { it.mode != TabMode.PRIVATE }.map { shell ->
             val (rows, cols) = shell.dimensions
             val dir = shell.directory
             val relative = when {
@@ -135,11 +136,11 @@ internal class SessionService : Service() {
         }
     }
 
-    fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home): Shell {
+    fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home, mode: TabMode = TabMode.NORMAL): Shell {
         check(ready && interrupted == 0 && tabs.size < 6)
         serial = maxOf(serial, id)
         val shell = Shell(id, home.path, applicationInfo.nativeLibraryDir,
-            rows, cols, directory.path, ::updated)
+            rows, cols, directory.path, mode, ::reported, ::updated)
         tabs.add(shell)
         recordCount()
         if (!foreground && !starting) {
@@ -153,6 +154,33 @@ internal class SessionService : Service() {
             }
         }
         return shell
+    }
+
+    private fun reported(tab: Shell, result: CommandResult) {
+        if (disposed || tab !in tabs) return
+        if (tab.mode == TabMode.RECORDED && !result.pending && result.command.isNotBlank()) {
+            io.execute {
+                try {
+                    journal.value.append(tab.mode, result)
+                } catch (_: Exception) {
+                    main.post { warnStorage() }
+                }
+            }
+        }
+        observer?.invoke(tab)
+    }
+
+    fun loadLog(change: (CommandLog) -> Unit = {}, done: (List<Entry>) -> Unit) {
+        if (disposed) return
+        io.execute {
+            val rows = runCatching { change(journal.value); journal.value.entries() }
+            main.post {
+                if (!disposed) {
+                    if (rows.isFailure) warnStorage()
+                    done(rows.getOrDefault(emptyList()))
+                }
+            }
+        }
     }
 
     private fun updated(tab: Shell) {
@@ -244,7 +272,10 @@ internal class SessionService : Service() {
         disposed = true
         observer = null
         onReady = null
-        io.execute { database.close() }
+        io.execute {
+            database.close()
+            if (journal.isInitialized()) journal.value.close()
+        }
         // Preserve the marker on unexpected service destruction.
         tabs.forEach { it.send(close = true) }
         tabs.clear()

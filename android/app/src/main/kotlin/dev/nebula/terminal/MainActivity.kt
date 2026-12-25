@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.*
 
 class MainActivity : Activity() {
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private var service: SessionService? = null
     private var bound = false
     private var warning: AlertDialog? = null
+    private var browser: CommandDialog? = null
     private val shells get() = service?.shells.orEmpty()
     private var current: Shell? = null
     private val connection = object : ServiceConnection {
@@ -90,7 +92,10 @@ class MainActivity : Activity() {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label("● local", 12f, mint))
+        top.addView(key("Registro") { showCommands() }.apply {
+            setTextColor(mint)
+            textSize = 13f
+        })
         top.addView(key("＋") { addShell() }.apply { contentDescription = "Nueva pestaña" })
         top.addView(key("⋮") { menu(top.getChildAt(top.childCount - 1)) }.apply {
             contentDescription = "Opciones"
@@ -164,6 +169,8 @@ class MainActivity : Activity() {
     }
 
     private fun disconnect() {
+        browser?.dismiss()
+        browser = null
         warning?.dismiss()
         warning = null
         service?.onReady = null
@@ -237,17 +244,28 @@ class MainActivity : Activity() {
         if (tab.finished) refreshTabs()
     }
 
-    private fun addShell() {
+    private fun showCommands() {
+        val owner = service ?: return
+        if (!owner.ready || isFinishing || warning != null) return
+        browser = CommandDialog(this, owner) { mode ->
+            if (service === owner) addShell(mode)
+        }.also { it.show() }
+    }
+
+    private fun addShell(mode: TabMode = TabMode.NORMAL) {
         val owner = service ?: return
         if (!owner.ready || owner.interrupted > 0 || isFinishing) return
         if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
-        activate(owner.open(terminal.rows, terminal.cols))
+        activate(owner.open(terminal.rows, terminal.cols, mode = mode))
     }
 
     private fun activate(shell: Shell) {
         if (shell !in shells) return
         service?.selected = shell
         current = shell
+        terminal.privateTab = shell.mode == TabMode.PRIVATE
+        if (terminal.privateTab) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         terminal.frame = shell.frame
         terminal.requestFocus()
         refreshTabs()
@@ -258,7 +276,12 @@ class MainActivity : Activity() {
         tabs.removeAllViews()
         for (shell in shells) {
             val selected = current === shell
-            val name = if (shell.finished) "Fin" else "sh"
+            val name = when {
+                shell.finished -> "Fin"
+                shell.mode == TabMode.RECORDED -> "Hist"
+                shell.mode == TabMode.PRIVATE -> "Priv"
+                else -> "sh"
+            }
             val tab = key("$name  ${shell.id}") { activate(shell) }.apply {
                 setTextColor(if (selected) violet else muted)
                 setPadding(dp(17), 0, dp(17), 0)
@@ -276,13 +299,30 @@ class MainActivity : Activity() {
     private fun updateStatus() {
         val tab = current ?: return
         val frame = tab.frame
+        val result = tab.last
+        status.setTextColor(when {
+            tab.error != null || (result?.code ?: 0) > 0 -> Color.rgb(255,150,156)
+            result?.code == 0 -> mint
+            else -> muted
+        })
         status.text = tab.error ?: when {
             frame == null -> "Iniciando /system/bin/sh…"
+            frame.exit >= 0 && result != null && result.signal > 0 -> "Salida ${frame.exit} · Señal ${result.signal}"
             frame.exit >= 0 -> "Salida ${frame.exit}  ·  Pulsa ＋ para otra shell"
             frame.offset > 0 -> "Historial  ↑ ${frame.offset}   ·   Toca aquí para volver"
+            result != null -> result.detail
+            tab.mode == TabMode.PRIVATE -> "Privada · sin registro ni recuperación"
+            tab.mode == TabMode.RECORDED -> "Historial activo · se guardan los comandos"
             else -> "sh   ·   ${terminal.cols}×${terminal.rows}   ·   ${Build.SUPPORTED_ABIS.first()}   ·   UTF-8"
         }
-        status.setOnClickListener { tab.send(scroll = -2000) }
+        status.setOnClickListener {
+            if ((frame?.offset ?: 0) > 0) tab.send(scroll = -2000)
+            else if (result != null && tab.mode != TabMode.PRIVATE) {
+                AlertDialog.Builder(this).setTitle(result.detail)
+                    .setMessage(result.directory.ifEmpty { "Carpeta desconocida" })
+                    .setPositiveButton("Cerrar",null).show()
+            }
+        }
     }
 
     private fun send(text: String) {
@@ -297,7 +337,7 @@ class MainActivity : Activity() {
             note("El texto contiene controles o supera los 32 kB"); return
         }
         val target = current ?: return
-        AlertDialog.Builder(this).setTitle("Pegar en sh ${target.id}")
+        val confirm = AlertDialog.Builder(this).setTitle("Pegar en sh ${target.id}")
             .setMessage("Las líneas pueden ejecutar comandos.\n\n$text")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Pegar") { _, _ ->
@@ -305,10 +345,13 @@ class MainActivity : Activity() {
                     val data = text.replace("\r\n", "\n").replace('\n', '\r')
                     send(if ((target.frame?.modes ?: 0) and 4 != 0) "\u001b[200~$data\u001b[201~" else data)
                 }
-            }.show()
+            }.create()
+        if (terminal.privateTab) confirm.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        confirm.show()
     }
 
     private fun selectOutput() {
+        if (terminal.privateTab) { note("Copia desactivada en pestañas privadas"); return }
         val text = label(terminal.frame?.visible.orEmpty(), 14f, Color.WHITE).apply {
             setTextIsSelectable(true)
             gravity = Gravity.START

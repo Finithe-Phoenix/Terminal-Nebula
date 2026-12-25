@@ -35,13 +35,14 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_open(
     cwd: JString,
     rows: i32,
     cols: i32,
+    mode: i32,
 ) {
     checked(env, |env| {
         let path: String = env.get_string(&dir)?.into();
         let libraries: String = env.get_string(&libraries)?.into();
         let working: String = env.get_string(&cwd)?.into();
         TAB.set(Some(Terminal::start(
-            &path, &libraries, &working, rows, cols,
+            &path, &libraries, &working, rows, cols, mode,
         )?));
         Ok(())
     })
@@ -88,6 +89,20 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_directory(
         let cwd = TAB.with_borrow(|slot| slot.as_ref().and_then(Terminal::directory));
         match cwd {
             Some(path) => Ok(env.new_string(path)?.into_raw()),
+            None => Ok(std::ptr::null_mut()),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_event(
+    env: JNIEnv,
+    _obj: JObject,
+) -> jni::sys::jstring {
+    checked(env, |env| {
+        let next = TAB.with_borrow_mut(|slot| slot.as_mut().and_then(Terminal::event));
+        match next {
+            Some(event) => Ok(env.new_string(event)?.into_raw()),
             None => Ok(std::ptr::null_mut()),
         }
     })

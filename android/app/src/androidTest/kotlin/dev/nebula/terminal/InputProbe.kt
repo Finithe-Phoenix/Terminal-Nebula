@@ -74,6 +74,103 @@ class InputProbe : Instrumentation() {
         }
     }
 
+    private fun visible(prefix: String): TextView? = WindowInspector.getGlobalWindowViews()
+        .asReversed().mapNotNull { findText(it, prefix) }.firstOrNull { it.isShown }
+
+    private fun ui(label: String, check: () -> Boolean) {
+        until(label) {
+            var ok = false
+            runOnMainSync { ok = check() }
+            ok
+        }
+    }
+
+    private fun click(prefix: String) {
+        ui("click $prefix") { visible(prefix)?.performClick() == true }
+        waitForIdleSync()
+    }
+
+    private fun checkCommands(app: Activity, commit: (String) -> Unit) {
+        fun entries() = CommandLog(targetContext).use { it.entries() }
+        fun line(text: String) { commit(text); commit("\n") }
+        fun expect(text: String, status: Int) {
+            until("command $text, code $status") {
+                entries().any { it.result.command == text && it.result.code == status &&
+                    it.result.elapsed >= 0 && it.result.started > 0 && it.result.directory.isNotEmpty() }
+            }
+        }
+        CommandLog(targetContext).use { it.remove(null) }
+        ui("normal tab") { app.currentFocus?.contentDescription?.contains("nebula $") == true }
+        line("echo hiddenNormal")
+        ui("normal success") { visible("Código 0 ·") != null }
+        check(entries().isEmpty())
+        click("Registro")
+        click("+ Con historial")
+        button(android.R.id.button1)
+        ui("recorded prompt") {
+            visible("Hist  ") != null && app.currentFocus?.contentDescription?.contains("nebula $") == true
+        }
+        line("echo ok | tr a-z A-Z")
+        expect("echo ok | tr a-z A-Z", 0)
+        line("sh -c 'exit 17'")
+        expect("sh -c 'exit 17'", 17)
+        line("echo 'first")
+        line("last'")
+        expect("echo 'first\nlast'", 0)
+        line("sleep 30")
+        ui("running") { visible("En curso") != null }
+        SystemClock.sleep(400)
+        click("^C")
+        expect("sleep 30", 130)
+        check(entries().first().result.signal == -1)
+        click("Registro")
+        click("Errores")
+        ui("only failures") { visible("sleep 30") != null && visible("echo ok |") == null }
+        click("☆")
+        until("pin favorite") { entries().first().favorite }
+        click("Favoritos")
+        ui("only favorite") { visible("sleep 30") != null && visible("sh -c") == null }
+        click("Todos")
+        val edit = android.widget.EditText::class.java
+        fun field(v: View): android.widget.EditText? {
+            if (edit.isInstance(v)) return edit.cast(v)
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) field(v.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        runOnMainSync {
+            val search = WindowInspector.getGlobalWindowViews().mapNotNull(::field).first { it.isShown }
+            search.setText("EXIT 17")
+        }
+        ui("filtered") { visible("sh -c 'exit 17'") != null && visible("sleep 30") == null }
+        click("Cerrar")
+        line("kill -9 $$")
+        ui("confirmed signal") { visible("Salida 137 · Señal 9") != null }
+        val before = entries()
+        click("Registro")
+        click("+ Privada")
+        ui("private tab") {
+            visible("Priv  ") != null && visible("Privada ·") != null &&
+                app.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0
+        }
+        line("mkdir -p privateTest && cd privateTest")
+        ui("private success") { visible("Código 0 ·") != null }
+        line("echo privateMarker; false")
+        ui("private failure") { visible("Código 1 ·") != null }
+        check(entries() == before)
+        check(entries().none { it.result.command.contains("hiddenNormal") })
+        TabStore(targetContext).use { db ->
+            check(db.read().none { it.id == 4 || it.folder == "privateTest" })
+        }
+        runOnMainSync { check(app.currentFocus?.contentDescription == "Terminal privada") }
+        click("Registro")
+        click("Borrar")
+        button(android.R.id.button1)
+        until("history and favorites cleared") { entries().isEmpty() }
+        click("Cerrar")
+    }
+
     private fun runChecks() {
         checkStorage()
         val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
@@ -117,6 +214,7 @@ class InputProbe : Instrumentation() {
             until("notification removed on last exit") { notices.activeNotifications.isEmpty() }
             runOnMainSync { check(findText(app.window.decorView, "＋")?.performClick() == true) }
             until("foreground after new tab") { notices.activeNotifications.size == 1 }
+            checkCommands(app, ::commit)
             val notice = notices.activeNotifications.single().notification
             check(notice.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
             val action = notice.actions.single()
@@ -139,7 +237,7 @@ class InputProbe : Instrumentation() {
 
     override fun onStart() {
         val outcome = runCatching { runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: "NEBULA_INPUT_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }
