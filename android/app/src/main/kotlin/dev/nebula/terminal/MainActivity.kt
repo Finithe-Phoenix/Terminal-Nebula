@@ -67,9 +67,9 @@ class MainActivity : Activity() {
     }
     private fun key(s: String, action: () -> Unit) = label(s, 14f, Color.WHITE).apply {
         minWidth = dp(48)
-        minHeight = dp(48)
-        setPadding(dp(9), 0, dp(9), 0)
+        setPadding(dp(8), 0, dp(8), 0)
         setSingleLine()
+        minHeight = dp(48)
         background = keycap(Color.TRANSPARENT, dp(8))
         setOnClickListener { action() }
         // The terminal must remain the only keyboard target on a resize.
@@ -168,12 +168,15 @@ class MainActivity : Activity() {
         root.setBackgroundColor(ink)
         top.removeAllViews()
         top.setPadding(dp(12), 0, dp(4), 0)
-        top.addView(label(">_", 19f, violet))
+        val compact = resources.configuration.screenWidthDp < 365
+        if (!compact || resources.configuration.fontScale <= 1.05f) {
+            top.addView(label(">_", if (compact) 16f else 19f, violet))
+        }
         top.addView(label(" Nebula", 17f, colors.text).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setSingleLine()
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            textSize = if (compact) 15f else 17f
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(key("Registro") { showCommands() }.apply {
             setTextColor(mint)
@@ -227,6 +230,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applyFullscreen() {
+        if (!root.isAttachedToWindow) return
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.apply {
                 systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -408,7 +412,7 @@ class MainActivity : Activity() {
             val tab = key("$name  ${shell.id}") { activate(shell) }.apply {
                 setTextColor(if (selected) violet else muted)
                 setPadding(dp(17), 0, dp(17), 0)
-                minHeight = dp(40)
+                minHeight = dp(48)
                 isSelected = selected
                 if (selected) background = keycap(colors.active, dp(10))
             }

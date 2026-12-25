@@ -14,7 +14,9 @@ import java.io.File
 
 /** Runs only in the test APK. Exercise real IME callbacks without a debug command receiver. */
 class InputProbe : Instrumentation() {
+    private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
+        talkBack = arguments?.getString("talkback") == "true"
         super.onCreate(arguments)
         start()
     }
@@ -320,9 +322,54 @@ class InputProbe : Instrumentation() {
         }
     }
 
+    private fun checkTalkBack() {
+        val manager = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val service = "com.google.android.marvin.talkback"
+        fun running() = manager.isTouchExplorationEnabled &&
+            manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .any { it.resolveInfo.serviceInfo.packageName == service }
+        until("TalkBack touch exploration") { running() }
+        val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ui("TalkBack terminal ready") {
+            app.hasWindowFocus() && app.currentFocus?.contentDescription?.contains("nebula $") == true
+        }
+        val focus = android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
+        fun focusView(v: View) {
+            if (!v.createAccessibilityNodeInfo().isAccessibilityFocused)
+                check(v.performAccessibilityAction(focus, null))
+            check(v.createAccessibilityNodeInfo().isAccessibilityFocused)
+        }
+        runOnMainSync {
+            val terminal = app.currentFocus as TerminalView
+            val option = checkNotNull(findText(app.window.decorView, "⚙"))
+            check(option.contentDescription == "Apariencia")
+            focusView(option)
+            focusView(terminal)
+            check(terminal.hasFocus())
+            val connection = terminal.onCreateInputConnection(EditorInfo())
+            check(connection.commitText("false", 1))
+            check(connection.commitText("\n", 1))
+        }
+        ui("exit status under TalkBack") { visible("Código 1 ·") != null }
+        runOnMainSync {
+            val status = checkNotNull(visible("Código 1 ·"))
+            check(status.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE)
+            focusView(status)
+            check(app.currentFocus is TerminalView)
+        }
+        check(running())
+        val notices = targetContext.getSystemService(NotificationManager::class.java)
+        notices.activeNotifications.single().notification.actions.single().actionIntent.send()
+        until("stop under TalkBack") {
+            app.isFinishing && notices.activeNotifications.isEmpty() &&
+                TabStore(targetContext).use { it.read().isEmpty() }
+        }
+    }
+
     override fun onStart() {
-        val outcome = runCatching { runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK"
+        val outcome = runCatching { if (talkBack) checkTalkBack() else runChecks() }
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

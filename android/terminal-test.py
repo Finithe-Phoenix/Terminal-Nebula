@@ -134,6 +134,10 @@ if "--tablet" in sys.argv:
     wait("BUILD READY")
     type_line("neb list")
     wait("SESIÓN")
+    if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+        adb("shell", "input keyevent BACK")
+        time.sleep(1)
+        wait("BUILD READY")
     save("development")
     screen = wait("BUILD READY")
     x, y, end, bottom = map(int, re.findall(r"\d+", screen.get("bounds")))
