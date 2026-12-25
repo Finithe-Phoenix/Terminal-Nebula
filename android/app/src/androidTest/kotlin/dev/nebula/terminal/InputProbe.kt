@@ -142,10 +142,23 @@ class InputProbe : Instrumentation() {
         val saved = read()
         check(saved.noto && saved.palette == Palette.AMOLED && saved.keys.last() == ExtraKey.STOP)
         ui("IME target ready") { app.hasWindowFocus() && app.currentFocus is TerminalView }
-        runOnMainSync { view().performClick() }
+        // A closing dialog can finish an old hide animation after its
+        // window loses focus. Wait for a stable keyboard, not the first frame.
         val ime = WindowInsets.Type.ime()
-        ui("keyboard visible") { view().rootWindowInsets.isVisible(ime) }
-        SystemClock.sleep(600)
+        var since = 0L
+        var requested = 0L
+        ui("keyboard visible") {
+            val now = SystemClock.uptimeMillis()
+            val v = view()
+            if (!v.rootWindowInsets.isVisible(ime) || v.rootWindowInsets.getInsets(ime).bottom == 0) {
+                since = 0L
+                if (now - requested > 750) {
+                    v.performClick()
+                    requested = now
+                }
+            } else if (since == 0L) since = now
+            since > 0 && now - since >= 600
+        }
         runOnMainSync { shortcut(KeyEvent.KEYCODE_EQUALS) }
         commit("seq 1 60; echo displayOK")
         commit("\n")
@@ -266,6 +279,9 @@ class InputProbe : Instrumentation() {
                 check(v.dispatchTouchEvent(e))
                 e.recycle()
             }
+        }
+        ui("tab strip laid out") {
+            listOf("sh  2", "Priv  4").all { (findText(app.window.decorView, it)?.width ?: 0) > 5 }
         }
         // One dispatch turn, without idle waits between touch and hardware
         // events. Tab 2 is normal, tab 4 private, tab 3 already exited.

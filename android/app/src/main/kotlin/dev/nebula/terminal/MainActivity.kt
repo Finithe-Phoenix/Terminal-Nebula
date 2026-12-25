@@ -411,8 +411,11 @@ class MainActivity : Activity() {
     }
 
     private fun refreshTabs() {
-        tabs.removeAllViews()
-        for (shell in shells) {
+        // Reuse the measured controls for a selection change. Replacing
+        // them leaves zero-sized tap targets until the next layout pass.
+        if (tabs.childCount != shells.size ||
+            shells.indices.any { tabs.getChildAt(it).tag !== shells[it] }) tabs.removeAllViews()
+        for ((index, shell) in shells.withIndex()) {
             val selected = current === shell
             val name = when {
                 shell.finished -> "Fin"
@@ -420,11 +423,10 @@ class MainActivity : Activity() {
                 shell.mode == TabMode.PRIVATE -> "Priv"
                 else -> "sh"
             }
-            val tab = key("$name  ${shell.id}") { activate(shell) }.apply {
-                setTextColor(if (selected) violet else muted)
+            val tab = tabs.getChildAt(index) as? TextView ?: key("") { activate(shell) }.apply {
+                tag = shell
                 setPadding(dp(17), 0, dp(17), 0)
                 minHeight = dp(48)
-                isSelected = selected
                 // A TextView normally posts performClick after ACTION_UP.
                 // Hardware keys queued immediately after a tap must already
                 // target this PTY. The scroll parent sends CANCEL on a drag.
@@ -443,10 +445,15 @@ class MainActivity : Activity() {
                     }
                     true
                 }
-                if (selected) background = keycap(colors.active, dp(10))
+                tabs.addView(this)
             }
-            tabs.addView(tab)
-            if (selected) tab.post { tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height)) }
+            tab.text = "$name  ${shell.id}"
+            tab.isSelected = selected
+            tab.setTextColor(if (selected) violet else muted)
+            tab.background = keycap(if (selected) colors.active else Color.TRANSPARENT, dp(10))
+            if (selected) tab.post {
+                if (tab.isSelected) tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height))
+            }
         }
     }
 
