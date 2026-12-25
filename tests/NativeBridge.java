@@ -38,7 +38,7 @@ public class NativeBridge {
         try {
             expect("", "nebula $");
             expect("mkdir demo && cd demo && export MSG=café && pwd\r", "/demo");
-            expect("echo $MSG | grep caf > result; cat result\r", "café");
+            expect("echo $MSG | grep caf > result; echo saved-$(cat result)\r", "saved-café");
             if (!Files.readString(dir.resolve("demo/result")).strip().equals("café"))
                 throw new AssertionError("File content mismatch");
             expect("stty size\r","32 110");
@@ -54,10 +54,48 @@ public class NativeBridge {
         }
     }
 
+    private static void concurrentTabs(Path dir) throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<Void>>();
+            for (String name : new String[]{"first", "second"}) {
+                results.add(pool.submit(() -> {
+                    NativeBridge tab = new NativeBridge();
+                    tab.open(dir.toString(), 24, 80);
+                    try {
+                        tab.expect("", "nebula $");
+                        tab.expect("export TAB=" + name + "; echo start-$TAB\r", "start-" + name);
+                        start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        tab.expect("echo still-$TAB\r", "still-" + name);
+                        if (tab.expect("\004", null) != 0) throw new AssertionError("Ctrl+D");
+                    } finally {
+                        tab.close();
+                    }
+                    return null;
+                }));
+            }
+            for (var result : results) result.get(15, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static long descriptors() throws Exception {
         try (var files = Files.list(Path.of("/proc/self/fd"))) {
             return files.count();
         }
+    }
+
+    private static long terminalDescriptors() throws Exception {
+        long count = 0;
+        try (var entries = Files.newDirectoryStream(Path.of("/proc/self/fd"))) {
+            for (Path entry : entries) {
+                String target = Files.readSymbolicLink(entry).toString();
+                if (target.startsWith("/dev/pts/") || target.equals("/dev/ptmx")) count++;
+            }
+        }
+        return count;
     }
 
     public static void main(String[] args) throws Exception {
@@ -68,16 +106,25 @@ public class NativeBridge {
             String token = UUID.randomUUID().toString().replace("-", "");
             String error = bridge.probe(dir.resolve("missing").toString(), token);
             if (!error.startsWith("Error")) throw new AssertionError(error);
+            long initialPtys = terminalDescriptors();
             long before = descriptors();
             for (int cycle = 0; cycle < 20; cycle++) {
                 String marker = UUID.randomUUID().toString().replace("-", "");
                 String result = bridge.probe(dir.toString(), marker);
                 if (!result.matches("OK /dev/pts/[0-9]+ · exit 17")) throw new AssertionError(result);
             }
+            if (descriptors() != before) throw new AssertionError("probe descriptor leak");
+            // Initialize the JVM file and ProcessHandle APIs before measuring
+            // repeated interactive cycles. Check PTY descriptors from the first one.
             bridge.interactive(dir);
-            if (descriptors() != before) throw new AssertionError("descriptor leak");
+            long baseline = descriptors();
+            for (int cycle = 0; cycle < 3; cycle++) bridge.interactive(dir);
+            long after = descriptors();
+            if (after != baseline) throw new AssertionError("fd count " + baseline + " -> " + after);
+            concurrentTabs(dir);
+            if (terminalDescriptors() != initialPtys) throw new AssertionError("PTY descriptor leak");
             if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("child leak");
-            System.out.println("JNI: 20/20 PTYs, stable fd count and no remaining child");
+            System.out.println("JNI: 20 probe cycles, 4 interactive cycles, 2 concurrent tabs, stable fd count, no remaining child");
         } finally {
             Files.delete(dir);
         }

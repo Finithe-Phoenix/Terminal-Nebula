@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.widget.*
@@ -40,6 +41,8 @@ class MainActivity : Activity() {
         minHeight = dp(46)
         setPadding(dp(9), 0, dp(9), 0)
         setOnClickListener { action() }
+        // The terminal must remain the only keyboard target on a resize.
+        isFocusable = false
     }
     private fun note(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
@@ -88,9 +91,10 @@ class MainActivity : Activity() {
             copy = { selectOutput() }
             scroll = { current?.send(scroll = it) }
             resize = { h, w ->
-                if (current == null) addShell()
+                if (serial == 0) addShell()
                 else shells.forEach { it.send(rows = h, cols = w) }
                 updateStatus()
+                if (!hasFocus()) post { requestFocus() }
             }
         }
         root.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f).apply {
@@ -113,6 +117,13 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(tools)
         }, -1, -2)
+        root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val compact = v.height - v.paddingTop - v.paddingBottom < dp(265)
+            val height = if (compact) dp(32) else dp(46)
+            if (top.layoutParams.height != height) {
+                top.post { top.layoutParams = top.layoutParams.apply { this.height = height } }
+            }
+        }
         setContentView(root)
         terminal.requestFocus()
     }
@@ -224,6 +235,18 @@ class MainActivity : Activity() {
             }
             show()
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A transient zero-height layout while rotating with the IME up can
+        // move focus to a toolbar. Never let Space/Enter operate a tab button.
+        if (::terminal.isInitialized && !terminal.hasFocus() &&
+            (event.isPrintingKey || event.keyCode == KeyEvent.KEYCODE_ENTER ||
+             event.keyCode == KeyEvent.KEYCODE_SPACE || event.keyCode == KeyEvent.KEYCODE_DEL)) {
+            terminal.requestFocus()
+            if (event.action == KeyEvent.ACTION_UP || terminal.dispatchKeyEvent(event)) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

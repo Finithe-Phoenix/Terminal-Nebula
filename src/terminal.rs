@@ -64,7 +64,8 @@ impl Terminal {
         if cfg!(target_os = "android") {
             let temp = home.join(".tmp");
             std::fs::create_dir_all(&temp)?;
-            cmd.env("TMPDIR", temp)
+            cmd.env("ENV", "/dev/null")
+                .env("TMPDIR", temp)
                 .env("PATH", "/system/bin:/system/xbin:/vendor/bin")
                 .env("SHELL", "/system/bin/sh");
         }
@@ -160,20 +161,12 @@ impl Terminal {
             }
         }
         if ready & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
-            // Keep the UI responsive even with continuous output.
-            let mut buf = [0; 16384];
-            for _ in 0..8 {
-                match read(&self.master, &mut buf) {
-                    Ok(0) | Err(Errno::EIO | Errno::EAGAIN | Errno::EINTR) => break,
-                    Ok(n) => {
-                        self.parser.process(&buf[..n]);
-                        changed = true;
-                    }
-                    Err(e) => return Err(e.into()),
-                }
-            }
+            changed |= self.drain_output()?;
         }
         if let Some(status) = self.child.try_wait()? {
+            // The shell can print and exit between poll() and try_wait().
+            // Collect its final bytes before publishing the exit status.
+            self.drain_output()?;
             self.exit = Some(
                 status
                     .code()
@@ -182,6 +175,23 @@ impl Terminal {
             changed = true;
         }
         Ok(changed.then(|| frame(self.parser.screen(), self.exit)))
+    }
+    fn drain_output(&mut self) -> io::Result<bool> {
+        // Bound each turn so input is processed even under continuous output.
+        let mut buf = [0; 16384];
+        let mut changed = false;
+        for _ in 0..8 {
+            match read(&self.master, &mut buf) {
+                Ok(0) | Err(Errno::EIO | Errno::EAGAIN) => break,
+                Err(Errno::EINTR) => continue,
+                Ok(n) => {
+                    self.parser.process(&buf[..n]);
+                    changed = true;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(changed)
     }
 }
 

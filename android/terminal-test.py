@@ -78,8 +78,12 @@ save("tabs")
 adb("shell", "settings put system accelerometer_rotation 0")
 adb("shell", "settings put system user_rotation 1")
 time.sleep(2)
+assert len([n for n in dump() if n.get("text", "").startswith("sh  ")]) == 2
 type_line("echo $((21*3+2))")
 wait(r"\b65\b")
+type_line("cat result")
+wait("ANDROID")
+assert len([n for n in dump() if n.get("text", "").startswith("sh  ")]) == 2
 save("landscape")
 adb("shell", "settings put system user_rotation 0")
 time.sleep(2)

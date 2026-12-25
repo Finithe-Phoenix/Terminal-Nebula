@@ -1,49 +1,106 @@
-# Nebula Lab · Diagnóstico Android
+# Nebula para Android · Terminal nativa
 
-La primera APK comprueba que una app Android normal puede crear y cerrar una
-pseudoterminal desde Rust. No pide permisos, no necesita red y no acepta
-comandos del usuario. La consola interactiva llegará en H06.
+Cada pestaña ejecuta `/system/bin/sh -i` sobre una pseudoterminal de Rust con
+el usuario y permisos de la aplicación. Las operaciones sobre archivos y los
+procesos son reales. El dispositivo no necesita Termux, root ni red para abrir
+la consola. Requisitos iniciales de Android 10+ en ARM64 o x86_64.
 
-## Probar en una tableta
+## Instalar para un piloto
 
-1. En [Nebula CI](https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/workflows/ci.yml), abre una ejecución exitosa que incluya el trabajo `android`.
-2. Descarga el artefacto `nebula-diagnostic` y descomprime el ZIP.
-   Incluye `app-debug.apk` y `app-debug.apk.sha256`. El APK tiene bibliotecas
-   para ARM64 y x86_64. Requiere Android 10 o posterior.
-3. Instala el APK de prueba y abre **Nebula Lab**. El botón permite repetir el
-   ciclo. El resultado esperado es **20/20 · PTY OK**, una ruta `/dev/pts/…`
-   y `exit 17`. El código 17 es intencional.
-4. Para documentar una prueba física bastan modelo, Android, arquitectura y
-   resultado. Ante un fallo, anota el ciclo y el mensaje visible sin incluir
-   datos personales.
+1. En [Nebula CI](https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/workflows/ci.yml), elige una ejecución correcta de la versión interactiva y descarga `nebula-terminal`. Extrae el ZIP.
+2. Verifica el archivo con `sha256sum -c app-debug.apk.sha256` en Linux. Instala `app-debug.apk` en un dispositivo de prueba. Con ADB puedes usar `adb install app-debug.apk`.
+3. Abre **Nebula**, toca la pantalla para mostrar el teclado o conecta un teclado físico. Se inicia la shell en `$HOME`, una carpeta privada de la aplicación.
 
-El paquete de diagnóstico es `dev.nebula.terminal.debug`. Las ejecuciones de
-CI pueden usar distintas claves temporales de depuración. Si Android rechaza
-una actualización por firma incompatible, conserva cualquier dato importante
-antes de desinstalar la versión de prueba. Esta APK no crea proyectos de usuario.
-
-Con ADB se puede verificar e instalar el paquete desde el directorio extraído.
+**Importante para equipos.** Es una APK de depuración. No la distribuyas como
+versión de producción ni guardes credenciales reales. Las claves de depuración
+pueden cambiar entre ejecuciones de Actions. Si Android rechaza una actualización
+por una firma distinta, desinstalar borra el directorio de trabajo. Antes de
+desinstalar, guarda una copia en un equipo de confianza y comprueba que se
+pueda leer. En una compilación depurable se puede copiar un proyecto de prueba
+por USB desde el ordenador autorizado con ADB.
 
 ```bash
-sha256sum -c app-debug.apk.sha256
-adb install app-debug.apk
-adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
+adb exec-out run-as dev.nebula.terminal.debug tar -cf - files/demo > demo.tar
+tar -tf demo.tar
 ```
+
+Este procedimiento requiere que exista `$HOME/demo`. No reemplaza una copia
+cifrada y verificada. El despliegue general requiere identidad de firma estable,
+migraciones, pruebas físicas de rendimiento, revisión de seguridad y recuperación
+de datos, según el [plan de entrega](../ROADMAP.md).
+
+## Comandos para comprobar cada dispositivo
+
+| Objetivo | Comando |
+|---|---|
+| Ver sistema y arquitectura | `uname -sm` |
+| Comprobar identidad y terminal | `id`, `tty`, `stty size` |
+| Ver aplicaciones Toybox disponibles | `toybox` |
+| Consultar herramientas instaladas | `command -v git`, `command -v python3`, `command -v bash` |
+| Trabajar con archivos | `mkdir -p demo && cd demo`, `pwd`, `ls -la` |
+| Interrumpir un proceso | `sleep 60` y luego **^C** |
+| Consultar el código anterior | `echo $?` inmediatamente después del comando |
+| Salir y conservar el resultado en pantalla | `exit 17` |
+
+Ejemplo de una prueba sin descargas dentro de la consola:
+
+```sh
+cd "$HOME"
+mkdir -p demo && cd demo
+echo nebula | tr a-z A-Z > resultado.txt
+cat resultado.txt
+test "$(cat resultado.txt)" = NEBULA && echo OK
+```
+
+Android proporciona una variante de Linux con sus propias utilidades y
+biblioteca Bionic. No se incluye una distribución GNU/Linux ni un gestor de
+paquetes. Git, Bash, Python y los compiladores no vienen en esta APK. La
+aplicación no solicita acceso a Internet o almacenamiento compartido. El
+acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
+
+## Uso
+
+- Pulsa **＋** para abrir otra shell. Hasta seis pestañas por actividad. Cada
+  shell conserva su directorio, variables y tareas mientras vive. Comparten el
+  mismo directorio privado de archivos.
+- La barra inferior se desplaza lateralmente. Incluye Escape, Tab, Ctrl+C,
+  Ctrl+D, flechas y pegado. Las flechas arriba y abajo recorren comandos si la
+  shell lo permite. Desliza sobre el terminal para ver hasta 2 000 líneas.
+- Mantén pulsada la pantalla para seleccionar texto visible. Usa el menú **⋮**
+  para pegar, cerrar una pestaña o abrir el diagnóstico. Revisa el contenido
+  antes de pegar, especialmente si contiene varias líneas.
+- La pantalla conserva la sesión al rotar. Salir de la actividad o perder el
+  proceso puede terminar la shell. Los archivos escritos en `$HOME` permanecen
+  hasta que se borren los datos de la app. No hay un servicio persistente todavía.
+- El estado al salir corresponde a la shell completa. Para inspeccionar cada
+  comando usa `echo $?`. La combinación física Ctrl+Shift+C abre el selector
+  de salida y Ctrl+Shift+V muestra el pegado.
+
+## Implementación y diagnóstico
+
+La vista nativa de Kotlin dibuja celdas de la biblioteca MIT `vt100` en Rust.
+Se eligió para probar pronto la emulación incremental de UTF-8, colores,
+estilos, cursor, pantalla alternativa e historial acotado. El PTY y la
+interpretación de bytes se ejecutan fuera del hilo de interfaz. Una tubería
+despierta al trabajador al recibir entrada o un cambio de tamaño. La salida de
+la terminal no tiene acceso automático al portapapeles.
+
+La opción **Diagnóstico PTY** abre una pantalla aparte. El resultado esperado
+es **20/20 · PTY OK**, una ruta `/dev/pts/…` y `exit 17`.
 
 ## Qué mide
 
-La actividad Kotlin inicia un hilo de trabajo y carga `libneb_core.so`.
+La actividad de diagnóstico inicia un hilo de trabajo y carga `libneb_core.so`.
 Cada ciclo envía un marcador aleatorio nuevo por el extremo maestro del PTY.
 La shell del sistema comprueba sus tres descriptores, lee el marcador, responde
 con un prefijo para distinguirlo del eco, imprime el terminal y el directorio
 privado, y termina con código 17. Rust valida esos datos y recoge al hijo.
 El diagnóstico limita el tiempo de intercambio y la cantidad de salida.
 
-La prueba usa un programa fijo y no interpreta el marcador como código.
+La prueba automática de 20 ciclos usa un programa fijo y no interpreta el marcador como código.
 El puente comparte con la CLI la función de creación del PTY. No modifica la
 terminal del proceso Android ni instala controladores de señales globales.
-La pantalla inicial usa vistas nativas de Kotlin para probar el puente con pocas
-dependencias. El diseño de la terminal interactiva se decide en H06 y H10.
+La pantalla de diagnóstico no admite comandos externos.
 
 | Entorno | Evidencia | Límite |
 |---|---|---|

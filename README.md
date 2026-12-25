@@ -4,12 +4,27 @@
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
-- **Android 10+** — [Nebula Lab](docs/ANDROID.md) abre y cierra 20 pseudoterminales desde una APK de diagnóstico. Usa la shell del sistema y el directorio privado de la app, sin root ni Termux.
+- **Android 10+** — [Nebula](docs/ANDROID.md) abre una shell nativa por pestaña en el directorio privado de la app. Usa el intérprete y las utilidades del sistema, sin root ni Termux.
 - **Linux** — La CLI `neb` ofrece una shell interactiva y guarda el estado de sesiones con nombre. Usa Rust estable (1.89 o posterior).
 
-La APK de diagnóstico ejecuta una prueba fija. La entrada interactiva en Android está prevista para H06.
+## Probar en Android
 
-## Abrir una shell interactiva
+Instala `app-debug.apk` desde el artefacto `nebula-terminal` de [Nebula CI](https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/workflows/ci.yml). Toca la terminal para mostrar el teclado y escribe los comandos de uno en uno.
+
+```sh
+uname -s
+tty
+mkdir -p demo && cd demo
+echo nebula | tr a-z A-Z > prueba.txt
+cat prueba.txt
+toybox
+```
+
+El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista local de utilidades Toybox. La disponibilidad cambia según la imagen de Android. El menú **⋮ → Diagnóstico PTY** conserva la prueba de 20 ciclos.
+
+Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.
+
+## Abrir una shell interactiva en la CLI Linux
 
 Desde una terminal con teclado y salida interactivos, ejecuta
 
@@ -85,5 +100,5 @@ El flujo **Nebula CI** se ejecuta en pushes, pull requests y de forma manual.
 Usa el NDK del runner para enlazar el ejecutable ARM64 (API 29). El artefacto
 `neb-cli` contiene los dos binarios. Tras descomprimirlo puede hacer falta
 restaurar el permiso de ejecución con `chmod +x`. El trabajo `android` genera por separado
-`nebula-diagnostic` (APK y SHA-256) y `emulator-evidence` (captura y resultados).
+`nebula-terminal` (APK y SHA-256) y `emulator-evidence` (captura y resultados).
 Las instrucciones de descarga y compilación están en la [guía Android](docs/ANDROID.md).

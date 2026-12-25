@@ -2,7 +2,7 @@
 
 **Objetivo** — Abrir Nebula en una tableta o teléfono Android ARM64 sin root ni Termux, trabajar en varias terminales locales y remotas y volver al proyecto sabiendo qué sigue vivo, qué terminó y qué se puede recuperar.
 
-**Estado actual** — 3 de 20 hitos verificados. El recuento indica hitos cerrados, no porcentaje de esfuerzo. H04 es el siguiente. La [APK de diagnóstico](docs/ANDROID.md) funciona en emulador Android 15 x86_64. La prueba en un dispositivo ARM64 sigue pendiente. Las versiones de la tabla son objetivos de entrega, independientes de la versión inicial del paquete Cargo.
+**Estado actual** — 3 de 20 hitos verificados. El recuento indica hitos cerrados, no porcentaje de esfuerzo. H04 sigue pendiente. Se adelantó la [consola interactiva](docs/ANDROID.md) de H05 y H06 para ejecutar comandos nativos del sistema. La prueba en un dispositivo ARM64 sigue pendiente. Las versiones de la tabla son objetivos de entrega, independientes de la versión inicial del paquete Cargo.
 
 | Entrega | Hitos necesarios | Qué se podrá demostrar |
 |---|---|---|
