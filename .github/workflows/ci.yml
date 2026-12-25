@@ -17,6 +17,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: python3 tests/interactive.py
+      - run: bash tests/jni.sh
       - name: Compilar CLI para Android 10+ ARM64
         run: |
           rustup target add aarch64-linux-android
@@ -31,3 +32,45 @@ jobs:
           name: neb-cli
           path: dist/
           if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Build Rust JNI libraries
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android
+          android/build-native.sh
+      - name: Build and inspect debug APK
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleDebug
+          cd app/build/outputs/apk/debug
+          for abi in arm64-v8a x86_64; do
+            unzip -t app-debug.apk "lib/$abi/libneb_core.so"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
+          sha256sum app-debug.apk > app-debug.apk.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nebula-diagnostic
+          path: android/app/build/outputs/apk/debug/app-debug.apk*
+          if-no-files-found: error
+      - name: Enable KVM on the ephemeral runner
+        run: sudo chown "$USER" /dev/kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: android/emulator-test.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: emulator-evidence
+          path: evidence/

@@ -1,25 +1,20 @@
 //! Interactive CLI relay. Signal masking assumes a single-threaded caller.
 use nix::{
     errno::Errno,
-    fcntl::{FcntlArg, FdFlag, OFlag, fcntl},
     libc,
     poll::{PollFd, PollFlags, PollTimeout, poll},
-    pty::{Winsize, openpty},
+    pty::Winsize,
     sys::{
         signal::{SigSet, Signal},
         signalfd::{SfdFlags, SignalFd},
         termios::{self, SetArg, Termios},
     },
-    unistd::{read, setsid, write},
+    unistd::{read, write},
 };
 use std::{
     env,
-    fs::File,
     io::{self, IsTerminal, Write},
-    os::{
-        fd::{AsFd, AsRawFd, OwnedFd},
-        unix::process::CommandExt,
-    },
+    os::fd::{AsFd, AsRawFd, OwnedFd},
     path::Path,
     process::{Child, Command, ExitStatus},
 };
@@ -57,11 +52,7 @@ pub fn shell(dir: &Path) -> io::Result<ExitStatus> {
         ));
     }
     let original = termios::tcgetattr(io::stdin())?;
-    let pair = openpty(Some(&size()?), Some(&original))?;
-    for fd in [&pair.master, &pair.slave] {
-        fcntl(fd, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC))?;
-    }
-    fcntl(&pair.master, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))?;
+    let ws = size()?;
     let mut signals = SigSet::empty();
     for sig in [
         Signal::SIGWINCH,
@@ -83,32 +74,15 @@ pub fn shell(dir: &Path) -> io::Result<ExitStatus> {
     let program = env::var_os("SHELL")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| default.into());
-    let slave = File::from(pair.slave);
     let mut cmd = Command::new(program);
-    cmd.arg("-i")
-        .current_dir(dir)
-        .stdin(slave.try_clone()?)
-        .stdout(slave.try_clone()?)
-        .stderr(slave);
-    let mask = old.0;
-    // SAFETY: only signal/session syscalls between fork and exec. fd 0 is
-    // the slave assigned by Command, and TIOCSCTTY takes an integer argument.
-    unsafe {
-        cmd.pre_exec(move || {
-            mask.thread_set_mask()?;
-            setsid()?;
-            Errno::result(libc::ioctl(0, libc::TIOCSCTTY, 0))?;
-            Ok(())
-        });
-    }
+    cmd.arg("-i").current_dir(dir);
     let mut raw = original.clone();
     termios::cfmakeraw(&mut raw);
     termios::tcsetattr(io::stdin(), SetArg::TCSANOW, &raw)?;
     let _terminal = Terminal(original);
-    let mut child = cmd.spawn()?;
-    drop(cmd); // Close all parent copies of the slave.
-    let result = relay(&pair.master, &events, &mut child);
-    drop(pair.master);
+    let (master, mut child) = neb_core::spawn_pty(cmd, ws, Some(&_terminal.0), old.0)?;
+    let result = relay(&master, &events, &mut child);
+    drop(master);
     if result.is_err() {
         let _ = child.kill();
     }
