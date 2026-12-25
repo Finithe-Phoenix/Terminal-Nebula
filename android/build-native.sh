@@ -13,4 +13,10 @@ for arch in aarch64 x86_64; do
     dest="android/app/src/main/jniLibs/$abi"
     mkdir -p "$dest"
     "$toolchain/llvm-strip" -o "$dest/libneb_core.so" "target/$target/release/libneb_core.so"
+    # Let PackageManager install the PIE under nativeLibraryDir for the device ABI.
+    env "CARGO_TARGET_${arch^^}_LINUX_ANDROID_LINKER=$linker" \
+        cargo rustc --release --locked --bin neb --features apk-tools --target "$target" -- \
+            -C link-arg=-Wl,-z,max-page-size=16384
+    "$toolchain/llvm-strip" -o "$dest/libneb_cli.so" "target/$target/release/neb"
+    "$toolchain/llvm-readelf" -l "$dest/libneb_cli.so" | grep 'Requesting program interpreter: /system/bin/linker64'
 done

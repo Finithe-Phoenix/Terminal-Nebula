@@ -45,7 +45,8 @@ internal class SessionService : Service() {
 
     fun open(rows: Int, cols: Int): Shell {
         check(interrupted == 0 && tabs.size < 6)
-        val shell = Shell(++serial, filesDir.canonicalPath, rows, cols, ::updated)
+        val shell = Shell(++serial, filesDir.canonicalPath, applicationInfo.nativeLibraryDir,
+            rows, cols, ::updated)
         tabs.add(shell)
         recordCount()
         if (!foreground && !starting) {

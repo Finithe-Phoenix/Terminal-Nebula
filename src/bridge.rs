@@ -31,12 +31,14 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_open(
     env: JNIEnv,
     _obj: JObject,
     dir: JString,
+    libraries: JString,
     rows: i32,
     cols: i32,
 ) {
     checked(env, |env| {
         let path: String = env.get_string(&dir)?.into();
-        TAB.set(Some(Terminal::start(&path, rows, cols)?));
+        let libraries: String = env.get_string(&libraries)?.into();
+        TAB.set(Some(Terminal::start(&path, &libraries, rows, cols)?));
         Ok(())
     })
 }

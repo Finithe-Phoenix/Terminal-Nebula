@@ -50,7 +50,7 @@ internal class Frame(bytes: ByteArray) {
 }
 
 /** One owner per PTY. Wake a blocked poll only on an empty-to-ready transition. */
-internal class Shell(val id: Int, home: String, rows: Int, cols: Int, update: (Shell) -> Unit) {
+internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int, update: (Shell) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val latest = AtomicReference<Frame?>()
     private val lock = Any()
@@ -88,7 +88,7 @@ internal class Shell(val id: Int, home: String, rows: Int, cols: Int, update: (S
             try {
                 val bridge = NativeBridge()
                 try {
-                    bridge.open(home, rows, cols)
+                    bridge.open(home, libraries, rows, cols)
                     while (true) {
                         val input: ByteArray
                         val h: Int

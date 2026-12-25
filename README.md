@@ -22,6 +22,8 @@ toybox
 
 El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista local de utilidades Toybox. La disponibilidad cambia según la imagen de Android. El menú **⋮ → Diagnóstico PTY** conserva la prueba de 20 ciclos.
 
+Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. [Herramientas de la APK](docs/TOOLS.md).
+
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Si Android termina el proceso, Nebula avisa al volver y permite abrir una shell nueva.
 
 Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.

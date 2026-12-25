@@ -6,7 +6,7 @@ import java.util.UUID;
 public class NativeBridge {
     private native String probe(String dir, String token);
 
-    private native void open(String dir, int rows, int cols);
+    private native void open(String dir, String libraries, int rows, int cols);
     private native byte[] step(byte[] keys, int rows, int cols, int scroll, int wake);
     private native void close();
 
@@ -38,7 +38,7 @@ public class NativeBridge {
     }
 
     private void interactive(Path dir) throws Exception {
-        open(dir.toString(), 24, 80);
+        open(dir.toString(), "", 24, 80);
         try {
             expect("", "nebula $");
             expect("mkdir demo && cd demo && export MSG=café && pwd\r", "/demo");
@@ -61,7 +61,7 @@ public class NativeBridge {
     private void editor(Path dir) throws Exception {
         Path note = dir.resolve("note.txt");
         Files.writeString(note, "NEBULA_INITIAL\n");
-        open(dir.toString(), 32, 110);
+        open(dir.toString(), "", 32, 110);
         try {
             expect("", "nebula $");
             expect("vi -Nu NONE -n -i NONE note.txt\r", "NEBULA_INITIAL");
@@ -85,7 +85,7 @@ public class NativeBridge {
             for (String name : new String[]{"first", "second"}) {
                 results.add(pool.submit(() -> {
                     NativeBridge tab = new NativeBridge();
-                    tab.open(dir.toString(), 24, 80);
+                    tab.open(dir.toString(), "", 24, 80);
                     try {
                         tab.expect("", "nebula $");
                         tab.expect("export TAB=" + name + "; echo start-$TAB\r", "start-" + name);
@@ -115,7 +115,7 @@ public class NativeBridge {
                     final int id = i;
                     tasks.add(pool.submit(() -> {
                         var tab = new NativeBridge();
-                        tab.open(dir.toString(), 32, 110);
+                        tab.open(dir.toString(), "", 32, 110);
                         try {
                             ready.await(10, java.util.concurrent.TimeUnit.SECONDS);
                             String cmd = "export TAB=" + id + "; seq 1 20000; echo DONE-$TAB; exit " + (10 + id) + "\r";

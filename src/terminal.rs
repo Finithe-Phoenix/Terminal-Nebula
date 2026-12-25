@@ -40,8 +40,48 @@ fn size(rows: i32, cols: i32) -> Winsize {
     }
 }
 
+/// Only the name is writable. The PIE lives in PackageManager's ABI directory.
+/// Android may change that directory on every update. Replace the link atomically.
+fn tool_path(home: &Path, libraries: &Path) -> io::Result<std::path::PathBuf> {
+    use std::{
+        fs,
+        os::unix::fs::symlink,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let exe = libraries.join("libneb_cli.so");
+    if !exe.is_absolute() || !exe.is_file() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    let bin = home.join(".nebula-bin");
+    fs::create_dir_all(&bin)?;
+    if !bin.symlink_metadata()?.is_dir() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let name = bin.join("neb");
+    if let Ok(meta) = name.symlink_metadata() {
+        if !meta.is_symlink() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        if fs::read_link(&name)? == exe {
+            return Ok(bin);
+        }
+    }
+    let tmp = bin.join(format!(
+        ".neb-{}-{}",
+        std::process::id(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
+    symlink(exe, &tmp)?;
+    if let Err(err) = fs::rename(&tmp, name) {
+        let _ = fs::remove_file(tmp);
+        return Err(err);
+    }
+    Ok(bin)
+}
+
 impl Terminal {
-    pub fn start(dir: &str, rows: i32, cols: i32) -> io::Result<Self> {
+    pub fn start(dir: &str, libraries: &str, rows: i32, cols: i32) -> io::Result<Self> {
         let home = Path::new(dir);
         if !home.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -64,9 +104,15 @@ impl Terminal {
         if cfg!(target_os = "android") {
             let temp = home.join(".tmp");
             std::fs::create_dir_all(&temp)?;
+            let mut path = String::from("/system/bin:/system/xbin:/vendor/bin");
+            // An optional tool failing to install must not block the system shell.
+            if let Ok(bin) = tool_path(home, Path::new(libraries)) {
+                path.push(':');
+                path.push_str(&bin.to_string_lossy());
+            }
             cmd.env("ENV", "/dev/null")
                 .env("TMPDIR", temp)
-                .env("PATH", "/system/bin:/system/xbin:/vendor/bin")
+                .env("PATH", path)
                 .env("SHELL", "/system/bin/sh");
         }
         let (master, child) = spawn_pty(cmd, ws, None, SigSet::empty())?;
@@ -361,4 +407,30 @@ mod tests {
         assert!(p.screen().contents().contains("35"));
         assert_eq!(frame(p.screen(), None)[8] & 1, 1);
     }
+}
+
+#[test]
+fn packaged_command_tracks_updates_without_overwriting_user_files() {
+    use std::{fs, os::unix::fs::symlink};
+    let home = std::env::temp_dir().join(format!("neb-tools-{}", std::process::id()));
+    fs::create_dir(&home).unwrap();
+    for version in ["alpha", "beta"] {
+        let lib = home.join(version);
+        fs::create_dir(&lib).unwrap();
+        fs::write(lib.join("libneb_cli.so"), version).unwrap();
+        let bin = tool_path(&home, &lib).unwrap();
+        assert_eq!(fs::read_to_string(bin.join("neb")).unwrap(), version);
+        assert_eq!(tool_path(&home, &lib).unwrap(), bin);
+    }
+    let bin = home.join(".nebula-bin");
+    let lib = home.join("beta");
+    fs::remove_file(bin.join("neb")).unwrap();
+    fs::write(bin.join("neb"), "keep").unwrap();
+    assert!(tool_path(&home, &lib).is_err());
+    assert_eq!(fs::read_to_string(bin.join("neb")).unwrap(), "keep");
+    fs::remove_dir_all(&bin).unwrap();
+    symlink(&lib, &bin).unwrap();
+    assert!(tool_path(&home, &lib).is_err());
+    assert!(!lib.join("neb").exists());
+    fs::remove_dir_all(home).unwrap();
 }

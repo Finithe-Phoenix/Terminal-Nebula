@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -61,6 +62,7 @@ def foreground():
     services = adb("shell", "dumpsys", "activity", "services", package).decode()
     (evidence / "service.txt").write_text(services)
     assert "SessionService" in services and "isForeground=true" in services, services
+    return services
 
 
 def save(label):
@@ -69,6 +71,30 @@ def save(label):
 
 
 wait(r"[$#]")
+type_line("neb --version")
+wait(r"neb 0\.1\.0 \(x86_64\)")
+type_line("mkdir -p localdev && cd localdev")
+type_line("echo task > input && neb new api")
+type_line("cd ..")
+type_line("neb run api tr a-z A-Z < localdev/input")
+wait(r"TASK")
+type_line("neb run api cat input | tr a-z A-Z > out")
+type_line("cat out")
+type_line("neb run api grep absent input")
+type_line("echo code-$?")
+wait("code-1")
+type_line("neb list")
+wait(r"SESIÓN")
+type_line("echo result-$(cat out)")
+wait("result-TASK")
+save("tools")
+if "--tools-only" in sys.argv:
+    foreground()
+    type_line("exit 17")
+    wait("Salida 17", "text")
+    print("Android 10 native tool, redirection, saved directory, exit and foreground OK")
+    sys.exit(0)
+
 type_line("uname -s")
 wait(r"\bLinux\b")
 type_line("tty")
@@ -118,12 +144,20 @@ type_line("sleep 12; echo ALIVE-$$")
 tap("Opciones", "content-desc")
 tap("Desconectar")
 time.sleep(1)
-foreground()
-assert "dev.nebula.terminal.MainActivity" not in adb("shell", "dumpsys", "activity", "activities").decode()
+service = foreground()
+assert "hasBound=true" not in service, service
+# dumpsys activity activities also prints historical transitions. Only inspect
+# actual activity instances listed in the task stacks.
+active = adb("shell", "dumpsys", "activity", "top").decode()
+records = re.findall(r"(?m)^\s*ACTIVITY [^\n]+", active)
+(evidence / "detached.txt").write_text("\n".join(records))
+assert records and not any(package in row for row in records), records
 adb("shell", "input keyevent KEYCODE_SLEEP")
 time.sleep(3)
 power = adb("shell", "dumpsys", "power").decode()
-assert re.search("mWakefulness=(Asleep|Dozing)", power)
+wakefulness = [line.strip() for line in power.splitlines() if "mWakefulness=" in line]
+(evidence / "power.txt").write_text("\n".join(wakefulness))
+assert re.search("mWakefulness=(Asleep|Dozing)", power), wakefulness
 adb("shell", "input keyevent KEYCODE_WAKEUP")
 adb("shell", "wm dismiss-keyguard")
 time.sleep(10)
@@ -157,6 +191,8 @@ save("interrupted")
 button = wait("(?i)abrir shell nueva", "text")
 tap(button.get("text"))
 wait(r"nebula \$")
+type_line("neb run api cat input | tr a-z A-Z")
+wait("TASK")
 type_line("cat project/result")
 wait("ANDROID")
 assert pid() not in (first, second)

@@ -72,3 +72,14 @@ fn busy_session_rejects_updates() {
     s.call(&["run", "dev", "true"], 1);
     s.call(&["list"], 0);
 }
+
+#[cfg(feature = "apk-tools")]
+#[test]
+fn apk_leaves_live_sessions_to_the_service() {
+    let s = Sandbox::new("mobile");
+    s.call(&["session", "new", "server"], 1);
+    s.call(&["shell"], 1);
+    assert!(!s.0.join("live").exists());
+    let version = s.call(&["--version"], 0);
+    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+}

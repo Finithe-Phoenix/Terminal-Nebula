@@ -15,6 +15,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo test --locked --features apk-tools
       - run: cargo build --locked --release
       - run: python3 tests/interactive.py
       - run: timeout 60s python3 tests/live.py
@@ -33,7 +34,7 @@ jobs:
           name: neb-cli
           path: dist/
           if-no-files-found: error
-  android:
+  android-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -54,6 +55,7 @@ jobs:
           cd app/build/outputs/apk/debug
           for abi in arm64-v8a x86_64; do
             unzip -t app-debug.apk "lib/$abi/libneb_core.so"
+            unzip -t app-debug.apk "lib/$abi/libneb_cli.so"
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
           sha256sum app-debug.apk > app-debug.apk.sha256
@@ -62,16 +64,49 @@ jobs:
           name: nebula-terminal
           path: android/app/build/outputs/apk/debug/app-debug.apk*
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nebula-instrumentation
+          path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+  emulator:
+    name: ${{ matrix.job }}
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 35
+            job: android
+            evidence: emulator-evidence
+          - api: 29
+            job: android-10
+            evidence: emulator-evidence-29
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: nebula-terminal
+          path: android/app/build/outputs/apk/debug
+      - uses: actions/download-artifact@v6
+        with:
+          name: nebula-instrumentation
+          path: android/app/build/outputs/apk/androidTest/debug
+      - run: cd android/app/build/outputs/apk/debug && sha256sum -c app-debug.apk.sha256
       - name: Enable KVM on the ephemeral runner
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           script: android/emulator-test.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: emulator-evidence
+          name: ${{ matrix.evidence }}
           path: evidence/

@@ -58,6 +58,36 @@ paquetes. Git, Bash, Python y los compiladores no vienen en esta APK. La
 aplicación no solicita acceso a Internet o almacenamiento compartido. El
 acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
+## Trabajar con un proyecto desde varias shells
+
+El comando nativo `neb` de la APK incluye `new`, `list`, `cd` y `run`.
+Crea una carpeta de prueba y registra el directorio actual una vez.
+
+```sh
+neb --version
+mkdir -p demo && cd demo
+echo prueba > entrada
+neb new api
+```
+
+Abre una segunda pestaña. Estas órdenes funcionan desde otro directorio.
+
+```sh
+neb run api cat entrada | tr a-z A-Z
+neb run api grep ausente entrada
+echo $?
+neb list
+```
+
+Se espera `PRUEBA`, luego código 1 por la búsqueda sin coincidencias.
+`neb list` muestra el último código, tiempo y ruta por nombre. `neb cd api
+subdir` cambia la ruta guardada, manteniendo el directorio de cada pestaña.
+Los metadatos sobreviven al cierre de la app. El registro de `neb` no guarda
+los argumentos ni la salida. En una tubería solo mide el programa pasado a
+`neb run`. Los comandos escritos directamente en la shell siguen usando
+`$?`. La opción `neb session` de Linux queda fuera del binario integrado,
+pues las sesiones vivas Android las gestiona el servicio de la aplicación.
+
 ## Uso
 
 - Pulsa **＋** para abrir otra shell. Hasta seis pestañas por servicio. Cada
@@ -179,9 +209,10 @@ nativo después de cada cambio de Rust.
 La prueba usa `/system/bin/sh` bajo la identidad de la aplicación. Esto no
 demuestra que puedan ejecutarse herramientas descargadas en carpetas
 escribibles, mantenerse procesos cuando Android termina la app ni acceder a los
-archivos de Termux. H13 requiere una prueba independiente con una herramienta
-empaquetada y dos versiones de Android. La identidad de firma de producción
-no debe usarse en este flujo.
+archivos de Termux. Para la [herramienta incluida](TOOLS.md) se usa la misma
+APK en los emuladores de Android 10 y 15. El artefacto de Android 10 se llama
+`emulator-evidence-29` y contiene la prueba de la CLI y el servicio en primer
+plano. La identidad de firma de producción se reserva para el flujo de entrega.
 
 ## Evidencia H03 · eb72297
 

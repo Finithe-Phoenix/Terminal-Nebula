@@ -1,4 +1,6 @@
+#[cfg(not(feature = "apk-tools"))]
 mod live;
+#[cfg(not(feature = "apk-tools"))]
 mod pty;
 use std::{
     env,
@@ -14,6 +16,10 @@ use std::{
     time::Instant,
 };
 
+#[cfg(feature = "apk-tools")]
+const HELP: &str = "neb new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
+
+#[cfg(not(feature = "apk-tools"))]
 const HELP: &str =
     "neb shell [NOMBRE] | new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]
 neb session list
@@ -67,9 +73,17 @@ fn run() -> io::Result<i32> {
             println!("{HELP}");
             return Ok(0);
         }
+        ("--version" | "-V", 1) => {
+            println!("neb {} ({})", env!("CARGO_PKG_VERSION"), env::consts::ARCH);
+            return Ok(0);
+        }
+        #[cfg(not(feature = "apk-tools"))]
         ("shell", 1) => return Ok(exit_code(pty::shell(&env::current_dir()?)?)),
+        #[cfg(not(feature = "apk-tools"))]
         ("session", _) => return live::dispatch(&args[1..], &root()?.join("live")),
-        ("shell", 2) | ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
+        #[cfg(not(feature = "apk-tools"))]
+        ("shell", 2) => {}
+        ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
     }
     let root = root()?;
@@ -126,13 +140,14 @@ fn run() -> io::Result<i32> {
         return Ok(0);
     }
     let start = Instant::now();
-    let status = if action == "shell" {
-        pty::shell(&session.dir)?
-    } else {
-        Command::new(&args[2])
+    let status = match action {
+        #[cfg(not(feature = "apk-tools"))]
+        "shell" => pty::shell(&session.dir)?,
+        _ => Command::new(&args[2])
             .args(&args[3..])
             .current_dir(&session.dir)
-            .status()?
+            .env_remove("PWD")
+            .status()?,
     };
     let code = exit_code(status);
     session.result = format!("{code}\t{}ms", start.elapsed().as_millis());
