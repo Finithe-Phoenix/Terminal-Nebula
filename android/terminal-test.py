@@ -101,6 +101,170 @@ def save(label):
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
 
 
+def panels():
+    # Use the emulator's hardware keyboard path while measuring the full grid.
+    assert os.getenv("GITHUB_ACTIONS") == "true"
+    assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
+    adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
+    time.sleep(1)
+    if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+        adb("shell", "input keyevent BACK")
+    report = []
+
+    def record(value):
+        print(value, flush=True)
+        report.append(value)
+        (evidence / "panels.txt").write_text("\n".join(report) + "\n")
+
+    def grid(n):
+        for _ in range(5):
+            nodes = [node for node in dump() if node.get("class") == "android.view.View"
+                     and node.get("focusable") == "true" and node.get("package") == package]
+            # Only the current pane accepts keyboard focus. The other terminal
+            # surfaces are clickable for touch and accessibility.
+            views = [node for node in ET.parse(evidence / "screen.xml").iter("node")
+                     if node.get("class") == "android.view.View" and node.get("scrollable") == "true"
+                     and node.get("package") == package]
+            if len(views) == n and len(nodes) == 1 and sum(v.get("focused") == "true" for v in views) == 1:
+                return views
+        raise AssertionError(f"Expected {n} terminal views and exactly one focused pane")
+
+    def box(v):
+        return [int(i) for i in re.findall(r"\d+", v.get("bounds"))]
+
+    def choose(action):
+        tap("Paneles", "content-desc")
+        tap(action)
+
+    def rename(name):
+        choose("Renombrar pestaña")
+        wait("(?i)^guardar$", "text")
+        adb("shell", "input text " + name)
+        tap(wait("(?i)^guardar$", "text").get("text"))
+        wait("^" + name + "$", "text")
+
+    def focus(index):
+        views = grid(4)
+        x, y, end, bottom = box(views[index])
+        adb("shell", f"input tap {(x+end)//2} {(y+bottom)//2}")
+        assert grid(4)[index].get("focused") == "true"
+
+    def read_pid(index):
+        type_line(f"echo p{index}-$$")
+        hit = wait(rf"p{index}-\d+")
+        assert hit.get("focused") == "true"
+        value = re.findall(rf"p{index}-(\d+)", hit.get("content-desc"))[-1]
+        return value
+
+    def drag(label, ax, ay):
+        x, y, end, bottom = box(wait("^" + label + "$"))
+        x, y = (x+end)//2, (y+bottom)//2
+        adb("shell", f"input swipe {x} {y} {x+ax} {y+ay} 500")
+        time.sleep(.5)
+
+    rename("Backend")
+    choose("Dos columnas")
+    a, b = map(box, grid(2))
+    assert a[2] < b[0] and a[1] == b[1]
+    choose("Dos filas")
+    a, b = map(box, grid(2))
+    assert a[3] < b[1] and a[0] == b[0]
+    choose("Cuadrícula 2 × 2")
+    views = grid(4)
+    names = ["Backend", "Pruebas", "Logs", "Docs"]
+    lines = ["uname -sm", "echo test | tr a-z A-Z", "date -u", "pwd"]
+    ids = []
+    for i, (name, line) in enumerate(zip(names, lines)):
+        focus(i)
+        if i:
+            rename(name)
+        type_line("clear")
+        type_line(line)
+        ids.append(read_pid(i))
+    assert len(set(ids)) == 4
+    record(f"Four distinct PIDs in grid order: {ids}")
+    views = grid(4)
+    for i, view in enumerate(views):
+        text = view.get("content-desc")
+        assert f"p{i}-{ids[i]}" in text
+        assert not any(f"p{k}-{ids[k]}" in text for k in range(4) if i != k)
+    save("panels")
+    drag("Ajustar columnas", 95, 0)
+    drag("Ajustar filas", 0, 38)
+    resized = grid(4)
+    assert box(resized[0])[2] > box(views[0])[2] and box(resized[0])[3] > box(views[0])[3]
+    dimensions = []
+    for i in (0, 3):
+        focus(i)
+        type_line(f"echo size{i}-$(stty size)")
+        output = wait(rf"size{i}-\d+ \d+").get("content-desc")
+        dimensions.append(tuple(map(int, re.findall(rf"size{i}-(\d+) (\d+)", output)[-1])))
+    assert all(a > b for a,b in zip(*dimensions))
+    record(f"Independent PTY sizes after dragging, first and last: {dimensions}")
+    save("resized")
+    type_line("sleep 10; echo done-$$")
+    choose("Ocultar panel")
+    grid(3)
+    time.sleep(10)
+    wait("Docs, actividad nueva")
+    save("hidden")
+    choose("Añadir · Docs  #4")
+    grid(4)
+    wait("done-" + ids[3])
+    assert read_pid(3) == ids[3]
+    record("Hidden job completed with its original PID and activity badge")
+    adb("shell", "settings put system accelerometer_rotation 0")
+    adb("shell", "settings put system user_rotation 1")
+    time.sleep(3)
+    rotated = grid(4)
+    assert box(rotated[1])[2] < box(resized[1])[2]
+    for i in range(4):
+        focus(i)
+        assert read_pid(i) == ids[i]
+    save("rotated-grid")
+    record("All four PIDs and input targets retained after rotation")
+    adb("shell", "settings put system user_rotation 0")
+    time.sleep(2)
+    tap("Opciones", "content-desc")
+    tap("Desconectar")
+    time.sleep(1)
+    foreground()
+    adb("shell", "am", "start", "-W", "-n", component)
+    grid(4)
+    assert read_pid(3) == ids[3]
+    record("Live grid reattached")
+    time.sleep(1)
+    adb("shell", "am", "force-stop", package)
+    adb("shell", "am", "start", "-W", "-n", component)
+    restore()
+    recovered = grid(4)
+    assert box(recovered[0]) == box(resized[0])
+    assert recovered[3].get("focused") == "true"
+    for name in names:
+        wait("^" + name + "$", "text")
+    assert read_pid(3) not in ids
+    save("restored-grid")
+    record("Cold restore retained names, focus and divider positions in new shells")
+    # Check Android's actual task mode, not only the emulator screen size.
+    adb("shell", "settings put global enable_freeform_support 1")
+    tap("Opciones", "content-desc")
+    tap("Desconectar")
+    time.sleep(2)
+    result = adb("shell", "am", "start", "-W", "--windowingMode", "5", "-n", component)
+    time.sleep(3)
+    tasks = adb("shell", "dumpsys", "activity", "activities").decode()
+    lines = [line for line in tasks.splitlines() if "Task{" in line and package in line]
+    (evidence / "window.txt").write_text(result.decode() + "\n" + "\n".join(lines))
+    if any("mode=freeform" in line for line in lines):
+        grid(4)
+        focus(0)
+        read_pid(0)
+        save("multiwindow")
+        record("Android freeform task accepted, all panes visible and keyboard routed")
+    else:
+        record("Freeform task unavailable on this emulator")
+
+
 wait(r"[$#]")
 if "--tablet" in sys.argv:
     first = pid()
@@ -147,6 +311,7 @@ if "--tablet" in sys.argv:
     type_line("echo active-$(stty size)")
     wait(r"active-\d+ \d+")
     save("keyboard")
+    panels()
     print("Tablet theme, scaled type, live PTY, retained settings and Linux tools OK")
     sys.exit(0)
 

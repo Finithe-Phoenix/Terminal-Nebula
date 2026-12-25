@@ -54,6 +54,24 @@ class InputProbe : Instrumentation() {
     }
 
     private fun checkStorage() {
+        val old = "legacy-layout.db"
+        targetContext.deleteDatabase(old)
+        try {
+            targetContext.openOrCreateDatabase(old, 0, null).use { db ->
+                db.execSQL("CREATE TABLE tabs(position INTEGER PRIMARY KEY,number INTEGER,selected INTEGER,folder TEXT,rows INTEGER,cols INTEGER,result INTEGER)")
+                db.execSQL("INSERT INTO tabs VALUES(0,1,1,'demo',20,50,NULL)")
+                db.version = 1
+            }
+            TabStore(targetContext, old).use { db ->
+                val tab = SavedTab(1,true,"demo",20,50,null)
+                check(db.read() == listOf(tab))
+                val custom = tab.copy(title = "Cliente", slot = 0, across = false, splitX = 37, splitY = 62)
+                db.save(listOf(custom))
+                check(db.read().single() == custom)
+            }
+        } finally {
+            targetContext.deleteDatabase(old)
+        }
         val name = "probe.db"
         val rows = listOf(SavedTab(2, true, "demo", 20, 50, null),
             SavedTab(5, false, null, 24, 80, 17))
@@ -287,8 +305,10 @@ class InputProbe : Instrumentation() {
         // events. Tab 2 is normal, tab 4 private, tab 3 already exited.
         runOnMainSync {
             val target = app.currentFocus as TerminalView
+            val stale = target.onCreateInputConnection(EditorInfo())
             repeat(5) {
                 tap("sh  2")
+                check(!stale.commitText("wrong", 1))
                 check(!target.privateTab && target.hasFocus())
                 check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_X)))
                 tap("Priv  4")
@@ -307,6 +327,36 @@ class InputProbe : Instrumentation() {
             val v = app.currentFocus as TerminalView
             v.frame?.visible?.contains("nebula $ yyyyy") == true && v.contentDescription == "Terminal privada"
         }
+    }
+
+    private fun checkPanelPrivacy(app: Activity) {
+        click("◫")
+        ui("add normal tab to private panel") {
+            val row = visible("Añadir · sh  2") ?: return@ui false
+            val list = row.parent as? android.widget.ListView ?: return@ui false
+            val i = list.getPositionForView(row)
+            list.performItemClick(row, i, list.getItemIdAtPosition(i))
+        }
+        ui("capture protected even when normal pane focused") {
+            val v = app.currentFocus as? TerminalView ?: return@ui false
+            app.hasWindowFocus() && !v.privateTab && v.contentDescription.contains("xxxxx") &&
+                (app.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)
+        }
+        fun physical(index: Int) {
+            val code = KeyEvent.KEYCODE_1 + index
+            val down = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+            check(app.dispatchKeyEvent(down))
+        }
+        runOnMainSync {
+            val normal = app.currentFocus as TerminalView
+            val old = normal.onCreateInputConnection(EditorInfo())
+            physical(0)
+            val privateView = app.currentFocus as TerminalView
+            check(privateView !== normal && privateView.privateTab && !old.commitText("misdirected", 1))
+            physical(1)
+            check(app.currentFocus === normal)
+        }
+        TabStore(targetContext).use { db -> check(db.read().none { it.id == 4 }) }
     }
 
     private fun runChecks() {
@@ -355,6 +405,7 @@ class InputProbe : Instrumentation() {
             until("foreground after new tab") { notices.activeNotifications.size == 1 }
             checkCommands(app, ::commit)
             checkImmediateSwitch(app)
+            if (app.resources.configuration.screenWidthDp >= 800) checkPanelPrivacy(app)
             val notice = notices.activeNotifications.single().notification
             check(notice.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
             val action = notice.actions.single()
@@ -422,7 +473,7 @@ class InputProbe : Instrumentation() {
 
     override fun onStart() {
         val outcome = runCatching { if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

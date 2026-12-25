@@ -17,6 +17,16 @@ internal class TerminalView(context: Context) : View(context) {
     var resize: (Int, Int) -> Unit = { _, _ -> }
     var scroll: (Int) -> Unit = {}
     var copy: () -> Unit = {}
+    var select: () -> Unit = {}
+    var activeCursor = true
+        set(value) { field = value; invalidate() }
+    private var generation = 0
+    fun rebind() {
+        generation++
+        if (hasFocus()) post {
+            if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+        }
+    }
     var privateTab = false
     var frame: Frame? = null
         set(value) {
@@ -105,7 +115,7 @@ internal class TerminalView(context: Context) : View(context) {
             font.alpha = if (run.style and 8 != 0) 155 else 255
             canvas.drawText(run.text, left, top + baseline, font)
         }
-        if (screen.modes and 1 == 0) {
+        if (activeCursor && screen.modes and 1 == 0) {
             val x = screen.col.coerceAtMost(cols - 1) * cw
             val y = screen.row * ch
             block.color = palette.accent
@@ -114,6 +124,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     override fun performClick(): Boolean {
+        select()
         super.performClick()
         requestFocus()
         context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
@@ -151,7 +162,10 @@ internal class TerminalView(context: Context) : View(context) {
     }).apply { isQuickScaleEnabled = false }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) pinching = false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            select()
+            pinching = false
+        }
         if (!pinching && event.pointerCount > 1) {
             pinching = true
             val cancel = MotionEvent.obtain(event)
@@ -207,8 +221,11 @@ internal class TerminalView(context: Context) : View(context) {
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         info.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        val binding = generation
         return object : BaseInputConnection(this, false) {
+            private fun current() = binding == generation && activeCursor && hasFocus()
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                if (!current()) return false
                 val s = text?.toString().orEmpty()
                 if (s == "\n" || s == "\r\n") output("\r")
                 else if (s.any { it.code < 32 }) paste(s)
@@ -216,12 +233,14 @@ internal class TerminalView(context: Context) : View(context) {
                 return true
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (!current()) return false
                 output("\u007f".repeat(beforeLength.coerceIn(0, 256)) + "\u001b[3~".repeat(afterLength.coerceIn(0, 256)))
                 return true
             }
-            override fun performEditorAction(actionCode: Int): Boolean { output("\r"); return true }
-            override fun sendKeyEvent(event: KeyEvent) = this@TerminalView.dispatchKeyEvent(event)
+            override fun performEditorAction(actionCode: Int): Boolean { if (!current()) return false; output("\r"); return true }
+            override fun sendKeyEvent(event: KeyEvent) = current() && this@TerminalView.dispatchKeyEvent(event)
             override fun performContextMenuAction(id: Int): Boolean {
+                if (!current()) return false
                 if (id == android.R.id.paste) { paste(null); return true }
                 return false
             }

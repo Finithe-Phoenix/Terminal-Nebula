@@ -25,13 +25,19 @@ internal class SessionService : Service() {
     private val binder = LocalBinder()
     private val tabs = mutableListOf<Shell>()
     val shells: List<Shell> get() = tabs
+    var panels = Panels()
+        private set
+
+    fun display(layout: Panels, focus: Shell) {
+        check(focus.id in layout.ids && layout.ids.all { id -> tabs.any { it.id == id } })
+        panels = layout
+        focus.unread = false
+        selected = focus
+        snapshot()
+    }
+
     var selected: Shell? = null
-        set(value) {
-            if (field !== value) {
-                field = value
-                snapshot()
-            }
-        }
+        private set
     private val home by lazy { filesDir.canonicalFile }
     private val database by lazy { TabStore(applicationContext) }
     private val journal = lazy { CommandLog(applicationContext) }
@@ -84,6 +90,7 @@ internal class SessionService : Service() {
     /** Snapshot only metadata. Never queue a transaction for each terminal frame. */
     fun snapshot() {
         if (!ready || disposed || restoring || interrupted > 0) return
+        val publicIds = panels.ids.filter { id -> tabs.any { it.id == id && it.mode != TabMode.PRIVATE } }
         val data = tabs.filter { it.mode != TabMode.PRIVATE }.map { shell ->
             val (rows, cols) = shell.dimensions
             val dir = shell.directory
@@ -93,7 +100,8 @@ internal class SessionService : Service() {
                 else -> null
             }
             SavedTab(shell.id, selected === shell, relative, rows, cols,
-                if (shell.finished) shell.frame?.exit?.takeIf { it >= 0 } ?: -1 else null)
+                if (shell.finished) shell.frame?.exit?.takeIf { it >= 0 } ?: -1 else null,
+                shell.title, publicIds.indexOf(shell.id), panels.columns, panels.x, panels.y)
         }
         if (data == previous) return
         previous = data
@@ -121,10 +129,17 @@ internal class SessionService : Service() {
                     val directory = entry.resolve(home)
                     if (directory == null) missing++
                     val shell = open(rows, cols, entry.id, directory ?: home)
+                    shell.title = entry.title
                     if (entry.selected) selected = shell
                 }
             }
-            if (selected == null) selected = tabs.firstOrNull() ?: open(rows, cols)
+            val order = if (restore) resumable.filter { it.slot >= 0 }.sortedBy { it.slot } else emptyList()
+            val first = order.firstOrNull()
+            if (first != null) {
+                panels = Panels(order.take(4).map { it.id }, first.across, first.splitX, first.splitY)
+            }
+            if (selected == null) selected = tabs.find { it.id == first?.id } ?: tabs.firstOrNull() ?: open(rows, cols)
+            panels = panels.select(checkNotNull(selected).id, null)
             if (missing > 0) {
                 Toast.makeText(this, "Carpetas no disponibles: $missing. Se usó HOME.", Toast.LENGTH_LONG).show()
             }
@@ -185,6 +200,7 @@ internal class SessionService : Service() {
 
     private fun updated(tab: Shell) {
         if (tab !in tabs) return
+        if (tab !== selected && tab.mode != TabMode.PRIVATE) tab.unread = true
         if (tab.finished) recordCount() else snapshot()
         observer?.invoke(tab)
     }
@@ -192,13 +208,16 @@ internal class SessionService : Service() {
     fun close(tab: Shell) {
         if (!tabs.remove(tab)) return
         tab.send(close = true)
-        if (tab === selected) selected = tabs.lastOrNull()
+        panels = panels.remove(tab.id)
+        if (tab === selected) selected = tabs.find { it.id in panels.ids } ?: tabs.lastOrNull()
+        selected?.let { panels = panels.select(it.id, null) }
         recordCount()
     }
 
     fun stopSessions() {
         tabs.forEach { it.send(close = true) }
         tabs.clear()
+        panels = Panels()
         selected = null
         recordCount()
         observer?.invoke(null)

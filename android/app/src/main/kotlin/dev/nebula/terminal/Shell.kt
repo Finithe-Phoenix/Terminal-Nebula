@@ -53,6 +53,19 @@ internal class Frame(bytes: ByteArray) {
 internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
                      initialDir: String, val mode: TabMode, report: (Shell, CommandResult) -> Unit,
                      update: (Shell) -> Unit) {
+    var title = ""
+    var unread = false
+    val label: String get() {
+        val prefix = when {
+            finished -> "Fin"
+            mode == TabMode.RECORDED -> "Hist"
+            mode == TabMode.PRIVATE -> "Priv"
+            else -> "sh"
+        }
+        return if (title.isBlank()) "$prefix  $id"
+            else if (prefix == "sh") title else "$prefix · $title"
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val latest = AtomicReference<Frame?>()
     private val lock = Any()

@@ -35,7 +35,8 @@ class MainActivity : Activity() {
     private lateinit var strip: HorizontalScrollView
     private lateinit var toolStrip: HorizontalScrollView
     private var settings: AppearanceDialog? = null
-    private lateinit var terminal: TerminalView
+    private lateinit var grid: PanelGrid
+    private val terminal get() = grid.focused
     private lateinit var tabs: LinearLayout
     private lateinit var status: TextView
     private var service: SessionService? = null
@@ -92,8 +93,8 @@ class MainActivity : Activity() {
                 if (orientation != direction) {
                     orientation = direction
                     strip.layoutParams.width = if (side) dp(176) else LayoutParams.MATCH_PARENT
-                    terminal.layoutParams.width = if (side) 0 else LayoutParams.MATCH_PARENT
-                    terminal.layoutParams.height = if (side) LayoutParams.MATCH_PARENT else 0
+                    grid.layoutParams.width = if (side) 0 else LayoutParams.MATCH_PARENT
+                    grid.layoutParams.height = if (side) LayoutParams.MATCH_PARENT else 0
                 }
                 strip.visibility = if (side || available >= dp(176)) VISIBLE else GONE
                 status.visibility = if (side || available < dp(120)) GONE else VISIBLE
@@ -125,24 +126,27 @@ class MainActivity : Activity() {
             addView(tabs)
         }
         root.addView(strip)
-        terminal = TerminalView(this).apply {
-            output = { send(it) }
-            shortcut = ::handleShortcut
-            zoom = ::zoomBy
-            paste = { confirmPaste(it) }
-            copy = { selectOutput() }
-            scroll = { current?.send(scroll = it) }
-            resize = { h, w ->
-                if (current == null) connect()
-                else {
-                    shells.forEach { it.send(rows = h, cols = w) }
-                    service?.snapshot()
-                }
-                updateStatus()
-                if (!hasFocus()) post { requestFocus() }
+        grid = PanelGrid(this, { activate(it) }, { shell, h, w ->
+            if (shell.dimensions != (h to w)) {
+                shell.send(rows = h, cols = w)
+                service?.snapshot()
             }
+            if (current === shell) updateStatus()
+        }, { layout -> current?.let { activate(it, layout) } })
+        for (view in grid.surfaces) {
+            view.output = { if (view === terminal) send(it) }
+            view.shortcut = { view === terminal && handleShortcut(it) }
+            view.zoom = ::zoomBy
+            view.paste = { if (view === terminal) confirmPaste(it) }
+            view.copy = {
+                grid.tab(view)?.let { activate(it); selectOutput() }
+            }
+            view.scroll = { grid.tab(view)?.send(scroll = it) }
         }
-        root.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        grid.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (current == null) grid.post { if (current == null) connect() }
+        }
+        root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             setMargins(dp(13), dp(8), dp(13), 0)
         })
         status = label("", 12f).apply {
@@ -180,9 +184,12 @@ class MainActivity : Activity() {
         top.removeAllViews()
         top.setPadding(dp(12), 0, dp(4), 0)
         val compact = resources.configuration.screenWidthDp < 365
-        if (!compact || resources.configuration.fontScale <= 1.05f) {
-            top.addView(label(">_", if (compact) 16f else 19f, violet))
-        }
+        top.addView(key(if (compact) "◫" else "◫  Paneles") { panelMenu() }.apply {
+            contentDescription = "Paneles"
+            minWidth = dp(if (compact) 38 else 48)
+            textSize = if (compact) 19f else 14f
+            setTextColor(violet)
+        })
         top.addView(label(" Nebula", 17f, colors.text).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setSingleLine()
@@ -233,7 +240,7 @@ class MainActivity : Activity() {
                 setMargins(dp(2), dp(4), dp(2), dp(4))
             })
         }
-        terminal.configure(appearance)
+        grid.configure(appearance)
         refreshTabs()
         updateStatus()
         applyFullscreen()
@@ -265,7 +272,7 @@ class MainActivity : Activity() {
         if (next == appearance.size) return
         appearance = appearance.copy(size = next)
         appearance.save(this)
-        terminal.configure(appearance)
+        grid.configure(appearance)
     }
 
     private fun handleShortcut(event: KeyEvent): Boolean {
@@ -277,6 +284,11 @@ class MainActivity : Activity() {
                 applyFullscreen()
             }
             !event.isCtrlPressed || event.isAltPressed -> return false
+            event.isShiftPressed && code == KeyEvent.KEYCODE_P -> panelMenu()
+            event.isShiftPressed && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
+                val id = service?.panels?.ids?.getOrNull(code - KeyEvent.KEYCODE_1)
+                shells.find { it.id == id }?.let { activate(it) }
+            }
             code == KeyEvent.KEYCODE_COMMA -> showAppearance()
             code == KeyEvent.KEYCODE_0 -> zoomBy(14 - appearance.size)
             code == KeyEvent.KEYCODE_MINUS -> zoomBy(-1)
@@ -316,7 +328,7 @@ class MainActivity : Activity() {
         service = null
         current = null
         tabs.removeAllViews()
-        terminal.frame = null
+        grid.display(Panels(), emptyList(), null)
         status.setOnClickListener(null)
         status.text = "Conectando…"
     }
@@ -365,7 +377,6 @@ class MainActivity : Activity() {
             warning = dialog.show()
             return
         }
-        shells.forEach { it.send(rows = terminal.rows, cols = terminal.cols) }
         val previous = owner.selected ?: shells.lastOrNull()
         if (previous == null) addShell() else activate(previous)
     }
@@ -375,9 +386,11 @@ class MainActivity : Activity() {
             finishAndRemoveTask()
             return
         }
-        if (tab === current) {
-            terminal.frame = tab.frame
-            updateStatus()
+        grid.update(tab)
+        if (tab === current) updateStatus()
+        else if (tab.unread) {
+            val i = shells.indexOf(tab)
+            if (i >= 0) (tabs.getChildAt(i) as? TextView)?.let { showActivity(it, tab) }
         }
         if (tab.finished) refreshTabs()
     }
@@ -397,17 +410,100 @@ class MainActivity : Activity() {
         activate(owner.open(terminal.rows, terminal.cols, mode = mode))
     }
 
-    private fun activate(shell: Shell) {
+    private fun activate(shell: Shell, layout: Panels? = null) {
+        val owner = service ?: return
         if (shell !in shells) return
-        service?.selected = shell
+        val panels = layout ?: owner.panels.select(shell.id, owner.selected?.id)
+        owner.display(panels, shell)
         current = shell
-        terminal.privateTab = shell.mode == TabMode.PRIVATE
-        if (terminal.privateTab) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // A private pane still needs capture protection when another pane has focus.
+        if (shells.any { it.id in panels.ids && it.mode == TabMode.PRIVATE })
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        terminal.frame = shell.frame
-        terminal.requestFocus()
+        grid.display(panels, shells, shell)
         refreshTabs()
         updateStatus()
+    }
+
+    private fun panelMenu() {
+        val owner = service ?: return
+        val shell = current ?: return
+        val layout = owner.panels
+        val actions = linkedMapOf<String, () -> Unit>()
+        fun arrange(count: Int, across: Boolean) {
+            while (shells.size < count) owner.open(terminal.rows, terminal.cols)
+            activate(shell, layout.arrange(count, across, shell.id, shells.map { it.id }))
+        }
+        actions["Dos columnas"] = { arrange(2, true) }
+        actions["Dos filas"] = { arrange(2, false) }
+        actions["Cuadrícula 2 × 2"] = { arrange(4, true) }
+        if (layout.ids.size > 1) {
+            actions["Solo esta pestaña"] = { arrange(1, true) }
+            actions["Ocultar panel"] = {
+                val next = layout.remove(shell.id)
+                activate(shells.first { it.id == next.ids.first() }, next)
+            }
+            actions["Centrar divisores"] = { activate(shell, layout.copy(x = 50, y = 50)) }
+        }
+        actions["Renombrar pestaña"] = { rename(shell) }
+        if (layout.ids.size < 4) {
+            for (other in shells.filter { it.id !in layout.ids }) {
+                actions["Añadir · ${other.label}  #${other.id}"] = {
+                    activate(other, layout.copy(ids = layout.ids + other.id))
+                }
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Paneles · ${shell.label}")
+            .setItems(actions.keys.toTypedArray()) { _, index ->
+                if (service === owner && shell === current) actions.values.elementAt(index)()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun rename(shell: Shell) {
+        val edit = EditText(this).apply {
+            setSingleLine()
+            hint = "Nombre opcional"
+            setText(shell.title)
+            selectAll()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Renombrar pestaña")
+            .setView(FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), dp(4)); addView(edit) })
+            .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
+        if (shell.mode == TabMode.PRIVATE) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        edit.requestFocus()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = edit.text.toString().trim()
+            when {
+                !Panels.validName(name) -> edit.error = "Hasta 24 letras, números, espacios, puntos, guiones o guiones bajos"
+                name.isNotEmpty() && shells.any { it !== shell && (it.title.equals(name, true) || it.label.equals(name, true)) } ->
+                    edit.error = "Nombre en uso"
+                else -> {
+                    if (shell in shells) {
+                        shell.title = name
+                        service?.snapshot()
+                        refreshTabs()
+                        grid.update(shell)
+                    }
+                    dialog.dismiss()
+                }
+            }
+        }
+    }
+
+    private fun showActivity(tab: TextView, shell: Shell) {
+        val unread = shell.unread && !shell.finished
+        if (unread == (tab.compoundDrawables[2] != null)) return
+        val dot = if (unread) android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(mint)
+            setBounds(0, 0, dp(7), dp(7))
+        } else null
+        tab.compoundDrawablePadding = dp(6)
+        tab.setCompoundDrawables(null, null, dot, null)
+        tab.contentDescription = if (unread) "${shell.label}, actividad nueva" else null
     }
 
     private fun refreshTabs() {
@@ -417,12 +513,6 @@ class MainActivity : Activity() {
             shells.indices.any { tabs.getChildAt(it).tag !== shells[it] }) tabs.removeAllViews()
         for ((index, shell) in shells.withIndex()) {
             val selected = current === shell
-            val name = when {
-                shell.finished -> "Fin"
-                shell.mode == TabMode.RECORDED -> "Hist"
-                shell.mode == TabMode.PRIVATE -> "Priv"
-                else -> "sh"
-            }
             val tab = tabs.getChildAt(index) as? TextView ?: key("") { activate(shell) }.apply {
                 tag = shell
                 setPadding(dp(17), 0, dp(17), 0)
@@ -447,7 +537,8 @@ class MainActivity : Activity() {
                 }
                 tabs.addView(this)
             }
-            tab.text = "$name  ${shell.id}"
+            tab.text = shell.label
+            showActivity(tab, shell)
             tab.isSelected = selected
             tab.setTextColor(if (selected) violet else muted)
             tab.background = keycap(if (selected) colors.active else Color.TRANSPARENT, dp(10))
@@ -536,7 +627,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Cerrar") { _, _ ->
                         service?.close(tab)
-                        if (shells.isEmpty()) finish() else activate(shells.last())
+                        if (shells.isEmpty()) finish() else activate(service?.selected ?: shells.last())
                     }.show()
                 true
             }
@@ -569,7 +660,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // A transient zero-height layout while rotating with the IME up can
         // move focus to a toolbar. Never let Space/Enter operate a tab button.
-        if (::terminal.isInitialized && !terminal.hasFocus() &&
+        if (::grid.isInitialized && !terminal.hasFocus() &&
             (event.isPrintingKey || event.keyCode == KeyEvent.KEYCODE_ENTER ||
              event.keyCode == KeyEvent.KEYCODE_SPACE || event.keyCode == KeyEvent.KEYCODE_DEL)) {
             terminal.requestFocus()
