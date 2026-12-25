@@ -45,3 +45,5 @@ pub fn spawn_pty(
     let child = cmd.spawn()?;
     Ok((pair.master, child))
 }
+mod bridge;
+mod terminal;

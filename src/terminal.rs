@@ -1,0 +1,318 @@
+//! Each tab has one worker. All PTY state belongs to that thread, so JNI never
+//! hands the app a raw Rust pointer or touches another tab's child.
+use crate::spawn_pty;
+use nix::{
+    errno::Errno,
+    libc,
+    pty::Winsize,
+    sys::signal::SigSet,
+    unistd::{read, write},
+};
+use std::{
+    collections::VecDeque,
+    io,
+    num::NonZeroU16,
+    os::{
+        fd::{AsRawFd, OwnedFd},
+        unix::process::ExitStatusExt,
+    },
+    path::Path,
+    process::{Child, Command},
+};
+
+const BUFFER_LIMIT: usize = 128 * 1024;
+const HISTORY: usize = 2000;
+
+pub struct Terminal {
+    master: OwnedFd,
+    child: Child,
+    parser: vt100::Parser,
+    input: VecDeque<u8>,
+    exit: Option<i32>,
+}
+
+fn size(rows: i32, cols: i32) -> Winsize {
+    Winsize {
+        ws_row: rows.clamp(2, 160) as u16,
+        ws_col: cols.clamp(8, 320) as u16,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    }
+}
+
+impl Terminal {
+    pub fn start(dir: &str, rows: i32, cols: i32) -> io::Result<Self> {
+        let home = Path::new(dir);
+        if !home.is_absolute() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let ws = size(rows, cols);
+        let mut cmd = Command::new(if cfg!(target_os = "android") {
+            "/system/bin/sh"
+        } else {
+            "/bin/sh"
+        });
+        cmd.arg("-i")
+            .current_dir(home)
+            .env_remove("PWD")
+            .env_remove("ENV")
+            .env("HOME", home)
+            .env("TERM", "xterm-256color")
+            .env("COLORTERM", "truecolor")
+            .env("HISTFILE", "/dev/null")
+            .env("PS1", "nebula $ ");
+        if cfg!(target_os = "android") {
+            let temp = home.join(".tmp");
+            std::fs::create_dir_all(&temp)?;
+            cmd.env("TMPDIR", temp)
+                .env("PATH", "/system/bin:/system/xbin:/vendor/bin")
+                .env("SHELL", "/system/bin/sh");
+        }
+        let (master, child) = spawn_pty(cmd, ws, None, SigSet::empty())?;
+        let parser = vt100::Parser::new(
+            ws.ws_row.try_into().unwrap(),
+            ws.ws_col.try_into().unwrap(),
+            HISTORY,
+        );
+        Ok(Self {
+            master,
+            child,
+            parser,
+            input: VecDeque::new(),
+            exit: None,
+        })
+    }
+
+    // A pipe wakes the blocking poll when the Activity sends keys, resizes,
+    // scrolls or closes. The worker owns both pipe ends until this call returns.
+    pub fn step(
+        &mut self,
+        keys: &[u8],
+        rows: i32,
+        cols: i32,
+        scroll: i32,
+        wake: i32,
+    ) -> io::Result<Option<Vec<u8>>> {
+        let ws = size(rows, cols);
+        let dims = (
+            NonZeroU16::new(ws.ws_row).unwrap(),
+            NonZeroU16::new(ws.ws_col).unwrap(),
+        );
+        let mut changed = false;
+        if self.parser.screen().size() != dims {
+            // SAFETY: ws is an initialized winsize valid throughout ioctl.
+            Errno::result(unsafe { libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ, &ws) })?;
+            self.parser.set_size(dims.0, dims.1);
+            changed = true;
+        }
+        if !keys.is_empty() || scroll != 0 {
+            let offset = self.parser.screen().scrollback();
+            let pos = if !keys.is_empty() {
+                0
+            } else {
+                offset.saturating_add_signed(scroll as isize)
+            };
+            self.parser.screen_mut().set_scrollback(pos);
+            changed |= offset != self.parser.screen().scrollback();
+        }
+        if keys.len() + self.input.len() > BUFFER_LIMIT {
+            return Err(io::Error::other("Demasiada entrada pendiente"));
+        }
+        self.input.extend(keys);
+        let mut fds = [
+            libc::pollfd {
+                fd: self.master.as_raw_fd(),
+                events: libc::POLLIN
+                    | if self.input.is_empty() {
+                        0
+                    } else {
+                        libc::POLLOUT
+                    },
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        let timeout = if changed {
+            0
+        } else if wake < 0 {
+            100
+        } else {
+            1000
+        };
+        // SAFETY: both pollfd entries are initialized and remain live. Negative
+        // wake fds are ignored by poll (host tests have no Android UI pipe).
+        let res = unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout) };
+        if res < 0 && Errno::last() != Errno::EINTR {
+            return Err(io::Error::last_os_error());
+        }
+        let ready = fds[0].revents;
+        if ready & libc::POLLOUT != 0 {
+            match write(&self.master, self.input.as_slices().0) {
+                Ok(n) => {
+                    self.input.drain(..n);
+                }
+                Err(Errno::EAGAIN | Errno::EINTR | Errno::EIO) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if ready & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+            // Keep the UI responsive even with continuous output.
+            let mut buf = [0; 16384];
+            for _ in 0..8 {
+                match read(&self.master, &mut buf) {
+                    Ok(0) | Err(Errno::EIO | Errno::EAGAIN | Errno::EINTR) => break,
+                    Ok(n) => {
+                        self.parser.process(&buf[..n]);
+                        changed = true;
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
+        if let Some(status) = self.child.try_wait()? {
+            self.exit = Some(
+                status
+                    .code()
+                    .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)),
+            );
+            changed = true;
+        }
+        Ok(changed.then(|| frame(self.parser.screen(), self.exit)))
+    }
+}
+
+impl Drop for Terminal {
+    fn drop(&mut self) {
+        if self.exit.is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+// Big-endian frame: exit, cursor row/col, mode flags, scroll offset, then
+// positioned runs [row, col, width, foreground, background, flags, utf8 size, bytes].
+fn frame(screen: &vt100::Screen, exit: Option<i32>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4096);
+    let (r, c) = screen.cursor_position();
+    out.extend(exit.unwrap_or(-1).to_be_bytes());
+    out.extend(r.to_be_bytes());
+    out.extend(c.to_be_bytes());
+    out.push(
+        u8::from(screen.hide_cursor() || screen.scrollback() > 0 || exit.is_some())
+            | u8::from(screen.application_cursor()) << 1
+            | u8::from(screen.bracketed_paste()) << 2,
+    );
+    out.extend((screen.scrollback() as u16).to_be_bytes());
+    let (rows, cols) = screen.size();
+    for row in 0..rows.get() {
+        let mut run = None;
+        for col in 0..cols.get() {
+            let Some(cell) = screen.cell(row, col) else {
+                continue;
+            };
+            if cell.is_wide_continuation() {
+                continue;
+            }
+            let fg = color(cell.fgcolor(), 0xe2e7f5);
+            let bg = color(cell.bgcolor(), 0x0b0e1c);
+            let (fg, bg) = if cell.inverse() { (bg, fg) } else { (fg, bg) };
+            let flags = u8::from(cell.bold())
+                | u8::from(cell.underline()) << 1
+                | u8::from(cell.italic()) << 2
+                | u8::from(cell.dim()) << 3;
+            if !cell.has_contents() && bg == 0x0b0e1c && !cell.underline() {
+                run = None;
+                continue;
+            }
+            let text = if cell.has_contents() {
+                cell.contents()
+            } else {
+                " "
+            };
+            let style = (fg, bg, flags);
+            let (offset, start) = match run {
+                Some((prev, off, start)) if prev == style && text.is_ascii() => (off, start),
+                _ => {
+                    let off = out.len();
+                    out.extend(row.to_be_bytes());
+                    out.extend(col.to_be_bytes());
+                    out.extend([0; 2]);
+                    out.extend(fg.to_be_bytes());
+                    out.extend(bg.to_be_bytes());
+                    out.push(flags);
+                    out.extend([0; 2]);
+                    (off, col)
+                }
+            };
+            out.extend(text.as_bytes());
+            let width = col - start + 1 + u16::from(cell.is_wide());
+            out[offset + 4..offset + 6].copy_from_slice(&width.to_be_bytes());
+            let len = (out.len() - offset - 17) as u16;
+            out[offset + 15..offset + 17].copy_from_slice(&len.to_be_bytes());
+            run = text.is_ascii().then_some((style, offset, start));
+        }
+    }
+    out
+}
+
+fn color(value: vt100::Color, default: u32) -> u32 {
+    const PALETTE: [u32; 16] = [
+        0x25283b, 0xff758f, 0x50e4c6, 0xffcf75, 0x80aaff, 0xb49aff, 0x62d6ff, 0xd7dcf0, 0x7884a1,
+        0xff98ac, 0x86ffd8, 0xffdf99, 0x9fc4ff, 0xd9baff, 0x94eeff, 0xffffff,
+    ];
+    match value {
+        vt100::Color::Default => default,
+        vt100::Color::Rgb(r, g, b) => u32::from_be_bytes([0, r, g, b]),
+        vt100::Color::Idx(i @ 0..=15) => PALETTE[i as usize],
+        vt100::Color::Idx(i @ 16..=231) => {
+            let v = i - 16;
+            let level = |n: u8| if n == 0 { 0 } else { 55 + n * 40 };
+            u32::from_be_bytes([0, level(v / 36), level(v / 6 % 6), level(v % 6)])
+        }
+        vt100::Color::Idx(i) => u32::from(8 + (i - 232) * 10) * 0x010101,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn parser() -> vt100::Parser {
+        vt100::Parser::new(4.try_into().unwrap(), 20.try_into().unwrap(), 12)
+    }
+    #[test]
+    fn screen_modes_and_unicode() {
+        let mut p = parser();
+        for b in "界e\u{301}\x1b[38;2;10;20;30mX".as_bytes() {
+            p.process(&[*b]);
+        }
+        let s = p.screen();
+        assert!(s.cell(0, 0).unwrap().is_wide());
+        assert_eq!(s.cell(0, 2).unwrap().contents(), "e\u{301}");
+        assert_eq!(
+            s.cell(0, 3).unwrap().fgcolor(),
+            vt100::Color::Rgb(10, 20, 30)
+        );
+        let original = s.contents();
+        p.process(b"\x1b[?1049h\x1b[?25l\x1b[?2004h");
+        assert!(p.screen().alternate_screen());
+        assert_eq!(frame(p.screen(), None)[8] & 5, 5);
+        p.process(b"\x1b[?1049l\x1b]52;c;YWJj\x07");
+        assert_eq!(p.screen().contents(), original);
+    }
+    #[test]
+    fn scrollback_limit() {
+        let mut p = parser();
+        for i in 0..50 {
+            p.process(format!("{i}\r\n").as_bytes())
+        }
+        p.screen_mut().set_scrollback(999);
+        assert_eq!(p.screen().scrollback(), 12);
+        assert!(p.screen().contents().contains("35"));
+        assert_eq!(frame(p.screen(), None)[8] & 1, 1);
+    }
+}

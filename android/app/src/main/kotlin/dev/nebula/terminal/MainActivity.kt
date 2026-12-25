@@ -1,140 +1,235 @@
 package dev.nebula.terminal
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
 import android.widget.*
-import java.util.UUID
-import kotlin.concurrent.thread
-
-internal class NativeBridge {
-    init { System.loadLibrary("neb_core") }
-    external fun probe(dir: String, token: String): String
-}
 
 class MainActivity : Activity() {
-    private val mint = Color.rgb(87, 230, 195)
-    private val lilac = Color.rgb(174, 159, 255)
-    private val muted = Color.rgb(175, 184, 210)
     private val ink = Color.rgb(11, 14, 28)
-    private lateinit var titleLine: TextView
-    private lateinit var detail: TextView
-    private lateinit var progress: ProgressBar
-    private lateinit var retry: Button
-    @Volatile private var disposed = false
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun LinearLayout.label(value: String, size: Float, color: Int, gap: Int = 12) =
-        TextView(context).apply {
-            text = value
-            textSize = size
-            typeface = Typeface.MONOSPACE
-            setTextColor(color)
-            setPadding(0, dp(gap), 0, 0)
-            addView(this)
-        }
+    private val panel = Color.rgb(21, 25, 45)
+    private val mint = Color.rgb(87, 230, 195)
+    private val violet = Color.rgb(179, 159, 255)
+    private val muted = Color.rgb(171, 182, 211)
+    private lateinit var terminal: TerminalView
+    private lateinit var tabs: LinearLayout
+    private lateinit var status: TextView
+    private val shells = mutableListOf<Shell>()
+    private var current: Shell? = null
+    private var serial = 0
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    private fun label(s: String, size: Float = 14f, color: Int = muted) = TextView(this).apply {
+        text = s
+        textSize = size
+        typeface = Typeface.MONOSPACE
+        gravity = Gravity.CENTER
+        setTextColor(color)
+    }
+    private fun key(s: String, action: () -> Unit) = label(s, 14f, Color.WHITE).apply {
+        minWidth = dp(44)
+        minHeight = dp(46)
+        setPadding(dp(9), 0, dp(9), 0)
+        setOnClickListener { action() }
+    }
+    private fun note(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = ScrollView(this).apply {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(ink)
-            isFillViewport = true
-            setOnApplyWindowInsetsListener { v, insets ->
-                @Suppress("DEPRECATION")
-                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            setOnApplyWindowInsetsListener { view, insets ->
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val v = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
+                    view.setPadding(v.left, v.top, v.right, v.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
                 insets
             }
         }
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(32), dp(24), dp(32))
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        val top = row()
+        top.setPadding(dp(14), 0, dp(4), 0)
+        top.addView(label(">_", 20f, mint))
+        top.addView(label(" Nebula", 18f, Color.WHITE).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("● local", 12f, mint))
+        top.addView(key("＋") { addShell() }.apply { contentDescription = "Nueva pestaña" })
+        top.addView(key("⋮") { menu(top.getChildAt(top.childCount - 1)) }.apply {
+            contentDescription = "Opciones"
+            textSize = 21f
+        })
+        root.addView(top)
+        tabs = row()
+        val strip = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(dp(10), 0, dp(10), dp(5))
+            addView(tabs)
         }
-        val width = minOf(resources.displayMetrics.widthPixels, dp(620))
-        root.addView(body, FrameLayout.LayoutParams(width, -2, Gravity.CENTER_HORIZONTAL))
-        body.label(">_   NEBULA   /   LAB", 15f, mint, 0)
-        body.label("Motor de terminal", 27f, Color.WHITE, 22).setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        body.label("Android ${Build.VERSION.RELEASE}  ·  ${Build.SUPPORTED_ABIS.first()}", 14f, muted)
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(24))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(22, 26, 47))
-                cornerRadius = dp(18).toFloat()
+        root.addView(strip)
+        terminal = TerminalView(this).apply {
+            output = { send(it) }
+            paste = { confirmPaste(it) }
+            copy = { selectOutput() }
+            scroll = { current?.send(scroll = it) }
+            resize = { h, w ->
+                if (current == null) addShell()
+                else shells.forEach { it.send(rows = h, cols = w) }
+                updateStatus()
             }
         }
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
-        card.label("RUST  /  JNI  /  PTY", 13f, lilac, 0)
-        titleLine = card.label("", 19f, mint, 20)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 20
-            progressTintList = android.content.res.ColorStateList.valueOf(mint)
+        root.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            setMargins(dp(13), dp(8), dp(13), 0)
+        })
+        status = label("", 11f).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        root.addView(status, -1, dp(25))
+        val tools = row().apply {
+            addView(key("ESC") { send("\u001b") })
+            addView(key("TAB") { send("\t") })
+            addView(key("^C") { send("\u0003") }.apply { setTextColor(mint) })
+            addView(key("^D") { send("\u0004") })
+            for ((icon, dir) in listOf("←" to "D", "↑" to "A", "↓" to "B", "→" to "C")) {
+                addView(key(icon) { terminal.arrow(dir) })
+            }
+            addView(key("Pegar") { confirmPaste(null) }.apply { setTextColor(violet) })
         }
-        card.addView(progress, LinearLayout.LayoutParams(-1, dp(20)).apply { topMargin = dp(8) })
-        detail = card.label("", 14f, Color.WHITE)
-        body.label("Cada ciclo abre /system/bin/sh en una terminal privada, comprueba la respuesta y cierra el proceso. La salida 17 es intencional.", 14f, muted, 22)
-        retry = Button(this).apply {
-            text = "Repetir diagnóstico"
-            isAllCaps = false
-            setTextColor(ink)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(lilac)
-            setOnClickListener { runDiagnostics() }
-        }
-        body.addView(retry, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(24) })
+        root.addView(HorizontalScrollView(this).apply {
+            setBackgroundColor(panel)
+            isHorizontalScrollBarEnabled = false
+            addView(tools)
+        }, -1, -2)
         setContentView(root)
-        runDiagnostics()
+        terminal.requestFocus()
+    }
+
+    private fun addShell() {
+        if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
+        val shell = Shell(++serial, filesDir.canonicalPath, terminal.rows, terminal.cols) { tab ->
+            if (tab === current) {
+                terminal.frame = tab.frame
+                updateStatus()
+            }
+            if (tab.finished && tab in shells) refreshTabs()
+        }
+        shells.add(shell)
+        activate(shell)
+    }
+
+    private fun activate(shell: Shell) {
+        current = shell
+        terminal.frame = shell.frame
+        terminal.requestFocus()
+        refreshTabs()
+        updateStatus()
+    }
+
+    private fun refreshTabs() {
+        tabs.removeAllViews()
+        for (shell in shells) {
+            val selected = current === shell
+            val name = if (shell.finished) "Fin" else "sh"
+            val tab = key("$name  ${shell.id}") { activate(shell) }.apply {
+                setTextColor(if (selected) violet else muted)
+                setPadding(dp(17), 0, dp(17), 0)
+                minHeight = dp(36)
+                if (selected) background = GradientDrawable().apply {
+                    setColor(Color.rgb(39, 35, 71))
+                    cornerRadius = dp(10).toFloat()
+                }
+            }
+            tabs.addView(tab)
+            if (selected) tab.post { tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height)) }
+        }
+    }
+
+    private fun updateStatus() {
+        val tab = current ?: return
+        val frame = tab.frame
+        status.text = tab.error ?: when {
+            frame == null -> "Iniciando /system/bin/sh…"
+            frame.exit >= 0 -> "Salida ${frame.exit}  ·  Pulsa ＋ para otra shell"
+            frame.offset > 0 -> "Historial  ↑ ${frame.offset}   ·   Toca aquí para volver"
+            else -> "sh   ·   ${terminal.cols}×${terminal.rows}   ·   ${Build.SUPPORTED_ABIS.first()}   ·   UTF-8"
+        }
+        status.setOnClickListener { tab.send(scroll = -2000) }
+    }
+
+    private fun send(text: String) {
+        if (current?.send(text) != true) note("La sesión terminó o la entrada está llena")
+    }
+
+    private fun confirmPaste(provided: String?) {
+        val text = provided ?: getSystemService(ClipboardManager::class.java).primaryClip
+            ?.getItemAt(0)?.text?.toString().orEmpty()
+        if (text.isEmpty()) { note("No hay texto para pegar"); return }
+        if (text.toByteArray().size > 32000 || text.any { it.isISOControl() && it !in "\t\n\r" }) {
+            note("El texto contiene controles o supera los 32 kB"); return
+        }
+        val target = current ?: return
+        AlertDialog.Builder(this).setTitle("Pegar en sh ${target.id}")
+            .setMessage("Las líneas pueden ejecutar comandos.\n\n$text")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Pegar") { _, _ ->
+                if (target === current) {
+                    val data = text.replace("\r\n", "\n").replace('\n', '\r')
+                    send(if ((target.frame?.modes ?: 0) and 4 != 0) "\u001b[200~$data\u001b[201~" else data)
+                }
+            }.show()
+    }
+
+    private fun selectOutput() {
+        val text = label(terminal.frame?.visible.orEmpty(), 14f, Color.WHITE).apply {
+            setTextIsSelectable(true)
+            gravity = Gravity.START
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("Seleccionar salida visible")
+            .setView(ScrollView(this).apply { addView(text) }).setPositiveButton("Cerrar", null).show()
+    }
+
+    private fun menu(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            menu.add("Pegar").setOnMenuItemClickListener { confirmPaste(null); true }
+            menu.add("Seleccionar salida").setOnMenuItemClickListener { selectOutput(); true }
+            menu.add("Cerrar pestaña").setOnMenuItemClickListener {
+                val tab = current ?: return@setOnMenuItemClickListener true
+                AlertDialog.Builder(this@MainActivity).setTitle("Cerrar sh ${tab.id}")
+                    .setMessage("La shell y sus tareas en primer plano se detendrán.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Cerrar") { _, _ ->
+                        tab.send(close = true)
+                        shells.remove(tab)
+                        if (shells.isEmpty()) finish() else activate(shells.last())
+                    }.show()
+                true
+            }
+            menu.add("Diagnóstico PTY").setOnMenuItemClickListener {
+                startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java))
+                true
+            }
+            show()
+        }
     }
 
     override fun onDestroy() {
-        disposed = true
+        current = null
+        shells.forEach { it.send(close = true) }
+        shells.clear()
         super.onDestroy()
-    }
-
-    private fun runDiagnostics() {
-        retry.isEnabled = false
-        titleLine.text = "Iniciando…"
-        titleLine.setTextColor(mint)
-        progress.progress = 0
-        detail.text = "Cargando biblioteca nativa"
-        val dir = filesDir.canonicalPath
-        thread(name = "nebula-probe") {
-            var completed = 0
-            val result = runCatching {
-                val bridge = NativeBridge()
-                var last = ""
-                repeat(20) {
-                    if (disposed) return@thread
-                    val token = UUID.randomUUID().toString().replace("-", "")
-                    last = bridge.probe(dir, token)
-                    check(last.startsWith("OK ")) { last }
-                    val count = ++completed
-                    runOnUiThread {
-                        if (!disposed) {
-                            progress.progress = count
-                            titleLine.text = "Ciclo $count de 20"
-                        }
-                    }
-                }
-                last
-            }
-            runOnUiThread {
-                if (!disposed) {
-                    retry.isEnabled = true
-                    result.onSuccess {
-                        titleLine.text = "20/20 · PTY OK"
-                        detail.text = "$it\nDirectorio privado verificado"
-                    }.onFailure {
-                        titleLine.text = "Fallo en ciclo ${completed + 1}"
-                        titleLine.setTextColor(Color.rgb(255, 153, 157))
-                        detail.text = it.message ?: it.javaClass.simpleName
-                    }
-                }
-            }
-        }
     }
 }

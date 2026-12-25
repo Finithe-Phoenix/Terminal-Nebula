@@ -1,0 +1,93 @@
+"""Black-box test: type into the visible app and inspect its accessibility tree.
+No command receiver or test-only interface is exported by the APK.
+"""
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+evidence = Path("evidence")
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], timeout=25)
+
+
+def dump():
+    adb("shell", "uiautomator dump /sdcard/nebula.xml")
+    data = adb("exec-out", "cat", "/sdcard/nebula.xml")
+    (evidence / "screen.xml").write_bytes(data)
+    return list(ET.fromstring(data).iter("node"))
+
+
+def wait(pattern, field="content-desc"):
+    for _ in range(5):
+        for node in dump():
+            if re.search(pattern, node.get(field, "")):
+                return node
+        time.sleep(.3)
+    raise AssertionError(f"Missing {pattern} in " + (evidence / "screen.xml").read_text()[-8000:])
+
+
+def tap(value, field="text"):
+    node = wait("^" + re.escape(value) + "$", field)
+    x, y, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((x + x2)//2), str((y + y2)//2))
+
+
+def type_line(command):
+    print("Terminal input:", command, flush=True)
+    adb("shell", "input text " + shlex.quote(command.replace(" ", "%s")))
+    adb("shell", "input keyevent ENTER")
+    time.sleep(.2)
+
+
+def save(label):
+    (evidence / f"{label}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
+
+
+wait(r"[$#]")
+type_line("uname -s")
+wait(r"\bLinux\b")
+type_line("tty")
+wait("/dev/pts/")
+type_line("mkdir project && cd project")
+type_line("echo android | tr a-z A-Z > result")
+type_line("cat result")
+wait(r"ANDROID")
+type_line("pwd")
+wait("/files/project")
+type_line("stty size")
+wait(r"\b\d+ \d+\b")
+save("terminal")
+type_line("sleep 60")
+tap("^C")
+type_line("echo $((6*7))")
+wait(r"\b42\b")
+tap("Nueva pestaña", "content-desc")
+wait(r"[$#]")
+type_line("echo $((7*9))")
+wait(r"\b63\b")
+tap("sh  1")
+type_line("cat result")
+wait("ANDROID")
+save("tabs")
+adb("shell", "settings put system accelerometer_rotation 0")
+adb("shell", "settings put system user_rotation 1")
+time.sleep(2)
+type_line("echo $((21*3+2))")
+wait(r"\b65\b")
+save("landscape")
+adb("shell", "settings put system user_rotation 0")
+time.sleep(2)
+type_line("exit 17")
+wait("Salida 17", "text")
+tap("Opciones", "content-desc")
+tap("Diagnóstico PTY")
+wait("20/20 · PTY OK", "text")
+wait("/dev/pts/", "text")
+save("diagnostic")
+print("Android terminal: native tools, files, pipes, Ctrl+C, tabs, rotation, exit status and PTY diagnostic OK")

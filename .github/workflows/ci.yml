@@ -58,7 +58,7 @@ jobs:
           sha256sum app-debug.apk > app-debug.apk.sha256
       - uses: actions/upload-artifact@v6
         with:
-          name: nebula-diagnostic
+          name: nebula-terminal
           path: android/app/build/outputs/apk/debug/app-debug.apk*
           if-no-files-found: error
       - name: Enable KVM on the ephemeral runner
