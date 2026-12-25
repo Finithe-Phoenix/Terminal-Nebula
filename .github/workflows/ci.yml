@@ -1,0 +1,32 @@
+name: Nebula CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable && rustup default stable
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Compilar CLI para Android 10+ ARM64
+        run: |
+          rustup target add aarch64-linux-android
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          cargo build --release --locked --target aarch64-linux-android
+          mkdir -p dist
+          cp target/release/neb dist/neb-linux-x86_64
+          cp target/aarch64-linux-android/release/neb dist/neb-android-arm64
+          file dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neb-cli
+          path: dist/
+          if-no-files-found: error

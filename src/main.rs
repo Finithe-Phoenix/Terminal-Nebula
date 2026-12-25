@@ -1,0 +1,150 @@
+use std::{
+    env,
+    fs::{self, File},
+    io::{self, Write},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::OpenOptionsExt,
+        process::ExitStatusExt,
+    },
+    path::{Path, PathBuf},
+    process::{self, Command},
+    time::Instant,
+};
+
+const HELP: &str = "neb new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
+
+struct Session {
+    dir: PathBuf,
+    result: String,
+}
+
+impl Session {
+    fn read(path: &Path) -> io::Result<Self> {
+        let bytes = fs::read(path)?;
+        let pos = bytes
+            .iter()
+            .position(|b| *b == b'\n')
+            .ok_or_else(|| io::Error::other("estado dañado"))?;
+        let (result, dir) = (&bytes[..pos], &bytes[pos + 1..]);
+        let dir = PathBuf::from(std::ffi::OsString::from_vec(dir.to_vec()));
+        if !dir.is_absolute() {
+            return Err(io::Error::other("directorio inválido"));
+        }
+        Ok(Self {
+            dir,
+            result: String::from_utf8_lossy(result).into_owned(),
+        })
+    }
+    fn save(&self, path: &Path) -> io::Result<()> {
+        let tmp = path.with_extension("tmp");
+        let mut f = File::options()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        writeln!(f, "{}", self.result)?;
+        f.write_all(self.dir.as_os_str().as_bytes())?;
+        f.sync_all()?;
+        fs::rename(tmp, path)?;
+        File::open(path.parent().unwrap())?.sync_all()
+    }
+}
+
+fn run() -> io::Result<i32> {
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let action = args.first().and_then(|s| s.to_str()).unwrap_or("");
+    match (action, args.len()) {
+        (_, 0) | ("--help" | "-h", _) => {
+            println!("{HELP}");
+            return Ok(0);
+        }
+        ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
+        _ => return Err(io::Error::other(HELP)),
+    }
+    let root = env::var_os("NEBULA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|p| p.join(".nebula")))
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("define NEBULA_HOME con una ruta absoluta"))?;
+    let store = root.join("sessions");
+    fs::create_dir_all(&store)?;
+    if action == "list" {
+        let mut files = fs::read_dir(store)?
+            .map(|e| e.map(|entry| entry.path()))
+            .collect::<io::Result<Vec<_>>>()?;
+        files.sort();
+        println!("SESIÓN\tSALIDA\tTIEMPO\tDIRECTORIO");
+        for path in files {
+            if path.extension().is_some_and(|x| x == "state") {
+                let session = Session::read(&path)?;
+                println!(
+                    "{}\t{}\t{:?}",
+                    path.file_stem().unwrap().to_string_lossy(),
+                    session.result,
+                    session.dir
+                );
+            }
+        }
+        return Ok(0);
+    }
+    let name = args[1].to_str().unwrap_or("");
+    if !(1..=48).contains(&name.len())
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(io::Error::other(
+            "usa 1 a 48 caracteres ASCII alfanuméricos, - o _",
+        ));
+    }
+    let path = store.join(format!("{name}.state"));
+    let lock = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path.with_extension("lock"))?;
+    lock.try_lock()
+        .map_err(|e| io::Error::other(format!("no se pudo bloquear {name}: {e}")))?;
+    if action == "new" {
+        if path.try_exists()? {
+            return Err(io::Error::other("la sesión ya existe"));
+        }
+        Session {
+            dir: env::current_dir()?,
+            result: "-\t-".into(),
+        }
+        .save(&path)?;
+        return Ok(0);
+    }
+    let mut session = Session::read(&path)?;
+    if action == "cd" {
+        let dir = session.dir.join(&args[2]).canonicalize()?;
+        if !dir.is_dir() {
+            return Err(io::Error::other("se requiere un directorio"));
+        }
+        session.dir = dir;
+        session.save(&path)?;
+        return Ok(0);
+    }
+    let start = Instant::now();
+    let status = Command::new(&args[2])
+        .args(&args[3..])
+        .current_dir(&session.dir)
+        .status()?;
+    let code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    session.result = format!("{code}\t{}ms", start.elapsed().as_millis());
+    session.save(&path)?;
+    Ok(code)
+}
+
+fn main() {
+    process::exit(run().unwrap_or_else(|e| {
+        eprintln!("neb: {e}");
+        1
+    }))
+}
