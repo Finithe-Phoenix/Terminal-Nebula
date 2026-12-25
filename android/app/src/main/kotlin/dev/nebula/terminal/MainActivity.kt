@@ -182,14 +182,16 @@ class MainActivity : Activity() {
     private fun renderAppearance() {
         root.setBackgroundColor(ink)
         top.removeAllViews()
-        top.setPadding(dp(12), 0, dp(4), 0)
         val compact = resources.configuration.screenWidthDp < 530
+        top.setPadding(dp(if (compact) 8 else 12), 0, dp(4), 0)
         if (!compact) top.addView(label(">_", 19f, violet))
-        top.addView(label(" Nebula", 17f, colors.text).apply {
+        top.addView(label(if (compact) "Nebula" else " Nebula", 17f, colors.text).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setSingleLine()
+            maxLines = 1
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = if (compact) 15f else 17f
+            if (compact) setAutoSizeTextTypeUniformWithConfiguration(
+                9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_DIP
+            )
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(key(if (compact) "◫" else "◫  Paneles") { panelMenu() }.apply {
             contentDescription = "Paneles"
