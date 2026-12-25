@@ -81,11 +81,17 @@ fn tool_path(home: &Path, libraries: &Path) -> io::Result<std::path::PathBuf> {
 }
 
 impl Terminal {
-    pub fn start(dir: &str, libraries: &str, rows: i32, cols: i32) -> io::Result<Self> {
+    pub fn start(dir: &str, libraries: &str, cwd: &str, rows: i32, cols: i32) -> io::Result<Self> {
         let home = Path::new(dir);
         if !home.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        // Restore directories as data only. Never send a command to the shell.
+        let working = Path::new(cwd)
+            .canonicalize()
+            .ok()
+            .filter(|p| p.starts_with(home) && p.is_dir())
+            .unwrap_or_else(|| home.to_owned());
         let ws = size(rows, cols);
         let mut cmd = Command::new(if cfg!(target_os = "android") {
             "/system/bin/sh"
@@ -93,7 +99,7 @@ impl Terminal {
             "/bin/sh"
         });
         cmd.arg("-i")
-            .current_dir(home)
+            .current_dir(working)
             .env_remove("PWD")
             .env_remove("ENV")
             .env("HOME", home)
@@ -128,6 +134,14 @@ impl Terminal {
             input: VecDeque::new(),
             exit: None,
         })
+    }
+
+    pub fn directory(&self) -> Option<String> {
+        if self.exit.is_some() {
+            return None;
+        }
+        let path = std::fs::read_link(format!("/proc/{}/cwd", self.child.id())).ok()?;
+        path.into_os_string().into_string().ok()
     }
 
     // A pipe wakes the blocking poll when the Activity sends keys, resizes,

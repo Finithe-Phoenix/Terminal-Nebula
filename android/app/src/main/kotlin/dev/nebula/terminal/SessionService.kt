@@ -9,6 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import android.widget.Toast
 
 /** Main-thread owner of the PTYs. The activity is only a transient viewer. */
@@ -21,6 +26,26 @@ internal class SessionService : Service() {
     private val tabs = mutableListOf<Shell>()
     val shells: List<Shell> get() = tabs
     var selected: Shell? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                snapshot()
+            }
+        }
+    private val home by lazy { filesDir.canonicalFile }
+    private val database by lazy { TabStore(applicationContext) }
+    private val main = Handler(Looper.getMainLooper())
+    private val pending = AtomicReference<List<SavedTab>?>()
+    private var previous: List<SavedTab>? = null
+    private var restoring = false
+    private var disposed = false
+    private var storageWarning = false
+    var ready = false
+        private set
+    var onReady: (() -> Unit)? = null
+    var saved: List<SavedTab> = emptyList()
+        private set
+    val resumable get() = saved.filter { it.result == null }
     var observer: ((Shell?) -> Unit)? = null
     private var serial = 0
     private var starting = false
@@ -31,22 +56,90 @@ internal class SessionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        interrupted = state.getInt("live", 0)
+        io.execute {
+            val result = runCatching { database.read() }
+            val legacy = state.getInt("live", 0).coerceIn(0, 6)
+            main.post {
+                if (disposed) return@post
+                saved = result.getOrDefault(emptyList())
+                if (result.isFailure) warnStorage()
+                interrupted = if (saved.isEmpty()) legacy else resumable.size
+                ready = true
+                onReady?.invoke()
+            }
+        }
         val channel = NotificationChannel(CHANNEL, "Sesiones locales", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     override fun onBind(intent: Intent) = binder
 
-    fun acknowledge() {
-        interrupted = 0
-        recordCount()
+    private fun warnStorage() {
+        if (disposed || storageWarning) return
+        storageWarning = true
+        Toast.makeText(this, "No se pudo guardar o leer la disposición. Comprueba el almacenamiento.", Toast.LENGTH_LONG).show()
     }
 
-    fun open(rows: Int, cols: Int): Shell {
-        check(interrupted == 0 && tabs.size < 6)
-        val shell = Shell(++serial, filesDir.canonicalPath, applicationInfo.nativeLibraryDir,
-            rows, cols, ::updated)
+    /** Snapshot only metadata. Never queue a transaction for each terminal frame. */
+    fun snapshot() {
+        if (!ready || disposed || restoring || interrupted > 0) return
+        val data = tabs.map { shell ->
+            val (rows, cols) = shell.dimensions
+            val dir = shell.directory
+            val relative = when {
+                dir == home.path -> ""
+                dir.startsWith(home.path + "/") -> dir.substring(home.path.length + 1).takeIf { it.length <= 4096 }
+                else -> null
+            }
+            SavedTab(shell.id, selected === shell, relative, rows, cols,
+                if (shell.finished) shell.frame?.exit?.takeIf { it >= 0 } ?: -1 else null)
+        }
+        if (data == previous) return
+        previous = data
+        // Keep at most one waiting snapshot behind the transaction in flight.
+        if (pending.getAndSet(data) != null) return
+        io.execute {
+            val latest = pending.getAndSet(null) ?: return@execute
+            try {
+                database.save(latest)
+                if (state.contains("live")) state.edit().remove("live").apply()
+            } catch (_: Exception) {
+                main.post { previous = null; warnStorage() }
+            }
+        }
+    }
+
+    fun recover(rows: Int, cols: Int, restore: Boolean): Shell {
+        check(ready && tabs.isEmpty() && interrupted > 0)
+        restoring = true
+        interrupted = 0
+        var missing = 0
+        try {
+            if (restore) {
+                for (entry in resumable) {
+                    val directory = entry.resolve(home)
+                    if (directory == null) missing++
+                    val shell = open(rows, cols, entry.id, directory ?: home)
+                    if (entry.selected) selected = shell
+                }
+            }
+            if (selected == null) selected = tabs.firstOrNull() ?: open(rows, cols)
+            if (missing > 0) {
+                Toast.makeText(this, "Carpetas no disponibles: $missing. Se usó HOME.", Toast.LENGTH_LONG).show()
+            }
+            saved = emptyList()
+            return checkNotNull(selected)
+        } finally {
+            restoring = false
+            snapshot()
+        }
+    }
+
+    fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home): Shell {
+        check(ready && interrupted == 0 && tabs.size < 6)
+        serial = maxOf(serial, id)
+        val shell = Shell(id, home.path, applicationInfo.nativeLibraryDir,
+            rows, cols, directory.path, ::updated)
         tabs.add(shell)
         recordCount()
         if (!foreground && !starting) {
@@ -64,7 +157,7 @@ internal class SessionService : Service() {
 
     private fun updated(tab: Shell) {
         if (tab !in tabs) return
-        if (tab.finished) recordCount()
+        if (tab.finished) recordCount() else snapshot()
         observer?.invoke(tab)
     }
 
@@ -88,7 +181,7 @@ internal class SessionService : Service() {
 
     private fun recordCount() {
         val count = live()
-        state.edit().putInt("live", count).apply()
+        snapshot()
         if (!foreground) return
         if (count > 0) {
             getSystemService(NotificationManager::class.java).notify(ID, notification(count))
@@ -148,7 +241,10 @@ internal class SessionService : Service() {
     }
 
     override fun onDestroy() {
+        disposed = true
         observer = null
+        onReady = null
+        io.execute { database.close() }
         // Preserve the marker on unexpected service destruction.
         tabs.forEach { it.send(close = true) }
         tabs.clear()
@@ -156,6 +252,8 @@ internal class SessionService : Service() {
     }
 
     private companion object {
+        // Ordered across rapid detach, stop and rebind of different services.
+        val io = Executors.newSingleThreadExecutor()
         const val CHANNEL = "terminal"
         const val ID = 1
         const val STOP = "dev.nebula.terminal.STOP_SESSIONS"

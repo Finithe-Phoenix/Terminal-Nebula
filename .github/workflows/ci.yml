@@ -24,6 +24,8 @@ jobs:
         run: |
           rustup target add aarch64-linux-android
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          export CC_aarch64_linux_android="$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
+          export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
           cargo build --release --locked --target aarch64-linux-android
           mkdir -p dist
           cp target/release/neb dist/neb-linux-x86_64

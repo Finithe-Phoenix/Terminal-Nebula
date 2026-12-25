@@ -50,13 +50,17 @@ internal class Frame(bytes: ByteArray) {
 }
 
 /** One owner per PTY. Wake a blocked poll only on an empty-to-ready transition. */
-internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int, update: (Shell) -> Unit) {
+internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
+                     initialDir: String, update: (Shell) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val latest = AtomicReference<Frame?>()
     private val lock = Any()
     private val keys = ByteArrayOutputStream()
     private val pipe = ParcelFileDescriptor.createPipe()
     private var signalled = false
+    @Volatile var directory = initialDir
+        private set
+    val dimensions get() = synchronized(lock) { height to width }
     private var height = rows
     private var width = cols
     private var delta = 0
@@ -88,7 +92,9 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             try {
                 val bridge = NativeBridge()
                 try {
-                    bridge.open(home, libraries, rows, cols)
+                    bridge.open(home, libraries, initialDir, rows, cols)
+                    var nextProbe = 0L
+                    var dirty = true
                     while (true) {
                         val input: ByteArray
                         val h: Int
@@ -107,7 +113,19 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             input = keys.toByteArray()
                             keys.reset()
                         }
-                        val packet = bridge.step(input, h, w, scroll, pipe[0].fd) ?: continue
+                        val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
+                        if (packet != null) dirty = true
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (dirty && now >= nextProbe) {
+                            nextProbe = now + 200
+                            dirty = false
+                            val cwd = bridge.directory()
+                            if (cwd != null && cwd != directory) {
+                                directory = cwd
+                                if (packet == null) main.post { update(this) }
+                            }
+                        }
+                        if (packet == null) continue
                         val next = Frame(packet)
                         // Only keep the newest screen during large bursts of output.
                         if (latest.getAndSet(next) == null) {

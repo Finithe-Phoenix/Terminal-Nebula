@@ -8,6 +8,7 @@ for arch in aarch64 x86_64; do
     if [[ $arch == aarch64 ]]; then abi=arm64-v8a; fi
     target="$arch-linux-android"
     linker="$toolchain/${target}29-clang"
+    export "CC_${arch}_linux_android=$linker" "AR_${arch}_linux_android=$toolchain/llvm-ar"
     cargo rustc --release --locked --lib --target "$target" -- \
         -C "linker=$linker" -C link-arg=-Wl,-z,max-page-size=16384
     dest="android/app/src/main/jniLibs/$abi"

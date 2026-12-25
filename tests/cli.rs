@@ -50,9 +50,10 @@ fn status_survives_and_arguments_stay_private() {
     let list = String::from_utf8(s.call(&["list"], 0).stdout).unwrap();
     assert!(list.contains("dev\t17\t"));
     assert!(
-        !fs::read_to_string(s.0.join("sessions/dev.state"))
+        !fs::read(s.0.join("sessions/tasks.sqlite3"))
             .unwrap()
-            .contains("secret")
+            .windows(6)
+            .any(|w| w == b"secret")
     );
 }
 #[test]
@@ -82,4 +83,80 @@ fn apk_leaves_live_sessions_to_the_service() {
     assert!(!s.0.join("live").exists());
     let version = s.call(&["--version"], 0);
     assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn migration_is_atomic_and_never_overwrites_current_data() {
+    let s = Sandbox::new("migration");
+    let root = s.0.join("sessions");
+    fs::create_dir(&root).unwrap();
+    let legacy = format!("17\t345ms\n{}", s.0.display());
+    fs::write(root.join("api.state"), &legacy).unwrap();
+    fs::write(root.join("ui.state"), "invalid").unwrap();
+    s.call(&["list"], 1);
+    let open = || rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+    assert_eq!(
+        open()
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        0
+    );
+    fs::write(root.join("ui.state"), "-\t-\n/missing directory").unwrap();
+    let list = String::from_utf8(s.call(&["list"], 0).stdout).unwrap();
+    assert!(list.contains("api\t17\t345ms\t"));
+    assert!(list.contains("ui\t-\t-\t"));
+    s.call(&["run", "ui", "pwd"], 1);
+    s.call(&["run", "api", "true"], 0);
+    let last = String::from_utf8(s.call(&["list"], 0).stdout).unwrap();
+    assert!(last.contains("api\t0\t"));
+    assert_eq!(fs::read_to_string(root.join("api.state")).unwrap(), legacy);
+    open().pragma_update(None, "user_version", 2).unwrap();
+    s.call(&["new", "future"], 1);
+    assert_eq!(
+        open()
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        2
+    );
+}
+
+#[test]
+fn interrupted_transaction_recovers_old_directory() {
+    let s = Sandbox::new("crash");
+    s.call(&["new", "stable"], 0);
+    let before = s.call(&["list"], 0).stdout;
+    let child = Command::new("python3")
+        .arg("-c")
+        .arg(
+            r#"
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute('PRAGMA cache_size=1')
+db.execute('BEGIN IMMEDIATE')
+db.execute("UPDATE tasks SET cwd=?", (b"/partial",))
+for n in range(64):
+    db.execute("INSERT INTO tasks(name,cwd) VALUES (?,?)", (str(n),b"/" + b"x"*4000))
+os._exit(42)
+"#,
+        )
+        .arg(s.0.join("sessions/tasks.sqlite3"))
+        .status()
+        .unwrap();
+    assert_eq!(child.code(), Some(42));
+    assert_eq!(s.call(&["list"], 0).stdout, before);
+}
+
+#[test]
+fn quota_failure_keeps_previous_rows() {
+    let s = Sandbox::new("quota");
+    s.call(&["new", "stable"], 0);
+    let db = rusqlite::Connection::open(s.0.join("sessions/tasks.sqlite3")).unwrap();
+    db.execute_batch(
+        "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1023)
+        INSERT INTO tasks(name,cwd) SELECT CAST(i AS TEXT), X'2F' FROM n;",
+    )
+    .unwrap();
+    let before = s.call(&["list"], 0).stdout;
+    s.call(&["new", "overflow"], 1);
+    assert_eq!(s.call(&["list"], 0).stdout, before);
 }

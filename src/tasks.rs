@@ -1,0 +1,230 @@
+//! Versioned CLI state. No command text or output belongs in this database.
+//! Per-name file locks outlive the SQL transaction while a task runs.
+use crate::session_name;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use std::{
+    ffi::OsString,
+    fs::{self, File},
+    io::{self, Read},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::OpenOptionsExt,
+    },
+    path::{Path, PathBuf},
+};
+
+pub struct Store(Connection);
+
+fn sql(err: rusqlite::Error) -> io::Error {
+    io::Error::other(format!("estado SQLite: {err}"))
+}
+
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "estado de tarea inválido")
+}
+
+fn directory(bytes: Vec<u8>) -> io::Result<PathBuf> {
+    if bytes.len() > 4096 || bytes.contains(&0) || !bytes.starts_with(b"/") {
+        return Err(invalid());
+    }
+    Ok(OsString::from_vec(bytes).into())
+}
+
+fn import(db: &Connection, path: &Path) -> io::Result<()> {
+    let name = session_name(path.file_stem().ok_or_else(invalid)?)?;
+    let mut bytes = Vec::new();
+    let file = File::options()
+        .read(true)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(invalid());
+    }
+    file.take(4161).read_to_end(&mut bytes)?;
+    if bytes.len() > 4160 {
+        return Err(invalid());
+    }
+    let mut parts = bytes.splitn(2, |b| *b == b'\n');
+    let status = std::str::from_utf8(parts.next().unwrap_or_default()).map_err(|_| invalid())?;
+    let path = directory(parts.next().ok_or_else(invalid)?.to_vec())?;
+    let (code, ms) = if status == "-\t-" {
+        (None, None)
+    } else {
+        let (code, time) = status.split_once('\t').ok_or_else(invalid)?;
+        let ms: i64 = time
+            .strip_suffix("ms")
+            .ok_or_else(invalid)?
+            .parse()
+            .map_err(|_| invalid())?;
+        (Some(code.parse::<u8>().map_err(|_| invalid())?), Some(ms))
+    };
+    db.execute(
+        "INSERT INTO tasks VALUES (?1, ?2, ?3, ?4)",
+        params![name, path.as_os_str().as_bytes(), code, ms],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> io::Result<Self> {
+        let path = dir.join("tasks.sqlite3");
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+            .mode(0o600)
+            .open(&path)?;
+        if !file.metadata()?.is_file() {
+            return Err(invalid());
+        }
+        drop(file);
+        let mut db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(sql)?;
+        db.busy_timeout(std::time::Duration::from_secs(3))
+            .map_err(sql)?;
+        db.execute_batch(
+            "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;
+                          PRAGMA max_page_count=2048;",
+        )
+        .map_err(sql)?;
+        let version = |db: &Connection| {
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+                .map_err(sql)
+        };
+        match version(&db)? {
+            0 => {
+                let tx = db
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(sql)?;
+                // A second client may have completed the migration while we waited.
+                match version(&tx)? {
+                    0 => {
+                        tx.execute_batch(
+                            "CREATE TABLE tasks(
+                            name TEXT PRIMARY KEY CHECK(length(name) BETWEEN 1 AND 48),
+                            cwd BLOB NOT NULL CHECK(length(cwd) BETWEEN 1 AND 4096),
+                            code INTEGER CHECK(code BETWEEN 0 AND 255),
+                            ms INTEGER CHECK(ms >= 0),
+                            CHECK((code IS NULL) = (ms IS NULL))
+                        ) STRICT;
+                        CREATE TRIGGER task_limit BEFORE INSERT ON tasks
+                        WHEN (SELECT COUNT(*) FROM tasks) >= 1024
+                        BEGIN SELECT RAISE(ABORT, 'límite de 1024 tareas'); END;",
+                        )
+                        .map_err(sql)?;
+                        for item in fs::read_dir(dir)? {
+                            let path = item?.path();
+                            if path.extension().is_some_and(|s| s == "state") {
+                                import(&tx, &path).map_err(|e| {
+                                    io::Error::other(format!("no se pudo importar {path:?}: {e}"))
+                                })?;
+                            }
+                        }
+                        tx.pragma_update(None, "user_version", 1).map_err(sql)?;
+                    }
+                    1 => (),
+                    _ => return Err(invalid()),
+                }
+                tx.commit().map_err(sql)?;
+            }
+            1 => (),
+            _ => return Err(io::Error::other("versión de tareas no compatible")),
+        }
+        Ok(Self(db))
+    }
+
+    pub fn list(&self) -> io::Result<()> {
+        let mut stmt = self
+            .0
+            .prepare("SELECT name,cwd,code,ms FROM tasks ORDER BY name")
+            .map_err(sql)?;
+        let mut rows = stmt.query([]).map_err(sql)?;
+        println!("SESIÓN\tSALIDA\tTIEMPO\tDIRECTORIO");
+        while let Some(row) = rows.next().map_err(sql)? {
+            let name: String = row.get(0).map_err(sql)?;
+            session_name(name.as_ref())?;
+            let dir = directory(row.get(1).map_err(sql)?)?;
+            let code: Option<u8> = row.get(2).map_err(sql)?;
+            let ms: Option<i64> = row.get(3).map_err(sql)?;
+            match (code, ms) {
+                (Some(code), Some(ms)) => println!("{name}\t{code}\t{ms}ms\t{dir:?}"),
+                (None, None) => println!("{name}\t-\t-\t{dir:?}"),
+                _ => return Err(invalid()),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn read(&self, name: &str) -> io::Result<PathBuf> {
+        let bytes = self
+            .0
+            .query_row("SELECT cwd FROM tasks WHERE name=?1", [name], |r| r.get(0))
+            .optional()
+            .map_err(sql)?
+            .ok_or_else(|| io::Error::other("la sesión no existe"))?;
+        directory(bytes)
+    }
+
+    pub fn create(&self, name: &str, dir: &Path) -> io::Result<()> {
+        let n = self
+            .0
+            .execute(
+                "INSERT INTO tasks(name,cwd) VALUES (?1,?2) ON CONFLICT(name) DO NOTHING",
+                params![name, dir.as_os_str().as_bytes()],
+            )
+            .map_err(sql)?;
+        if n == 0 {
+            return Err(io::Error::other("la sesión ya existe"));
+        }
+        Ok(())
+    }
+
+    pub fn change_dir(&self, name: &str, dir: &Path) -> io::Result<()> {
+        self.0
+            .execute(
+                "UPDATE tasks SET cwd=?2 WHERE name=?1",
+                params![name, dir.as_os_str().as_bytes()],
+            )
+            .map_err(sql)?;
+        Ok(())
+    }
+
+    pub fn finish(&self, name: &str, code: i32, ms: i64) -> io::Result<()> {
+        self.0
+            .execute(
+                "UPDATE tasks SET code=?2, ms=?3 WHERE name=?1",
+                params![name, code, ms],
+            )
+            .map_err(sql)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn full_disk_rolls_back_the_entire_transaction() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE original(v BLOB); INSERT INTO original VALUES (X'31');
+            PRAGMA max_page_count=3; BEGIN; DELETE FROM original;",
+        )
+        .unwrap();
+        let err = db
+            .execute("INSERT INTO original VALUES (zeroblob(65536))", [])
+            .unwrap_err();
+        assert_eq!(err.sqlite_error_code(), Some(rusqlite::ErrorCode::DiskFull));
+        assert_eq!(
+            db.query_row("SELECT v FROM original", [], |r| r.get::<_, Vec<u8>>(0))
+                .unwrap(),
+            b"1"
+        );
+    }
+}

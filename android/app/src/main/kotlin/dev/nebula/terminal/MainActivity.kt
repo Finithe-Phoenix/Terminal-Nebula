@@ -36,7 +36,10 @@ class MainActivity : Activity() {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (!bound || isFinishing) return
-            service = (binder as SessionService.LocalBinder).service.also { it.observer = ::onFrame }
+            service = (binder as SessionService.LocalBinder).service.also {
+                it.observer = ::onFrame
+                it.onReady = ::connect
+            }
             connect()
         }
         override fun onServiceDisconnected(name: ComponentName) {
@@ -108,7 +111,10 @@ class MainActivity : Activity() {
             scroll = { current?.send(scroll = it) }
             resize = { h, w ->
                 if (current == null) connect()
-                else shells.forEach { it.send(rows = h, cols = w) }
+                else {
+                    shells.forEach { it.send(rows = h, cols = w) }
+                    service?.snapshot()
+                }
                 updateStatus()
                 if (!hasFocus()) post { requestFocus() }
             }
@@ -160,6 +166,7 @@ class MainActivity : Activity() {
     private fun disconnect() {
         warning?.dismiss()
         warning = null
+        service?.onReady = null
         service?.observer = null
         service = null
         current = null
@@ -171,18 +178,46 @@ class MainActivity : Activity() {
 
     private fun connect() {
         val owner = service ?: return
-        if (isFinishing || terminal.width == 0 || terminal.height == 0 || warning != null) return
+        if (!owner.ready || isFinishing || terminal.width == 0 || terminal.height == 0 || warning != null) return
         if (owner.interrupted > 0) {
-            warning = AlertDialog.Builder(this)
+            fun recover(restore: Boolean) {
+                warning = null
+                if (!isFinishing && service === owner && owner.interrupted > 0) {
+                    activate(owner.recover(terminal.rows, terminal.cols, restore))
+                }
+            }
+            val count = owner.resumable.size
+            val message = buildString {
+                append(when (count) {
+                    0 -> "La sesión anterior terminó de forma inesperada."
+                    1 -> "Se puede abrir una shell nueva en la última carpeta guardada."
+                    else -> "Se pueden abrir $count shells nuevas en sus últimas carpetas guardadas."
+                })
+                append(" No se repetirán comandos.")
+                for (entry in owner.saved) {
+                    append("\n\nsh ").append(entry.id).append("  ·  ")
+                    when (entry.result) {
+                        null -> {
+                            val folder = entry.folder?.substringAfterLast('/')?.ifEmpty { "HOME" } ?: "HOME"
+                            append(folder.filterNot { it.isISOControl() }.take(32))
+                        }
+                        -1 -> append("Error anterior")
+                        else -> append("Salida ").append(entry.result)
+                    }
+                }
+            }
+            val dialog = AlertDialog.Builder(this)
                 .setTitle("Sesiones interrumpidas")
-                .setMessage("Se perdió la conexión con ${owner.interrupted} sesión(es). Los archivos siguen en la app. No se repetirán comandos.")
+                .setMessage(message)
                 .setCancelable(false)
                 .setNegativeButton("Salir") { _, _ -> finish() }
-                .setPositiveButton("Abrir shell nueva") { _, _ ->
-                    warning = null
-                    owner.acknowledge()
-                    addShell()
-                }.show()
+            if (count > 0) {
+                dialog.setNeutralButton("Desde cero") { _, _ -> recover(false) }
+                    .setPositiveButton("Restaurar") { _, _ -> recover(true) }
+            } else {
+                dialog.setPositiveButton("Abrir shell nueva") { _, _ -> recover(false) }
+            }
+            warning = dialog.show()
             return
         }
         shells.forEach { it.send(rows = terminal.rows, cols = terminal.cols) }
@@ -204,7 +239,7 @@ class MainActivity : Activity() {
 
     private fun addShell() {
         val owner = service ?: return
-        if (owner.interrupted > 0 || isFinishing) return
+        if (!owner.ready || owner.interrupted > 0 || isFinishing) return
         if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
         activate(owner.open(terminal.rows, terminal.cols))
     }

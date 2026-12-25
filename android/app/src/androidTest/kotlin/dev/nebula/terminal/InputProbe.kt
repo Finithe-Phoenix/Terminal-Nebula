@@ -52,7 +52,30 @@ class InputProbe : Instrumentation() {
         return null
     }
 
+    private fun checkStorage() {
+        val name = "probe.db"
+        val rows = listOf(SavedTab(2, true, "demo", 20, 50, null),
+            SavedTab(5, false, null, 24, 80, 17))
+        try {
+            TabStore(targetContext, name).use { db ->
+                db.save(rows)
+                val failure = runCatching { db.save(rows + rows.first()) }.exceptionOrNull()
+                check(failure is android.database.sqlite.SQLiteConstraintException)
+                check(db.read() == rows)
+                check(runCatching { db.save(List(7) { rows.first() }) }.isFailure)
+            }
+            TabStore(targetContext, name).use { check(it.read() == rows) }
+            val home = targetContext.filesDir.canonicalFile
+            check(rows.first().copy(folder = "..").resolve(home) == null)
+            check(rows.first().copy(folder = "/system").resolve(home) == null)
+            check(rows.first().copy(folder = "").resolve(home) == home)
+        } finally {
+            targetContext.deleteDatabase(name)
+        }
+    }
+
     private fun runChecks() {
+        checkStorage()
         val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val suffix = SystemClock.elapsedRealtimeNanos()
@@ -103,6 +126,9 @@ class InputProbe : Instrumentation() {
                 var stopped = false
                 runOnMainSync { stopped = app.isFinishing || app.isDestroyed }
                 stopped && notices.activeNotifications.isEmpty()
+            }
+            until("empty layout after deliberate stop") {
+                TabStore(targetContext).use { it.read().isEmpty() }
             }
         } finally {
             runOnMainSync { if (!app.isFinishing) app.finish() }

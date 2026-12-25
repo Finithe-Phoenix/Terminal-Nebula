@@ -2,6 +2,7 @@
 No command receiver or test-only interface is exported by the APK.
 """
 from pathlib import Path
+import os
 import re
 import shlex
 import subprocess
@@ -65,6 +66,36 @@ def foreground():
     return services
 
 
+def restore():
+    button = wait("(?i)^restaurar$", "text")
+    tap(button.get("text"))
+    wait(r"nebula \$")
+
+
+def reboot_emulator():
+    # Only the dedicated ephemeral API 29 Actions runner may be rebooted.
+    assert os.getenv("GITHUB_ACTIONS") == "true"
+    assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
+    before = adb("shell", "cat /proc/sys/kernel/random/boot_id").strip()
+    assert before
+    adb("reboot")
+    time.sleep(5)
+    for _ in range(90):
+        try:
+            ready = adb("shell", "getprop sys.boot_completed").strip()
+            after = adb("shell", "cat /proc/sys/kernel/random/boot_id").strip()
+            if ready == b"1" and after and after != before:
+                break
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(2)
+    else:
+        raise AssertionError("Emulator did not reboot")
+    adb("shell", "input keyevent KEYCODE_WAKEUP")
+    adb("shell", "wm dismiss-keyguard")
+    (evidence / "reboot.txt").write_text("Boot ID changed, Android ready.\n")
+
+
 def save(label):
     (evidence / f"{label}.png").write_bytes(adb("exec-out", "screencap", "-p"))
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
@@ -90,6 +121,21 @@ wait("result-TASK")
 save("tools")
 if "--tools-only" in sys.argv:
     foreground()
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        type_line("cd localdev")
+        type_line("echo once >> tally")
+        time.sleep(2)
+        reboot_emulator()
+        adb("shell", "am", "start", "-W", "-n", component)
+        wait("Sesiones interrumpidas", "text")
+        wait("localdev", "text")
+        save("restart")
+        restore()
+        type_line("cat input | tr a-z A-Z")
+        wait("TASK")
+        type_line("echo COUNT-$(wc -l < tally)")
+        wait(r"COUNT- *1\b")
+        save("reboot")
     type_line("exit 17")
     wait("Salida 17", "text")
     print("Android 10 native tool, redirection, saved directory, exit and foreground OK")
@@ -179,6 +225,14 @@ save("second")
 tap("sh  1")
 type_line("exit 17")
 wait("Salida 17", "text")
+tap("Nueva pestaña", "content-desc")
+wait(r"nebula \$")
+type_line("cd project")
+third = pid()
+tap("sh  2")
+type_line("cd localdev")
+type_line("echo once >> tally")
+time.sleep(2)
 tap("Opciones", "content-desc")
 tap("Diagnóstico PTY")
 wait("20/20 · PTY OK", "text")
@@ -188,15 +242,33 @@ adb("shell", "am", "force-stop", package)
 adb("shell", "am", "start", "-W", "-n", component)
 wait("Sesiones interrumpidas", "text")
 save("interrupted")
-button = wait("(?i)abrir shell nueva", "text")
-tap(button.get("text"))
-wait(r"nebula \$")
+for marker in ("Salida 17", "project", "localdev"):
+    wait(marker, "text")
+restore()
+tabs = [n.get("text") for n in dump() if re.fullmatch(r"(sh|Fin)  [0-9]+", n.get("text", ""))]
+assert tabs == ["sh  2", "sh  3"], tabs
+assert pid() not in (first, second, third)
+type_line("cat input | tr a-z A-Z")
+wait("TASK")
+type_line("echo COUNT-$(wc -l < tally)")
+wait(r"COUNT- *1\b")
+save("recovered")
+tap("sh  3")
+type_line("cat result")
+wait("ANDROID")
 type_line("neb run api cat input | tr a-z A-Z")
 wait("TASK")
-type_line("cat project/result")
-wait("ANDROID")
-assert pid() not in (first, second)
-save("recovered")
+save("restored-third")
+type_line("mkdir empty && cd empty")
+time.sleep(2)
+adb("shell", "am", "force-stop", package)
+adb("shell", "run-as", package, "rmdir", "files/project/empty")
+adb("shell", "am", "start", "-W", "-n", component)
+wait("empty", "text")
+restore()
+type_line("test $PWD = $HOME && echo HOME-$((7*8))")
+wait("HOME-56")
+save("missing")
 tap("Opciones", "content-desc")
 tap("Detener sesiones")
 button = wait("(?i)^detener$", "text")
