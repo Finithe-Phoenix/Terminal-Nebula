@@ -33,6 +33,9 @@ por dispositivo.
 | Cuatro paneles | Anotar los cuatro PID, renombrar, modificar los divisores y verificar `stty size` en cada panel | Pendiente |
 | Foco físico | Ctrl + Mayús + 1 a 4 y escribir en cada panel. Ninguna tecla debe ir a otra shell. Repetir en ventana múltiple y al rotar | Pendiente |
 | Panel oculto | Lanzar `sleep 15; echo listo-$$`, ocultar y volver a añadir. Mismo PID y resultado visible | Pendiente |
+| Proyectos | Crear las carpetas de la [guía](WORKSPACES.md), guardar los cuatro paneles, reiniciar y abrir el proyecto. Comprobar rutas, foco y proporciones | Pendiente |
+| Documentos | Exportar TOML, abrir con un editor, cambiar el nombre, importar y verificar la vista previa. Cancelar ambos selectores y repetir con un proveedor externo | Pendiente |
+| Arranque | Importar la plantilla Equipo. Abrir sin comandos y después autorizar una vez. Confirmar la ruta y NEBULA solo en la segunda apertura. Comprobar que Restaurar omite esas órdenes | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

@@ -1,6 +1,6 @@
 # Terminal Nebula
 
-[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Proyectos de equipo](docs/WORKSPACES.md) · [Pruebas de proyectos](docs/84efbca/README.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
@@ -27,6 +27,17 @@ Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run dem
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
 
 Abre **Paneles** (◫) y elige **Cuadrícula 2 × 2** para ver cuatro shells. Cada una tiene su propio PID y tamaño. Toca un panel o usa **Ctrl + Mayús + 1** a **4** para cambiar el destino del teclado. [Guía de paneles](docs/PANELS.md).
+
+En una pestaña normal prueba un proyecto con cuatro carpetas. Pulsa **Abrir proyecto** en la vista previa.
+
+```sh
+cd "$HOME"
+mkdir -p equipo/backend equipo/pruebas equipo/logs equipo/docs
+neb workspace save Desarrollo equipo/backend equipo/pruebas equipo/logs equipo/docs
+neb workspace open Desarrollo
+```
+
+También puedes guardar los paneles visibles con **Paneles → Proyectos**. Para llevar el proyecto a otro dispositivo, exporta el TOML y copia los archivos por separado. La [guía de proyectos](docs/WORKSPACES.md) incluye una [plantilla compartida](examples/Equipo.toml) y explica cómo revisar los comandos antes de ejecutarlos.
 
 Abre el engranaje para cambiar el tema, la fuente y las teclas. Prueba **Ctrl + Tab** para cambiar de pestaña, **Ctrl + rueda** para ampliar y **F11** para pantalla completa. [Guía de apariencia y atajos](docs/APPEARANCE.md).
 

@@ -1,0 +1,26 @@
+version = 1
+name = "Equipo"
+columns = true
+split_x = 58
+split_y = 56
+focus = 4
+
+[[panes]]
+title = "Backend"
+dir = "backend"
+profile = "shell"
+
+[[panes]]
+title = "Pruebas"
+dir = "."
+profile = "shell"
+
+[[panes]]
+title = "Logs"
+dir = "."
+profile = "shell"
+
+[[panes]]
+title = "Docs"
+dir = "."
+profile = "shell"

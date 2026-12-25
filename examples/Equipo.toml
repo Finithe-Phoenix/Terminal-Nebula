@@ -1,0 +1,28 @@
+version = 1
+name = "Equipo"
+columns = true
+split_x = 55
+split_y = 50
+focus = 1
+
+[[panes]]
+title = "Backend"
+dir = "equipo/backend"
+profile = "shell"
+startup = "pwd"
+
+[[panes]]
+title = "Pruebas"
+dir = "equipo/pruebas"
+profile = "c"
+startup = "printf 'nebula\\n' | tr a-z A-Z"
+
+[[panes]]
+title = "Logs"
+dir = "equipo/logs"
+profile = "shell"
+
+[[panes]]
+title = "Docs"
+dir = "equipo/docs"
+profile = "shell"
