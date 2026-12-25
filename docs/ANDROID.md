@@ -53,8 +53,9 @@ test "$(cat resultado.txt)" = NEBULA && echo OK
 ```
 
 Android proporciona una variante de Linux con sus propias utilidades y
-biblioteca Bionic. No se incluye una distribución GNU/Linux ni un gestor de
-paquetes. Git, Bash, Python y los compiladores no vienen en esta APK. La
+biblioteca Bionic. La APK incluye Git local, CPython y el editor en Rust.
+Consulta la [guía de desarrollo sin conexión](OFFLINE.md) para crear el
+primer repositorio y la matriz de compatibilidad. La
 aplicación no solicita acceso a Internet o almacenamiento compartido. El
 acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
@@ -190,7 +191,7 @@ emulador desechable, crea archivos y fuerza la detención de la app.
 ## Compilar en Linux x86_64
 
 Se necesita Rust estable, JDK 17 o 21, SDK Android 35, Build Tools 35.0.0 y
-NDK con soporte de API 29. Define `ANDROID_HOME` y `ANDROID_NDK_HOME`.
+NDK r27d, Python 3.11+, GNU make, tar, patch, curl y sha256sum. Define `ANDROID_HOME` y `ANDROID_NDK_HOME`.
 Ejecuta en la raíz del repositorio.
 
 ```bash
@@ -205,7 +206,9 @@ android/emulator-test.sh
 
 El APK se genera en `android/app/build/outputs/apk/debug/app-debug.apk`.
 Las bibliotecas compiladas son archivos generados. Ejecuta de nuevo el script
-nativo después de cada cambio de Rust.
+nativo después de cada cambio de Rust. La primera compilación descarga las
+fuentes y paquetes oficiales de Git y Python y verifica sus sumas SHA-256.
+Puedes usar NEBULA_DOWNLOADS con la ruta absoluta a una caché local.
 
 ## Límites para los siguientes hitos
 

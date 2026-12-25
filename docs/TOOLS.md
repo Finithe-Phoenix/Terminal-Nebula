@@ -1,60 +1,85 @@
 # Herramientas nativas para Android
 
-## Decisión de distribución
+## Cómo se distribuyen
 
-La primera herramienta es la CLI Rust `neb` con la característica Cargo
-`apk-tools`. Usa la ABI de Android y Bionic. La CLI de Linux se construye por
-separado. Un binario de escritorio o un ejecutable que dependa de un intérprete
-ELF ausente puede fallar aunque el procesador tenga la misma arquitectura.
-
-Desde Android 10, las apps que apuntan a API 29 o superior tienen restricciones
+La APK incorpora la CLI Rust `neb`, el editor, Git y un lanzador para
+CPython. En Android 10+ las aplicaciones modernas tienen restricciones
 para [ejecutar archivos escritos en sus propios directorios](https://developer.android.com/about/versions/10/behavior-changes-10#execute-permission).
-La app no descarga código ni intenta ejecutar copias extraídas en el directorio
-de trabajo. El paquete incluye un ejecutable PIE en
-`lib/<abi>/libneb_cli.so`. El nombre sigue la convención del instalador de
-Android. El proceso se inicia por la shell, nunca mediante `dlopen`. Gradle
-activa la extracción por PackageManager. La ruta depende de la instalación y
-se obtiene de `ApplicationInfo.nativeLibraryDir`. Un enlace simbólico privado
-`$HOME/.nebula-bin/neb` da un nombre estable al ejecutable instalado. El
-directorio va al final de PATH. No agregues otros archivos a esa ruta.
+Los binarios PIE para Bionic residen en `lib/<abi>/` del paquete. Gradle
+configura la extracción de las bibliotecas por PackageManager. La shell
+ejecuta los programas desde el directorio de bibliotecas instalado.
+Los nombres y ubicaciones de los ejecutables quedan bajo control del
+instalador de Android.
 
-Al actualizar, la primera apertura reemplaza el enlace mediante renombrado.
-Si ya existe un archivo normal con ese nombre, se preserva y la shell del
-sistema sigue disponible. Un comando ejecutado por el usuario comparte el UID
-y los permisos de Nebula, incluidos los archivos de las otras pestañas.
-Usa proyectos de confianza. Este diseño no aísla código malicioso.
+| Comando | Origen |
+|---|---|
+| `neb`, `neb edit` | `libneb_cli.so`, compilado con la característica Cargo apk-tools |
+| `git` | `libneb_git.so`, Git 2.56.1 compilado con NDK r27d para la API 29 |
+| `python3`, `python` | `libneb_python.so`, lanzador enlazado con la distribución de CPython 3.14.11 para Android |
+| `sh`, `ls`, `tr` y otras utilidades | Sistema Android, según el fabricante |
 
-## Catálogo y actualizaciones previstos para la entrega
+La app añade `$HOME/.nebula-bin` al final de PATH. Solo crea enlaces
+simbólicos hacia los programas instalados por PackageManager. No añadas
+archivos a esa carpeta. `command -v git` muestra qué ejecutable elige la
+shell si el sistema incluye otro con el mismo nombre. Git usa el editor
+`neb edit` y los comandos integrados en el binario. La biblioteca estándar
+de Python se lee desde `base.apk/assets/py314` mediante zipimport.
+Los módulos nativos incluidos se cargan desde la carpeta instalada de la
+arquitectura activa. La ruta de Python presupone una APK independiente
+con la distribución habitual de carpetas de Android.
 
-- El catálogo inicial es cerrado. La APK lleva `neb`, la biblioteca JNI y
-  los avisos de dependencias Rust en `assets/rust-notices.txt`. Las utilidades
-  de Android dependen de la imagen del fabricante. Ninguna se redistribuye.
-  Git, Python, editor y shell enriquecida requieren evaluar por versión sus
-  dependencias, licencias, obligaciones de distribución y funcionamiento sin red.
-- Para producción, generar con cada APK un manifiesto de herramientas con
-  versión de esquema, nombre, ABI, API mínima, licencia, origen, revisión y
-  SHA-256 por ejecutable. Incluirlo bajo la firma del paquete. Verificar tanto
-  el certificado del propietario como la integridad de las entradas antes de
-  habilitarlas. Rechazar versiones incompatibles o entradas inesperadas.
-  Un hash sin firma no autentica el origen.
-- Las actualizaciones del catálogo se distribuyen como una unidad mediante
-  PackageInstaller. Preparar copia verificable, cerrar sesiones explícitamente,
-  instalar el paquete completo del mismo firmante y ejecutar una prueba local.
-  Si se interrumpe antes de confirmar, comprobar que el paquete anterior sigue
-  intacto. Si el paquete instalado falla, ofrecer una compilación de recuperación
-  del mismo firmante con código de versión superior y herramientas anteriores
-  compatibles con el esquema de datos. No desinstalar para revertir.
-- La APK de pruebas solo incorpora la herramienta fija. El manifiesto de
-  producción, la comprobación de identidad estable y el ensayo de reversión
-  quedan pendientes. No se ha solicitado publicación en una tienda.
+## Integridad, activación y actualizaciones
 
-## Verificación
+El [script de compilación](../android/tools/build.sh) fija las versiones
+de las entradas oficiales y verifica el SHA-256 de cada descarga antes
+de extraerla. Para cada ABI se genera una lista de huellas de los
+ejecutables Git y Python y de sus dependencias instaladas. La lista se
+incluye en el núcleo JNI y en la CLI antes de firmar el paquete. Android
+verifica la firma del paquete al instalar. Además, el servicio contrasta
+los archivos nativos con la lista al preparar la primera shell de cada
+proceso. `neb tool verify` repite la lectura sin usar el resultado en caché.
+La firma del paquete cubre también el núcleo, la CLI y los módulos Python
+escritos en texto. Una huella aislada no identifica al firmante.
 
-`android/build-native.sh` comprueba el intérprete Android de cada ejecutable.
-El trabajo de compilación verifica la firma de depuración y calcula la suma
-de la APK. Cada emulador vuelve a verificar esa suma, instala la APK e
-introduce [comandos reales en la interfaz](../android/terminal-test.py).
-La prueba exige obtener la versión, trabajar desde otro directorio, canalizar
-salida y conservar el código de error. El emulador de Android 15 vuelve a
-leer un proyecto guardado después de una detención forzada. Las imágenes
-x86_64 no sustituyen la prueba en una tableta ARM64.
+La [guía de uso](OFFLINE.md) explica la activación de las dos herramientas.
+Una marca local conserva la decisión de retirarlas. Un bloqueo de carpeta
+coordina las modificaciones desde varias pestañas. Cada acceso se publica
+mediante renombrado. Al iniciar otra shell se vuelven a conciliar los
+enlaces con el estado elegido, incluso si una operación se interrumpió
+entre dos alias. Se conservan los archivos ordinarios que bloqueen un
+nombre. Si la validación de una herramienta falla, no se activan sus
+accesos y la shell del sistema sigue disponible.
+
+Una actualización de versión requiere una APK con la misma identidad y
+un código de versión compatible. Antes de actualizar, verifica una copia
+externa del proyecto y termina las tareas. Ante un fallo después de
+instalar, la vía prevista de recuperación es una APK del mismo propietario
+con código superior, herramientas anteriores y esquema de datos compatible.
+El ensayo de recuperación y la firma estable pertenecen a H19 y H20.
+Las firmas de depuración pueden cambiar entre ejecuciones de CI.
+Desinstalar borra los archivos privados.
+
+La retirada de comandos es una preferencia de uso. Los programas comparten
+UID y acceso a las demás carpetas de Nebula. El servicio no aísla código
+malicioso. Tampoco instala ejecutables descargados desde la terminal.
+
+## Procedencia y licencias
+
+- Git se distribuye como programa independiente bajo GPLv2. Dentro de la
+  APK, `assets/tool-sources` contiene el archivo fuente original completo,
+  el texto de licencia, el parche de compatibilidad con Bionic, el script de
+  compilación y las instrucciones. El ajuste conserva la ejecución con
+  varios hilos y omite dos llamadas de cancelación ausentes en Android.
+- Los paquetes de Python proceden de [Python.org](https://www.python.org/downloads/release/python-31411/).
+  En el mismo directorio de la APK están el lanzador, el inventario de
+  extensiones, la licencia de Python y los avisos aplicables.
+- Los avisos de bibliotecas Rust están en `assets/rust-notices.txt`.
+  La licencia de la fuente Noto está en `assets/NotoSansMono-OFL.txt`.
+  El catálogo y las licencias requieren una revisión final antes de 1.0.
+
+Para examinar los materiales de compilación desde Linux, ejecuta
+
+```sh
+unzip -l app-debug.apk 'assets/tool-sources/*'
+unzip -p app-debug.apk assets/tool-sources/NOTICE.txt
+```
