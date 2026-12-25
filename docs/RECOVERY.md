@@ -1,0 +1,88 @@
+# Recuperación de sesiones y tareas
+
+## Qué sucede al volver
+
+| Acción | Proceso | Datos disponibles |
+|---|---|---|
+| Cambiar de app o usar Desconectar con el servicio activo | Misma shell | Variables, directorio, salida y tareas en curso |
+| Perder el servicio, forzar detención o reiniciar | Procesos nuevos después de pulsar Restaurar | Orden y selección de pestañas interrumpidas, últimas carpetas privadas disponibles, resultados de tareas con nombre |
+| Elegir Desde cero | Una shell nueva en HOME | Archivos y tareas con nombre. Se reemplaza la disposición anterior |
+| Elegir Salir en el aviso | Ninguno | La decisión queda pendiente para la próxima apertura |
+| Detener sesiones voluntariamente | Ninguno | Se limpia la disposición. Las tareas con nombre se conservan |
+| Borrar datos o desinstalar | Ninguno | Se pierde el almacenamiento privado. H17 añadirá las copias externas |
+
+**Restaurar** crea una shell interactiva limpia por cada pestaña interrumpida.
+Las shells que ya habían terminado aparecen en el aviso con su resultado,
+sin volver a arrancar. Cuando la seleccionada había terminado se elige la primera
+disponible. La terminal adapta el tamaño a la pantalla y al teclado actuales.
+Una carpeta ausente, fuera del área de trabajo o sin permisos se sustituye por
+`$HOME`. La reanudación automática de editores, transferencias, variables o
+procesos después de un reinicio queda fuera de este mecanismo.
+
+## Estado local de la aplicación
+
+El servicio mantiene en memoria los procesos y la conexión con la interfaz.
+El último registro confirmado en `databases/layout.db` contiene hasta seis
+pestañas. SQLite versión de esquema 1 guarda posición, número, selección,
+directorio relativo al área privada, filas, columnas y resultado de la shell.
+Un resultado pendiente al arrancar otro servicio indica una interrupción.
+Nunca se usa un PID guardado para decidir que una shell está viva.
+
+Rust consulta el directorio del proceso hijo en `/proc` sin interpretar la
+salida ni inyectar comandos. El sistema puede limitar esa consulta. La
+aplicación usa entonces el último directorio conocido. El servicio agrupa los
+cambios y confirma toda la disposición en una transacción fuera del hilo de
+interfaz. Un cierre repentino puede perder el cambio más reciente que siga
+en cola. El aviso de la versión anterior basado en un contador permite
+iniciar una shell nueva si todavía no hay una disposición guardada.
+
+Nebula no persiste la pantalla, el historial de entrada, las variables ni las
+órdenes de las pestañas. Las rutas y los nombres de tareas sí pueden revelar
+información sobre proyectos. El almacenamiento es privado de la app y no
+añade cifrado propio. Las herramientas que use la shell pueden escribir sus
+propios archivos. No guardes credenciales reales en una APK de depuración.
+
+## Migración de tareas de la CLI
+
+La primera operación de tareas abre `$NEBULA_HOME/sessions/tasks.sqlite3`.
+Sin `NEBULA_HOME`, la base está en `$HOME/.nebula/sessions/tasks.sqlite3`.
+La CLI usa SQLite integrado con Rust y un esquema versionado independiente
+del de las pestañas. Se crea el archivo con modo 0600. Guarda hasta 1 024
+tareas, con nombre de hasta 48 caracteres ASCII y ruta de hasta 4 096 bytes.
+Cada tarea registra su última salida numérica y duración en milisegundos.
+Un bloqueo por nombre impide ejecutar dos tareas del mismo nombre al mismo
+tiempo. Las tareas distintas comparten transacciones cortas.
+
+1. Deja terminar las tareas de la versión anterior y respalda el directorio
+   privado antes de cambiar de versión.
+2. Ejecuta `neb list`. Se importan los archivos `*.state` existentes en una
+   sola transacción. Los originales se conservan. Un registro inválido
+   cancela la migración y comunica qué archivo revisar. Comprueba que cada
+   nombre, ruta y resultado coincidan con los datos anteriores.
+3. A partir de ese momento, usa la nueva CLI para escribir resultados.
+   Cambiar los archivos antiguos no modifica SQLite. Una versión de esquema
+   desconocida se rechaza. Volver a un binario antiguo dejaría invisibles
+   las modificaciones posteriores a la migración.
+
+Si se agota el almacenamiento, conserva los archivos de la base y su diario
+juntos. Libera espacio antes de repetir la lectura. Un programa puede haber
+terminado aunque falle el guardado de su resultado. Comprueba sus efectos
+antes de repetirlo.
+
+## Pruebas
+
+- `cargo test --locked` y `cargo test --locked --features apk-tools` ejercitan
+  la importación indivisible, el rechazo de versiones desconocidas, el límite
+  de tareas y la recuperación después de terminar un escritor sin confirmar.
+  La prueba de disco lleno limita las páginas de SQLite para generar
+  `SQLITE_FULL` sin llenar el disco anfitrión.
+- `python3 tests/parallel_tasks.py` comprueba la migración simultánea, diez
+  escritores con 500 ejecuciones, 170 lecturas, rutas Unicode y la integridad
+  de SQLite. Acepta como argumento la ruta de la CLI compilada en Linux.
+- `bash tests/jni.sh` tras la compilación de release comprueba el directorio
+  del hijo, la apertura desde una subcarpeta y el rechazo de una ruta externa.
+- La instrumentación Android provoca un conflicto de unicidad y comprueba
+  que los datos previos sobreviven. Los emuladores desechables prueban la
+  recuperación con carpetas distintas, selección, salida 17, un directorio
+  eliminado y un archivo que debe contener una sola línea. El reinicio de
+  Android 10 está restringido al emulador de GitHub Actions.

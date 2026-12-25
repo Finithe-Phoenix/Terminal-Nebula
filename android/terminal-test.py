@@ -104,6 +104,8 @@ def save(label):
 wait(r"[$#]")
 type_line("neb --version")
 wait(r"neb 0\.1\.0 \(x86_64\)")
+type_line("echo neb0123456789abc | tr a-z A-Z")
+wait("NEB0123456789ABC")
 type_line("mkdir -p localdev && cd localdev")
 type_line("echo task > input && neb new api")
 type_line("cd ..")

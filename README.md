@@ -24,7 +24,7 @@ El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista loca
 
 Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. [Herramientas de la APK](docs/TOOLS.md).
 
-Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Si Android termina el proceso, Nebula avisa al volver y permite abrir una shell nueva.
+Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
 
 Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.
 
@@ -84,10 +84,11 @@ Para volver a usarlas, omite los comandos `new`.
 ## Qué conservan los comandos de directorio
 
 Cada sesión guarda su directorio y el resultado del último programa que
-terminó (código y duración en milisegundos). Por ahora se usa un archivo por
-sesión en `~/.nebula/sessions`. Para cambiar la ubicación define
-`NEBULA_HOME` con una ruta absoluta privada y de confianza. Las escrituras
-usan reemplazo atómico y un bloqueo por sesión. Mientras se ejecuta un
+terminó (código y duración en milisegundos). La base SQLite se encuentra en
+`~/.nebula/sessions/tasks.sqlite3`. Para cambiar la ubicación define
+`NEBULA_HOME` con una ruta absoluta privada y de confianza. La primera
+apertura importa los registros anteriores y conserva los originales.
+Las escrituras usan transacciones y un bloqueo por sesión. Mientras se ejecuta un
 programa, `list` muestra el último resultado guardado.
 
 Los nombres admiten de 1 a 48 letras ASCII, dígitos, guiones y guiones bajos.
@@ -108,16 +109,22 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
+python3 tests/parallel_tasks.py
 python3 tests/interactive.py  # Linux, Python 3.11+
 timeout 60s python3 tests/live.py  # Linux, sockets Unix
 bash tests/jni.sh            # JDK 17 o 21, Vim (vi), seq
 rustup target add aarch64-linux-android
+# Con el NDK instalado, SQLite también necesita el compilador C de Android.
+tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export CC_aarch64_linux_android="$tools/aarch64-linux-android29-clang"
+export AR_aarch64_linux_android="$tools/llvm-ar"
 cargo check --locked --target aarch64-linux-android
 ```
 
 El flujo **Nebula CI** se ejecuta en pushes, pull requests y de forma manual.
 Usa el NDK del runner para enlazar el ejecutable ARM64 (API 29). El artefacto
 `neb-cli` contiene los dos binarios. Tras descomprimirlo puede hacer falta
-restaurar el permiso de ejecución con `chmod +x`. El trabajo `android` genera por separado
-`nebula-terminal` (APK y SHA-256) y `emulator-evidence` (captura y resultados).
+restaurar el permiso de ejecución con `chmod +x`. El trabajo `android-build` genera
+`nebula-terminal` (APK y SHA-256). Los trabajos de emulación generan
+`emulator-evidence` y `emulator-evidence-29` (capturas y resultados).
 Las instrucciones de descarga y compilación están en la [guía Android](docs/ANDROID.md).

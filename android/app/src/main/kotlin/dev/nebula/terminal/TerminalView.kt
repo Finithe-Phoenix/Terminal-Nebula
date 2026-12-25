@@ -120,6 +120,20 @@ internal class TerminalView(context: Context) : View(context) {
 
     fun arrow(direction: String) = output((if ((frame?.modes ?: 0) and 2 != 0) "\u001bO" else "\u001b[") + direction)
 
+    // Keep direct keyboard events in arrival order even while an IME starts
+    // or changes focus. Soft keyboard composition still uses InputConnection.
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_KEYBOARD) &&
+            event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 && !event.isMetaPressed &&
+            (event.isPrintingKey || keyCode == KeyEvent.KEYCODE_SPACE ||
+                keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_TAB)) {
+            if (event.action == KeyEvent.ACTION_UP) return true
+            if (event.action == KeyEvent.ACTION_DOWN) return onKeyDown(keyCode, event)
+        }
+        return super.onKeyPreIme(keyCode, event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (event.isCtrlPressed && event.isShiftPressed && keyCode == KeyEvent.KEYCODE_V) {
             paste(null); return true

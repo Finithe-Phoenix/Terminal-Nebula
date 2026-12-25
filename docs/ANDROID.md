@@ -128,11 +128,11 @@ mientras la pantalla esté conectada.
   Doze, límites de procesos hijos y políticas del fabricante pueden pausar
   tareas o terminar procesos. Apagar la pantalla no garantiza tiempo de CPU.
 - Si se pierde el servicio con shells activas, la siguiente apertura manual
-  muestra **Sesiones interrumpidas**. Puedes salir o iniciar una shell nueva.
-  Nebula guarda un contador privado como indicio de cierre inesperado. Una
-  interrupción durante la escritura puede desactualizarlo. No guarda comandos
-  ni salida para este aviso. No vuelve a ejecutar órdenes. Los archivos en
-  `$HOME` se conservan hasta borrar los datos o desinstalar la app.
+  muestra **Sesiones interrumpidas**. **Restaurar** abre shells nuevas en las
+  últimas carpetas privadas guardadas. **Desde cero** abre una en HOME.
+  **Salir** aplaza la decisión. Los archivos en `$HOME` se conservan hasta
+  borrar los datos o desinstalar la app. La [guía de recuperación](RECOVERY.md)
+  explica los límites y la migración de tareas a SQLite.
 
 ## Implementación y diagnóstico
 

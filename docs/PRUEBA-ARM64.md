@@ -56,12 +56,14 @@ restricción de energía y si se pudo volver por la notificación.
 Solo en esta instalación de prueba, escribe `echo marca >> control` una vez
 desde la primera pestaña. Con ambas shells activas usa **Forzar detención**
 desde los ajustes de Android. Abre Nebula manualmente y comprueba el aviso.
-Elige **Abrir shell nueva**. Ejecuta `neb run api cat control` y verifica que
+Elige **Restaurar**. Comprueba que se abren dos pestañas con PID nuevos.
+Confirma que la seleccionada conserva `demo` con `pwd`. Ejecuta
+`neb run api cat control` y verifica que
 se imprime una sola marca. Comprueba `neb list`. El último resultado debe
 haber cambiado al de la lectura, sin repetir la escritura.
 
 Prueba la acción **Detener sesiones** desde la notificación sin trabajo
 pendiente. Vuelve a abrir Nebula. Registra si la app arranca sin aviso.
-En esta versión los directorios de las tareas de `neb` se conservan. La
-distribución de pestañas y el directorio de cada shell interrumpida aún no
-se restauran automáticamente.
+Si el dispositivo está dedicado a pruebas, repite la recuperación después de
+reiniciarlo. Comprueba que no arranquen tareas por sí solas y que la lectura
+del archivo siga mostrando una sola marca.

@@ -75,9 +75,9 @@ Al salir de la shell se termina la sesión viva.
   automáticamente los archivos abiertos en editores. Las órdenes anteriores
   `neb new`, `neb cd`, `neb run`, `neb list` y `neb shell` siguen usando los
   directorios y resultados guardados y admiten nombres independientes.
-- Esta función se ha diseñado para la CLI de Linux. La APK conserva las
-  pestañas durante la vida de la actividad. El servicio de Android que podrá
-  mantenerlas al cerrar la interfaz se aborda en H07.
+- Esta función se ha diseñado para la CLI de Linux. El servicio de Android
+  conserva las pestañas mientras vive. La [recuperación de pestañas](RECOVERY.md)
+  abre shells nuevas tras una interrupción.
 
 ## Verificación
 
