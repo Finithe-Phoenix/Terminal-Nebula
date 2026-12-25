@@ -1,0 +1,63 @@
+# Paneles de Nebula
+
+Abre **Paneles** en la cabecera. En pantallas pequeñas aparece como **◫**.
+También puedes pulsar **Ctrl + Mayús + P**. Hay hasta seis pestañas por
+servicio y cuatro paneles visibles a la vez. Cada pestaña corresponde a una
+shell local con su propia pseudoterminal.
+
+## Preparar un proyecto
+
+1. En la primera pestaña abre **Renombrar pestaña**, escribe `Backend` y
+   pulsa **Guardar**. El nombre admite hasta 24 letras, números, espacios,
+   puntos, guiones y guiones bajos. Déjalo vacío para volver al nombre
+   automático.
+2. Selecciona **Dos columnas**, **Dos filas** o **Cuadrícula 2 × 2**.
+   Nebula utiliza las pestañas existentes y abre shells normales en HOME si
+   hacen falta. Una pestaña terminada conserva su salida hasta que la cierres.
+3. Toca un panel o pulsa **Ctrl + Mayús + 1** a **4**. El número se lee de
+   izquierda a derecha y de arriba abajo. El contorno de color, el cursor
+   y la pestaña seleccionada identifican el destino del teclado. Las teclas
+   adicionales y el estado inferior también corresponden a ese panel.
+4. Arrastra un divisor o tócalo para alternar las proporciones. El reparto se
+   limita al intervalo de 25 a 75 % y se ajusta al espacio disponible. Usa
+   **Centrar divisores** para regresar a partes iguales. Si el teclado deja
+   muy poca altura, la vista se concentra temporalmente en la shell activa.
+5. Usa **Ocultar panel** para dejar la shell en una pestaña o **Solo esta
+   pestaña** para concentrarte en una tarea. El proceso sigue ejecutándose
+   mientras viva el servicio. **Añadir** incorpora una pestaña oculta si
+   hay espacio. Tocar directamente una pestaña oculta sustituye el panel
+   activo y conserva la shell anterior.
+
+Un punto junto a la pestaña indica actividad pendiente de revisar. Se activa
+al recibir bytes de la shell en segundo plano y se borra al volver
+a la pestaña. La marca «Fin» indica que la shell terminó. Para terminar
+deliberadamente una shell, usa **Opciones → Cerrar pestaña**.
+
+## Comprobar los procesos
+
+En cada panel ejecuta estas dos líneas. El número de proceso debe ser
+distinto y las dimensiones pueden cambiar al arrastrar los divisores.
+
+```sh
+echo $$
+stty size
+```
+
+En el cuarto panel ejecuta `sleep 15; echo listo-$$`, ocúltalo y vuelve a
+añadirlo. El número junto a `listo` debe coincidir con el anterior. Elige
+**Desconectar** y vuelve a abrir la aplicación. Mientras el servicio esté
+activo se conservarán la distribución y los mismos procesos.
+
+## Privacidad y recuperación
+
+Si una pestaña privada ocupa un panel, toda la ventana queda protegida
+contra capturas aunque el foco pase a otro panel. La pestaña privada omite
+su salida en accesibilidad, el indicador de actividad y la recuperación.
+Las pestañas comparten los permisos y los archivos de la app. Para trabajar
+con datos sensibles lee los [límites del modo privado](COMMANDS.md).
+
+Si Android termina el servicio, **Restaurar** reconstruye las pestañas
+interrumpidas que se pudieron guardar, con nombres y divisores, y abre
+shells nuevas en las carpetas disponibles. Se descartan las pestañas que
+ya habían terminado. Los comandos anteriores no se repiten. Consulta la
+[política de recuperación](RECOVERY.md).

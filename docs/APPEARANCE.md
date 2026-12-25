@@ -16,7 +16,7 @@ conserva en el dispositivo. **Cancelar** descarta el borrador.
   100 al 160 %, con 120 % de inicio. Se aplica la escala de texto de Android.
 - Si falta altura al abrir el teclado, Nebula reduce los controles visibles.
   Cierra el teclado para recuperarlos. En espacios mínimos, se reduce la
-  fuente para conservar al menos dos filas y ocho columnas. El terminal
+  fuente para conservar al menos dos filas y veinte columnas. El terminal
   comunica sus dimensiones a las shells. Compruébalo con `stty size`.
 - **Pantalla completa** oculta las barras del sistema. Desliza desde el borde
   para verlas temporalmente. La barra del teclado virtual la gestiona Android.

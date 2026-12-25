@@ -30,6 +30,9 @@ por dispositivo.
 | Notificación | Con permiso concedido se vuelve a la app y se pueden detener las shells | Pendiente |
 | Registro | En una pestaña con historial, ejecutar `sh -c 'exit 17'`, filtrar errores, marcar un favorito y buscarlo después de reiniciar | Pendiente |
 | Modo privado | En una pestaña privada ejecutar `echo marcador`, comprobar que no aparece en el registro, capturas ni recuperación | Pendiente |
+| Cuatro paneles | Anotar los cuatro PID, renombrar, modificar los divisores y verificar `stty size` en cada panel | Pendiente |
+| Foco físico | Ctrl + Mayús + 1 a 4 y escribir en cada panel. Ninguna tecla debe ir a otra shell. Repetir en ventana múltiple y al rotar | Pendiente |
+| Panel oculto | Lanzar `sleep 15; echo listo-$$`, ocultar y volver a añadir. Mismo PID y resultado visible | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

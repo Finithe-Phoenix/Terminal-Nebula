@@ -1,0 +1,15 @@
+Starting: Intent { cmp=dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
+TotalTime: 75
+WaitTime: 77
+Complete
+
+  * Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug U=0 visible=true visibleRequested=true mode=freeform translucent=false sz=1}
+      rootOfTask=true task=Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug}
+  topDisplayFocusedRootTask=Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug}
+      mPreferredTopFocusableRootTask=Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug}
+      mLastFocusedRootTask=Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug}
+      * Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug U=0 visible=true visibleRequested=true mode=freeform translucent=false sz=1}
+        (freeform) Task{54b50b1 #14 type=standard A=10209:dev.nebula.terminal.debug}

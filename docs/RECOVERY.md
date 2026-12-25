@@ -23,8 +23,12 @@ procesos después de un reinicio queda fuera de este mecanismo.
 
 El servicio mantiene en memoria los procesos y la conexión con la interfaz.
 El último registro confirmado en `databases/layout.db` contiene hasta seis
-pestañas. SQLite versión de esquema 1 guarda posición, número, selección,
+pestañas. El esquema 2 de SQLite conserva posición, número, selección,
 directorio relativo al área privada, filas, columnas y resultado de la shell.
+Añade el nombre de la pestaña, su posición en la cuadrícula, la orientación
+y las proporciones de los divisores. La actualización del esquema 1 agrega
+columnas con valores iniciales sin borrar filas. Una pestaña sin panel se
+guarda con posición de panel -1. Consulta la [guía de paneles](PANELS.md).
 Un resultado pendiente al arrancar otro servicio indica una interrupción.
 Nunca se usa un PID guardado para decidir que una shell está viva.
 
@@ -53,6 +57,10 @@ tareas, con nombre de hasta 48 caracteres ASCII y ruta de hasta 4 096 bytes.
 Cada tarea registra su última salida numérica y duración en milisegundos.
 Un bloqueo por nombre impide ejecutar dos tareas del mismo nombre al mismo
 tiempo. Las tareas distintas comparten transacciones cortas.
+Si SQLite está ocupado mientras se abre la base, la CLI cierra esa conexión y
+vuelve a intentar la apertura durante unos tres segundos. La espera se limita
+a la preparación de la base. La CLI nunca vuelve a ejecutar por sí sola un
+comando que ya arrancó.
 
 1. Deja terminar las tareas de la versión anterior y respalda el directorio
    privado antes de cambiar de versión.
