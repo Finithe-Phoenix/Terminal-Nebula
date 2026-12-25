@@ -1,0 +1,67 @@
+# Prueba del piloto en un dispositivo físico ARM64
+
+Usa datos ficticios en un dispositivo de prueba. Conserva los proyectos de
+cualquier instalación anterior antes de cambiarla. Si la firma es incompatible,
+interrumpe la actualización. Desinstalar borra los datos privados.
+
+**Identificación.** Anota revisión, SHA-256 de la APK, modelo, versión de
+Android, parche de seguridad, modo de batería, tipo de teclado y orientación.
+Identifica teléfono o tableta. Omite números de serie, cuentas y archivos
+personales. Adjunta únicamente resultados de esta prueba. Completa una ficha
+por dispositivo.
+
+| Prueba | Resultado esperado | Observado |
+|---|---|---|
+| Arquitectura | `neb --version` muestra aarch64 y `uname -m` identifica el kernel | Pendiente |
+| Diagnóstico | En menú, 20/20 · PTY OK | Pendiente |
+| Entrada | Escribir `echo café` y confirmar el acento, probar teclas físicas y virtuales | Pendiente |
+| Pegado | Copiar dos líneas de prueba, cancelar y verificar que no se ejecutan, repetir aceptando | Pendiente |
+| Tamaño | `stty size` refleja giros y aparición del teclado | Pendiente |
+| Señales | `sleep 60` termina con ^C y una pestaña de prueba se cierra con ^D | Pendiente |
+| Tareas | La segunda pestaña muestra PRUEBA y guarda código 1 para api | Pendiente |
+| Reconexión | Mismos PID por pestaña, carpeta conservada y salida pendiente recibida | Pendiente |
+| Cierre forzado | Aviso al abrir, ningún comando repetido, archivo con una sola línea | Pendiente |
+| Salida | `exit 17` muestra el resultado correcto | Pendiente |
+| Notificación | Con permiso concedido se vuelve a la app y se pueden detener las shells | Pendiente |
+| Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
+
+## Ejercicio sin red
+
+En la primera pestaña, desde una instalación de pruebas limpia, ejecuta cada
+línea y anota el primer número de proceso.
+
+```sh
+echo $$
+mkdir -p demo && cd demo
+echo prueba > entrada
+neb new api
+```
+
+Abre una segunda pestaña. Comprueba que el nuevo número es diferente.
+
+```sh
+echo $$
+neb run api cat entrada | tr a-z A-Z
+neb run api grep ausente entrada
+echo $?
+neb list
+```
+
+Vuelve a la primera y ejecuta `sleep 20; echo listo-$$`. Usa **Desconectar**,
+bloquea la pantalla y espera 30 segundos. Desbloquea y abre Nebula. Si Android
+suspendió la CPU, anota el tiempo hasta ver la salida. Comprueba `echo $$`
+en ambas pestañas, y `pwd` y `cat entrada` en la primera. Registra cualquier
+restricción de energía y si se pudo volver por la notificación.
+
+Solo en esta instalación de prueba, escribe `echo marca >> control` una vez
+desde la primera pestaña. Con ambas shells activas usa **Forzar detención**
+desde los ajustes de Android. Abre Nebula manualmente y comprueba el aviso.
+Elige **Abrir shell nueva**. Ejecuta `neb run api cat control` y verifica que
+se imprime una sola marca. Comprueba `neb list`. El último resultado debe
+haber cambiado al de la lectura, sin repetir la escritura.
+
+Prueba la acción **Detener sesiones** desde la notificación sin trabajo
+pendiente. Vuelve a abrir Nebula. Registra si la app arranca sin aviso.
+En esta versión los directorios de las tareas de `neb` se conservan. La
+distribución de pestañas y el directorio de cada shell interrumpida aún no
+se restauran automáticamente.

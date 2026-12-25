@@ -1,6 +1,6 @@
 # Terminal Nebula
 
-[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md)
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Resultados del piloto](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
