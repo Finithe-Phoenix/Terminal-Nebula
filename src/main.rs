@@ -1,3 +1,4 @@
+mod pty;
 use std::{
     env,
     fs::{self, File},
@@ -12,7 +13,8 @@ use std::{
     time::Instant,
 };
 
-const HELP: &str = "neb new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
+const HELP: &str =
+    "neb shell [NOMBRE] | new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
 
 struct Session {
     dir: PathBuf,
@@ -60,7 +62,8 @@ fn run() -> io::Result<i32> {
             println!("{HELP}");
             return Ok(0);
         }
-        ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
+        ("shell", 1) => return Ok(exit_code(pty::shell(&env::current_dir()?)?)),
+        ("shell", 2) | ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
     }
     let root = env::var_os("NEBULA_HOME")
@@ -130,13 +133,15 @@ fn run() -> io::Result<i32> {
         return Ok(0);
     }
     let start = Instant::now();
-    let status = Command::new(&args[2])
-        .args(&args[3..])
-        .current_dir(&session.dir)
-        .status()?;
-    let code = status
-        .code()
-        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    let status = if action == "shell" {
+        pty::shell(&session.dir)?
+    } else {
+        Command::new(&args[2])
+            .args(&args[3..])
+            .current_dir(&session.dir)
+            .status()?
+    };
+    let code = exit_code(status);
     session.result = format!("{code}\t{}ms", start.elapsed().as_millis());
     session.save(&path)?;
     Ok(code)
@@ -147,4 +152,10 @@ fn main() {
         eprintln!("neb: {e}");
         1
     }))
+}
+
+fn exit_code(status: process::ExitStatus) -> i32 {
+    status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
 }

@@ -3,6 +3,25 @@
 Primer prototipo de persistencia para una terminal Android en Rust. La CLI
 `neb` se puede probar en Linux con Rust estable (1.89 o posterior).
 
+## Abrir una shell interactiva
+
+Desde una terminal con teclado y salida interactivos, ejecuta
+
+```bash
+cargo run --release -- shell
+```
+
+Nebula crea una pseudoterminal (PTY) independiente. Usa `$SHELL` si está
+definida. En su ausencia usa `/bin/sh` en Linux o `/system/bin/sh` en Android.
+El tamaño de la ventana se propaga al programa activo. Prueba `tty`, cambia
+el tamaño de la ventana y ejecuta `stty size`. Para probar Ctrl+C ejecuta
+`sleep 30` e interrúmpelo. Usa `exit` para volver a la terminal anterior.
+
+Con `neb shell backend` se abre la sesión ya creada en su directorio guardado.
+Al salir se registra el resultado de la shell completa. Por ejemplo, con
+`exit 17` verás 17 en `neb list`. El bloqueo de esa sesión dura hasta salir.
+La forma sin nombre usa el directorio actual y no escribe estado.
+
 ## Probar dos sesiones
 
 Desde la raíz del repositorio ejecuta en Bash
@@ -40,8 +59,8 @@ puede conservar los comandos que escribas.
 
 Usa `neb cd` para cambiar el directorio persistente. Los cambios dentro de un
 shell hijo, las variables de entorno y los procesos activos no se restauran.
-El próximo hito es una pseudoterminal (PTY) con una shell interactiva y un
-servicio Android que permita desconectar y volver a conectar la interfaz.
+Cerrar el cliente puede terminar la shell. El próximo hito es separar el
+cliente del gestor de procesos para poder desconectar y volver a conectar.
 
 ## Verificación
 
@@ -49,6 +68,8 @@ servicio Android que permita desconectar y volver a conectar la interfaz.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo build --release --locked
+python3 tests/interactive.py  # Linux, Python 3.11+
 rustup target add aarch64-linux-android
 cargo check --locked --target aarch64-linux-android
 ```

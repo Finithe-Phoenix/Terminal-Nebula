@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: rustup update stable && rustup default stable
@@ -16,6 +16,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
+      - run: python3 tests/interactive.py
       - name: Compilar CLI para Android 10+ ARM64
         run: |
           rustup target add aarch64-linux-android
@@ -25,7 +26,7 @@ jobs:
           cp target/release/neb dist/neb-linux-x86_64
           cp target/aarch64-linux-android/release/neb dist/neb-android-arm64
           file dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: neb-cli
           path: dist/
