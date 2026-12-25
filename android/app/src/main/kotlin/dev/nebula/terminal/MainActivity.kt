@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -424,6 +425,24 @@ class MainActivity : Activity() {
                 setPadding(dp(17), 0, dp(17), 0)
                 minHeight = dp(48)
                 isSelected = selected
+                // A TextView normally posts performClick after ACTION_UP.
+                // Hardware keys queued immediately after a tap must already
+                // target this PTY. The scroll parent sends CANCEL on a drag.
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> view.isPressed = true
+                        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> view.isPressed = false
+                        MotionEvent.ACTION_MOVE -> if (event.x < 0 || event.x >= view.width ||
+                            event.y < 0 || event.y >= view.height) view.isPressed = false
+                        MotionEvent.ACTION_UP -> {
+                            val click = view.isPressed && event.x >= 0 && event.x < view.width &&
+                                event.y >= 0 && event.y < view.height
+                            view.isPressed = false
+                            if (click) view.performClick()
+                        }
+                    }
+                    true
+                }
                 if (selected) background = keycap(colors.active, dp(10))
             }
             tabs.addView(tab)

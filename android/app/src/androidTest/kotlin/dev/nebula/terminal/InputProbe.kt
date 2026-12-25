@@ -257,6 +257,42 @@ class InputProbe : Instrumentation() {
         click("Cerrar")
     }
 
+    private fun checkImmediateSwitch(app: Activity) {
+        fun tap(title: String) {
+            val v = checkNotNull(findText(app.window.decorView, title))
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val e = MotionEvent.obtain(now, now, action, 5f, 5f, 0)
+                check(v.dispatchTouchEvent(e))
+                e.recycle()
+            }
+        }
+        // One dispatch turn, without idle waits between touch and hardware
+        // events. Tab 2 is normal, tab 4 private, tab 3 already exited.
+        runOnMainSync {
+            val target = app.currentFocus as TerminalView
+            repeat(5) {
+                tap("sh  2")
+                check(!target.privateTab && target.hasFocus())
+                check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_X)))
+                tap("Priv  4")
+                check(target.privateTab && target.hasFocus())
+                check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Y)))
+            }
+            check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+            tap("sh  2")
+            check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        }
+        ui("all five physical keys reached normal tab") {
+            app.currentFocus?.contentDescription?.contains("nebula $ xxxxx") == true
+        }
+        runOnMainSync { tap("Priv  4") }
+        ui("all five physical keys reached private tab") {
+            val v = app.currentFocus as TerminalView
+            v.frame?.visible?.contains("nebula $ yyyyy") == true && v.contentDescription == "Terminal privada"
+        }
+    }
+
     private fun runChecks() {
         checkStorage()
         val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
@@ -302,6 +338,7 @@ class InputProbe : Instrumentation() {
             runOnMainSync { check(findText(app.window.decorView, "＋")?.performClick() == true) }
             until("foreground after new tab") { notices.activeNotifications.size == 1 }
             checkCommands(app, ::commit)
+            checkImmediateSwitch(app)
             val notice = notices.activeNotifications.single().notification
             check(notice.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
             val action = notice.actions.single()
@@ -369,7 +406,7 @@ class InputProbe : Instrumentation() {
 
     override fun onStart() {
         val outcome = runCatching { if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }
