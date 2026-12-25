@@ -66,6 +66,7 @@ jobs:
           done
           unzip -t app-debug.apk "assets/py314/encodings/__init__.py" "assets/tool-sources/git-*.tar.xz"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
+          python3 "$GITHUB_WORKSPACE/android/tools/verify-apk.py" app-debug.apk
           sha256sum app-debug.apk > app-debug.apk.sha256
       - uses: actions/upload-artifact@v6
         with:

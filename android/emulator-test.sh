@@ -5,6 +5,9 @@ trap 'adb exec-out screencap -p > evidence/final.png; adb logcat -b crash -d > e
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
 if [[ $(cat evidence/api.txt) == 29 ]]; then
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    python3 android/tools/install-test.py | tee evidence/package-install.txt
+  fi
   adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
   python3 android/terminal-test.py --tools-only
   exit 0
