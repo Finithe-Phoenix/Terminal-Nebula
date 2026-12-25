@@ -2,7 +2,7 @@
 
 **Objetivo** — Abrir Nebula en una tableta o teléfono Android ARM64 sin root ni Termux, trabajar en varias terminales locales y remotas y volver al proyecto sabiendo qué sigue vivo, qué terminó y qué se puede recuperar.
 
-**Estado actual** — 5 de 20 hitos verificados. El recuento indica hitos cerrados, no porcentaje de esfuerzo. H04 y H05 ya tienen pruebas de reconexión y emulación. H06 está en curso con la [consola interactiva](docs/ANDROID.md). La prueba en un dispositivo ARM64 sigue pendiente. Las versiones de la tabla son objetivos de entrega, independientes de la versión inicial del paquete Cargo.
+**Estado actual** — 5 de 20 hitos verificados. El recuento indica hitos cerrados, no porcentaje de esfuerzo. H04 y H05 ya tienen pruebas de reconexión y emulación. H06 y H07 están en curso con la [consola interactiva y el servicio privado](docs/ANDROID.md). La prueba en un dispositivo ARM64 sigue pendiente. Las versiones de la tabla son objetivos de entrega, independientes de la versión inicial del paquete Cargo.
 
 | Entrega | Hitos necesarios | Qué se podrá demostrar |
 |---|---|---|
@@ -89,7 +89,7 @@ Son objetivos por verificar. Medir en una APK de rendimiento, sin depurador, reg
 
 ## Orden de ejecución y seguimiento
 
-1. **Siguiente entrega.** H06 requiere registrar la entrada y rotación en Android, incluyendo evidencia separada de hardware ARM64. H07 llevará la separación entre gestor y cliente a un servicio Android. La gestión de señales de la CLI se mantiene fuera de la JVM.
+1. **Siguiente entrega.** H06 requiere registrar entrada y rotación en hardware ARM64. Para H07, el servicio privado mantiene las PTY de Rust y la prueba automática verifica dos PID tras desconexión, salida pendiente y aviso de interrupción. Registrar también las condiciones de energía del fabricante en la prueba física. La gestión de señales de la CLI se mantiene fuera de la JVM.
 2. **Dos rutas que confluyen en H07.** H03 → H05 → H06 permite probar la APK pronto. H02 → H04 aporta el gestor. H13 arranca con los hallazgos de H03 para conocer el coste de distribuir herramientas antes de comprometer el catálogo.
 3. **Cada cambio.** Mantener las pruebas de Rust, la prueba PTY y el enlace NDK. Añadir Gradle, pruebas de emulador y artefactos Android desde H03. Separar compilación, ejecución en emulador y prueba en hardware. No marcar una casilla solo por compilar.
 4. **Cada cierre.** Actualizar este archivo con commit, ejecución de Actions, prueba de aceptación, limitaciones y siguiente tarea. Registrar bloqueos externos y avanzar en hitos independientes. Revisar estimaciones tras H03, H07 y H13 con datos reales.

@@ -22,6 +22,8 @@ toybox
 
 El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista local de utilidades Toybox. La disponibilidad cambia según la imagen de Android. El menú **⋮ → Diagnóstico PTY** conserva la prueba de 20 ciclos.
 
+Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Si Android termina el proceso, Nebula avisa al volver y permite abrir una shell nueva.
+
 Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.
 
 ## Desconectar y reanudar en Linux
@@ -36,7 +38,7 @@ neb session attach backend
 Pulsa **Ctrl+]** para separarte de la shell. Usa `neb session capture backend`
 para ver lo ocurrido y `neb session attach backend` para volver al mismo proceso.
 La [guía de sesiones vivas](docs/SESSIONS.md) detalla límites y comandos.
-La persistencia de estas sesiones al cerrar la interfaz Android corresponde a H07.
+El gestor de Linux y el servicio privado de la APK mantienen sesiones independientes.
 
 ## Abrir una shell interactiva en la CLI Linux
 

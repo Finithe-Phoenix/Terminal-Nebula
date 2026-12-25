@@ -1,6 +1,7 @@
 package dev.nebula.terminal
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
@@ -89,8 +90,22 @@ class InputProbe : Instrumentation() {
                 runOnMainSync { finished = findText(app.window.decorView, "Salida 0 ") != null }
                 finished
             }
+            val notices = targetContext.getSystemService(NotificationManager::class.java)
+            until("notification removed on last exit") { notices.activeNotifications.isEmpty() }
+            runOnMainSync { check(findText(app.window.decorView, "＋")?.performClick() == true) }
+            until("foreground after new tab") { notices.activeNotifications.size == 1 }
+            val notice = notices.activeNotifications.single().notification
+            check(notice.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
+            val action = notice.actions.single()
+            check(action.title.toString() == "Detener sesiones")
+            action.actionIntent.send()
+            until("stop action") {
+                var stopped = false
+                runOnMainSync { stopped = app.isFinishing || app.isDestroyed }
+                stopped && notices.activeNotifications.isEmpty()
+            }
         } finally {
-            runOnMainSync { app.finish() }
+            runOnMainSync { if (!app.isFinishing) app.finish() }
             accent.delete()
             pasted.delete()
         }

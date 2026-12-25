@@ -60,7 +60,7 @@ acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
 ## Uso
 
-- Pulsa **＋** para abrir otra shell. Hasta seis pestañas por actividad. Cada
+- Pulsa **＋** para abrir otra shell. Hasta seis pestañas por servicio. Cada
   shell conserva su directorio, variables y tareas mientras vive. Comparten el
   mismo directorio privado de archivos.
 - La barra inferior se desplaza lateralmente. Incluye Escape, Tab, Ctrl+C,
@@ -69,12 +69,40 @@ acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 - Mantén pulsada la pantalla para seleccionar texto visible. Usa el menú **⋮**
   para pegar, cerrar una pestaña o abrir el diagnóstico. Revisa el contenido
   antes de pegar, especialmente si contiene varias líneas.
-- La pantalla conserva la sesión al rotar. Salir de la actividad o perder el
-  proceso puede terminar la shell. Los archivos escritos en `$HOME` permanecen
-  hasta que se borren los datos de la app. No hay un servicio persistente todavía.
 - El estado al salir corresponde a la shell completa. Para inspeccionar cada
   comando usa `echo $?`. La combinación física Ctrl+Shift+C abre el selector
   de salida y Ctrl+Shift+V muestra el pegado.
+
+## Desconectar y volver a las mismas shells
+
+Escribe `echo $$` y anota el PID de la shell. Ejecuta `sleep 15; echo listo-$$`,
+elige **⋮ → Desconectar** y vuelve a abrir Nebula después de unos segundos.
+Mientras el servicio siga vivo, verás el mismo PID, la salida pendiente, el
+directorio y las variables de cada pestaña. También puedes volver desde la
+notificación. **Detener sesiones** en la notificación cierra todas las shells
+de inmediato. El menú de la app ofrece la misma acción con confirmación.
+Al salir la última shell se retira la notificación. Su resultado sigue visible
+mientras la pantalla esté conectada.
+
+- Android 10 a 12 permite la notificación de servicio salvo que la hayas
+  desactivado. El servicio arranca desde la app visible.
+- Desde Android 13, elige **⋮ → Permitir notificaciones** para verla en el
+  panel. Si deniegas el permiso, puedes detener las sesiones en la app. Android
+  también muestra los servicios activos en el administrador de tareas.
+- Desde Android 14, Nebula declara el tipo de servicio
+  [specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
+  para terminales locales iniciadas por el usuario. La distribución por Google
+  Play requiere justificar el uso y pasar revisión.
+- El gestor es privado de la app. No hay acceso de otras apps, arranque
+  automático al reiniciar ni bloqueo de suspensión. El ahorro de energía,
+  Doze, límites de procesos hijos y políticas del fabricante pueden pausar
+  tareas o terminar procesos. Apagar la pantalla no garantiza tiempo de CPU.
+- Si se pierde el servicio con shells activas, la siguiente apertura manual
+  muestra **Sesiones interrumpidas**. Puedes salir o iniciar una shell nueva.
+  Nebula guarda un contador privado como indicio de cierre inesperado. Una
+  interrupción durante la escritura puede desactualizarlo. No guarda comandos
+  ni salida para este aviso. No vuelve a ejecutar órdenes. Los archivos en
+  `$HOME` se conservan hasta borrar los datos o desinstalar la app.
 
 ## Implementación y diagnóstico
 
@@ -117,8 +145,12 @@ emulador de pruebas, nunca con información personal.
 `android/emulator-test.sh` instala la app y un APK de instrumentación independiente
 que existe solo para pruebas. `InputProbe` invoca el contrato del teclado Android,
 comprueba los bytes de un archivo con acentos, cancela un pegado multilínea,
-lo confirma en un segundo intento y verifica Ctrl+D. El script comprueba
-después el uso con teclas físicas simuladas, rotación, pestañas y Ctrl+C.
+lo confirma en un segundo intento y verifica Ctrl+D, la retirada de la
+notificación y su acción de parada. El script verifica teclas físicas simuladas,
+rotación y Ctrl+C. Compara dos PID después de salir a Inicio, desconectar la
+interfaz, apagar y encender la pantalla y volver a abrir la app. Comprueba
+la detección de detención forzada y la lectura de un archivo tras abrir una
+shell nueva. Los resultados se recogen en `emulator-evidence` de Actions.
 No hay receptor de comandos de pruebas exportado en la app. El test usa un
 emulador desechable, crea archivos y fuerza la detención de la app.
 

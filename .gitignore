@@ -7,3 +7,4 @@
 *.jks
 *.keystore
 /android/app/src/main/assets/rust-notices.txt
+/android/__pycache__/

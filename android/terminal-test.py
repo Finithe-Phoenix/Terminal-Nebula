@@ -9,6 +9,8 @@ import time
 import xml.etree.ElementTree as ET
 
 evidence = Path("evidence")
+package = "dev.nebula.terminal.debug"
+component = f"{package}/dev.nebula.terminal.MainActivity"
 
 
 def adb(*args):
@@ -49,6 +51,18 @@ def assert_two_tabs():
     assert tabs == ["sh  1", "sh  2"], tabs
 
 
+def pid():
+    type_line("echo PID-$$")
+    value = wait(r"PID-\d+").get("content-desc")
+    return re.findall(r"PID-(\d+)", value)[-1]
+
+
+def foreground():
+    services = adb("shell", "dumpsys", "activity", "services", package).decode()
+    (evidence / "service.txt").write_text(services)
+    assert "SessionService" in services and "isForeground=true" in services, services
+
+
 def save(label):
     (evidence / f"{label}.png").write_bytes(adb("exec-out", "screencap", "-p"))
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
@@ -76,6 +90,7 @@ tap("Nueva pestaña", "content-desc")
 wait(r"[$#]")
 type_line("echo $((7*9))")
 wait(r"\b63\b")
+second = pid()
 tap("sh  1")
 type_line("cat result")
 wait("ANDROID")
@@ -92,6 +107,42 @@ assert_two_tabs()
 save("landscape")
 adb("shell", "settings put system user_rotation 0")
 time.sleep(2)
+first = pid()
+assert first != second
+adb("shell", "input keyevent HOME")
+time.sleep(1)
+foreground()
+adb("shell", "am", "start", "-W", "-n", component)
+wait(f"PID-{first}")
+type_line("sleep 12; echo ALIVE-$$")
+tap("Opciones", "content-desc")
+tap("Desconectar")
+time.sleep(1)
+foreground()
+assert "dev.nebula.terminal.MainActivity" not in adb("shell", "dumpsys", "activity", "activities").decode()
+adb("shell", "input keyevent KEYCODE_SLEEP")
+time.sleep(3)
+power = adb("shell", "dumpsys", "power").decode()
+assert re.search("mWakefulness=(Asleep|Dozing)", power)
+adb("shell", "input keyevent KEYCODE_WAKEUP")
+adb("shell", "wm dismiss-keyguard")
+time.sleep(10)
+foreground()
+adb("shell", "am", "start", "-W", "-n", component)
+wait(f"ALIVE-{first}")
+assert_two_tabs()
+type_line("echo BACK-$$")
+wait(f"BACK-{first}")
+type_line("cat result")
+wait("ANDROID")
+save("reattached")
+tap("sh  2")
+type_line("echo AGAIN-$$")
+wait(f"AGAIN-{second}")
+save("second")
+(evidence / "lifecycle.txt").write_text(
+    f"Foreground PTYs before and after HOME, detach, sleep, wake and relaunch: {first}, {second}\n")
+tap("sh  1")
 type_line("exit 17")
 wait("Salida 17", "text")
 tap("Opciones", "content-desc")
@@ -99,4 +150,21 @@ tap("Diagnóstico PTY")
 wait("20/20 · PTY OK", "text")
 wait("/dev/pts/", "text")
 save("diagnostic")
-print("Android terminal: native tools, files, pipes, Ctrl+C, tabs, rotation, exit status and PTY diagnostic OK")
+adb("shell", "am", "force-stop", package)
+adb("shell", "am", "start", "-W", "-n", component)
+wait("Sesiones interrumpidas", "text")
+save("interrupted")
+button = wait("(?i)abrir shell nueva", "text")
+tap(button.get("text"))
+wait(r"nebula \$")
+type_line("cat project/result")
+wait("ANDROID")
+assert pid() not in (first, second)
+save("recovered")
+tap("Opciones", "content-desc")
+tap("Detener sesiones")
+button = wait("(?i)^detener$", "text")
+tap(button.get("text"))
+time.sleep(2)
+assert "SessionService" not in adb("shell", "dumpsys", "activity", "services", package).decode()
+print("Android terminal: PTYs, rotation, foreground reconnect, interruption, files and stop OK")

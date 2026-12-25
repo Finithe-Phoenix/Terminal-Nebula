@@ -3,7 +3,11 @@ package dev.nebula.terminal
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -24,9 +28,21 @@ class MainActivity : Activity() {
     private lateinit var terminal: TerminalView
     private lateinit var tabs: LinearLayout
     private lateinit var status: TextView
-    private val shells = mutableListOf<Shell>()
+    private var service: SessionService? = null
+    private var bound = false
+    private var warning: AlertDialog? = null
+    private val shells get() = service?.shells.orEmpty()
     private var current: Shell? = null
-    private var serial = 0
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (!bound || isFinishing) return
+            service = (binder as SessionService.LocalBinder).service.also { it.observer = ::onFrame }
+            connect()
+        }
+        override fun onServiceDisconnected(name: ComponentName) {
+            disconnect()
+        }
+    }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
     private fun label(s: String, size: Float = 14f, color: Int = muted) = TextView(this).apply {
@@ -91,7 +107,7 @@ class MainActivity : Activity() {
             copy = { selectOutput() }
             scroll = { current?.send(scroll = it) }
             resize = { h, w ->
-                if (serial == 0) addShell()
+                if (current == null) connect()
                 else shells.forEach { it.send(rows = h, cols = w) }
                 updateStatus()
                 if (!hasFocus()) post { requestFocus() }
@@ -128,20 +144,74 @@ class MainActivity : Activity() {
         terminal.requestFocus()
     }
 
-    private fun addShell() {
-        if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
-        val shell = Shell(++serial, filesDir.canonicalPath, terminal.rows, terminal.cols) { tab ->
-            if (tab === current) {
-                terminal.frame = tab.frame
-                updateStatus()
-            }
-            if (tab.finished && tab in shells) refreshTabs()
+    override fun onStart() {
+        super.onStart()
+        bound = bindService(Intent(this, SessionService::class.java), connection, BIND_AUTO_CREATE)
+        if (!bound) status.text = "No se pudo conectar al servicio"
+    }
+
+    override fun onStop() {
+        disconnect()
+        if (bound) unbindService(connection)
+        bound = false
+        super.onStop()
+    }
+
+    private fun disconnect() {
+        warning?.dismiss()
+        warning = null
+        service?.observer = null
+        service = null
+        current = null
+        tabs.removeAllViews()
+        terminal.frame = null
+        status.setOnClickListener(null)
+        status.text = "Conectando…"
+    }
+
+    private fun connect() {
+        val owner = service ?: return
+        if (isFinishing || terminal.width == 0 || terminal.height == 0 || warning != null) return
+        if (owner.interrupted > 0) {
+            warning = AlertDialog.Builder(this)
+                .setTitle("Sesiones interrumpidas")
+                .setMessage("Se perdió la conexión con ${owner.interrupted} sesión(es). Los archivos siguen en la app. No se repetirán comandos.")
+                .setCancelable(false)
+                .setNegativeButton("Salir") { _, _ -> finish() }
+                .setPositiveButton("Abrir shell nueva") { _, _ ->
+                    warning = null
+                    owner.acknowledge()
+                    addShell()
+                }.show()
+            return
         }
-        shells.add(shell)
-        activate(shell)
+        shells.forEach { it.send(rows = terminal.rows, cols = terminal.cols) }
+        val previous = owner.selected ?: shells.lastOrNull()
+        if (previous == null) addShell() else activate(previous)
+    }
+
+    private fun onFrame(tab: Shell?) {
+        if (tab == null) {
+            finishAndRemoveTask()
+            return
+        }
+        if (tab === current) {
+            terminal.frame = tab.frame
+            updateStatus()
+        }
+        if (tab.finished) refreshTabs()
+    }
+
+    private fun addShell() {
+        val owner = service ?: return
+        if (owner.interrupted > 0 || isFinishing) return
+        if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
+        activate(owner.open(terminal.rows, terminal.cols))
     }
 
     private fun activate(shell: Shell) {
+        if (shell !in shells) return
+        service?.selected = shell
         current = shell
         terminal.frame = shell.frame
         terminal.requestFocus()
@@ -223,8 +293,7 @@ class MainActivity : Activity() {
                     .setMessage("La shell y sus tareas en primer plano se detendrán.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Cerrar") { _, _ ->
-                        tab.send(close = true)
-                        shells.remove(tab)
+                        service?.close(tab)
                         if (shells.isEmpty()) finish() else activate(shells.last())
                     }.show()
                 true
@@ -232,6 +301,24 @@ class MainActivity : Activity() {
             menu.add("Diagnóstico PTY").setOnMenuItemClickListener {
                 startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java))
                 true
+            }
+            menu.add("Desconectar").setOnMenuItemClickListener {
+                finishAndRemoveTask()
+                true
+            }
+            menu.add("Detener sesiones").setOnMenuItemClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("Detener sesiones")
+                    .setMessage("Se cerrarán todas las shells y sus tareas en primer plano.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Detener") { _, _ -> service?.stopSessions() }.show()
+                true
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                menu.add("Permitir notificaciones").setOnMenuItemClickListener {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                    true
+                }
             }
             show()
         }
@@ -247,12 +334,5 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_UP || terminal.dispatchKeyEvent(event)) return true
         }
         return super.dispatchKeyEvent(event)
-    }
-
-    override fun onDestroy() {
-        current = null
-        shells.forEach { it.send(close = true) }
-        shells.clear()
-        super.onDestroy()
     }
 }
