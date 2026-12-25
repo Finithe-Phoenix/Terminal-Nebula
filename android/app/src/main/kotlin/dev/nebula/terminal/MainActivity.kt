@@ -84,9 +84,19 @@ class MainActivity : Activity() {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val available = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
                 this@MainActivity.top.visibility = if (available < dp(235)) GONE else VISIBLE
-                strip.visibility = if (available < dp(176)) GONE else VISIBLE
-                status.visibility = if (available < dp(120)) GONE else VISIBLE
-                toolStrip.visibility = if (available < dp(98)) GONE else VISIBLE
+                // In a shallow landscape IME window put the tab switcher
+                // beside the prompt so both stay reachable during rotation.
+                val side = available < dp(176) && MeasureSpec.getSize(widthMeasureSpec) >= dp(480)
+                val direction = if (side) HORIZONTAL else VERTICAL
+                if (orientation != direction) {
+                    orientation = direction
+                    strip.layoutParams.width = if (side) dp(176) else LayoutParams.MATCH_PARENT
+                    terminal.layoutParams.width = if (side) 0 else LayoutParams.MATCH_PARENT
+                    terminal.layoutParams.height = if (side) LayoutParams.MATCH_PARENT else 0
+                }
+                strip.visibility = if (side || available >= dp(176)) VISIBLE else GONE
+                status.visibility = if (side || available < dp(120)) GONE else VISIBLE
+                toolStrip.visibility = if (side || available < dp(98)) GONE else VISIBLE
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {

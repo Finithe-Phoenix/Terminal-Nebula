@@ -233,7 +233,7 @@ impl Terminal {
         };
         // SAFETY: all pollfd entries are initialized and remain live. Negative
         // wake fds are ignored by poll (host tests have no Android UI pipe).
-        let res = unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout) };
+        let res = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
         if res < 0 && Errno::last() != Errno::EINTR {
             return Err(io::Error::last_os_error());
         }
@@ -409,6 +409,35 @@ mod tests {
     fn parser() -> vt100::Parser {
         vt100::Parser::new(4.try_into().unwrap(), 20.try_into().unwrap(), 12)
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn idle_pty_wakes_on_android_input_pipe() {
+        use std::os::fd::AsRawFd;
+        let mut terminal = super::Terminal::start("/tmp", "", "/tmp", 24, 80, 0).unwrap();
+        // Drain the startup prompt before timing the idle case. Without the
+        // wake descriptor in poll, each step waits for the full 1 s timeout.
+        for _ in 0..10 {
+            if terminal.step(&[], 24, 80, 0, -1).unwrap().is_none() {
+                break;
+            }
+        }
+        let (reader, writer) = nix::unistd::pipe().unwrap();
+        nix::unistd::write(&writer, &[1]).unwrap();
+        let start = std::time::Instant::now();
+        for _ in 0..3 {
+            terminal.step(&[], 24, 80, 0, reader.as_raw_fd()).unwrap();
+        }
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(500),
+            "idle wake took {:?}",
+            start.elapsed()
+        );
+        // Kotlin owns the wake byte. Rust must leave it for the queue drain.
+        let mut byte = [0];
+        drop(writer);
+        assert_eq!(nix::unistd::read(&reader, &mut byte).unwrap(), 1);
+    }
+
     #[test]
     fn explicit_rgb_does_not_inherit_the_theme() {
         for (line, flags) in [
