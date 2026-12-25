@@ -1,0 +1,4 @@
+package:com.google.android.marvin.talkbackoverlay
+package:com.google.android.marvin.talkback
+    versionName=15.0.0.639625893
+NEBULA_TALKBACK_FOCUS_OK

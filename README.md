@@ -1,6 +1,6 @@
 # Terminal Nebula
 
-[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
@@ -25,6 +25,8 @@ El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista loca
 Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. [Herramientas de la APK](docs/TOOLS.md).
 
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
+
+Abre el engranaje para cambiar el tema, la fuente y las teclas. Prueba **Ctrl + Tab** para cambiar de pestaña, **Ctrl + rueda** para ampliar y **F11** para pantalla completa. [Guía de apariencia y atajos](docs/APPEARANCE.md).
 
 La barra inferior muestra el código y la duración. **Registro** permite buscar comandos guardados, filtrar errores y marcar favoritos. El guardado de texto requiere abrir una pestaña con historial y confirmarlo. [Modos de pestaña y privacidad](docs/COMMANDS.md).
 

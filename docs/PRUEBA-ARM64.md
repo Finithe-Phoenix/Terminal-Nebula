@@ -17,6 +17,11 @@ por dispositivo.
 | Entrada | Escribir `echo café` y confirmar el acento, probar teclas físicas y virtuales | Pendiente |
 | Pegado | Copiar dos líneas de prueba, cancelar y verificar que no se ejecutan, repetir aceptando | Pendiente |
 | Tamaño | `stty size` refleja giros y aparición del teclado | Pendiente |
+| Texto e IME | Con escala de sistema 130 % y 200 %, activar Noto Sans Mono, pellizcar y comprobar la línea activa tras `seq 1 60` con teclado visible en ambas orientaciones | Pendiente |
+| Teclado físico | Ctrl + Mayús + T abre una pestaña, Ctrl + Tab vuelve a la primera, F11 conserva el foco y `echo $$` devuelve el PID esperado | Pendiente |
+| Ratón | Rueda desplaza, Ctrl + rueda cambia el tamaño y botón derecho permite seleccionar en pestaña normal | Pendiente |
+| TalkBack | Registrar versión. Recorrer cabecera, pestañas, salida, estado y teclas. Escuchar la pestaña elegida, ejecutar `false`, confirmar código 1 y usar las acciones de zoom y desplazamiento | Pendiente |
+| TalkBack en privado | Con texto ficticio, comprobar que se oye «Terminal privada», que se omite su salida y que no se ofrece copiar | Pendiente |
 | Señales | `sleep 60` termina con ^C y una pestaña de prueba se cierra con ^D | Pendiente |
 | Tareas | La segunda pestaña muestra PRUEBA y guarda código 1 para api | Pendiente |
 | Reconexión | Mismos PID por pestaña, carpeta conservada y salida pendiente recibida | Pendiente |
