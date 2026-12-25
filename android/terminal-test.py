@@ -44,6 +44,11 @@ def type_line(command):
     time.sleep(.2)
 
 
+def assert_two_tabs():
+    tabs = [n.get("text") for n in dump() if re.fullmatch(r"sh  [0-9]+", n.get("text", ""))]
+    assert tabs == ["sh  1", "sh  2"], tabs
+
+
 def save(label):
     (evidence / f"{label}.png").write_bytes(adb("exec-out", "screencap", "-p"))
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
@@ -78,12 +83,12 @@ save("tabs")
 adb("shell", "settings put system accelerometer_rotation 0")
 adb("shell", "settings put system user_rotation 1")
 time.sleep(2)
-assert len([n for n in dump() if n.get("text", "").startswith("sh  ")]) == 2
+assert_two_tabs()
 type_line("echo $((21*3+2))")
 wait(r"\b65\b")
 type_line("cat result")
 wait("ANDROID")
-assert len([n for n in dump() if n.get("text", "").startswith("sh  ")]) == 2
+assert_two_tabs()
 save("landscape")
 adb("shell", "settings put system user_rotation 0")
 time.sleep(2)

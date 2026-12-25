@@ -81,6 +81,39 @@ public class NativeBridge {
         }
     }
 
+    // Exercise the maximum number of UI tabs using the same native methods.
+    private static void burst(Path dir) throws Exception {
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+        try {
+            for (int round = 0; round < 10; round++) {
+                var ready = new java.util.concurrent.CyclicBarrier(6);
+                var tasks = new java.util.ArrayList<java.util.concurrent.Future<Void>>();
+                for (int i = 0; i < 6; i++) {
+                    final int id = i;
+                    tasks.add(pool.submit(() -> {
+                        var tab = new NativeBridge();
+                        tab.open(dir.toString(), 32, 110);
+                        try {
+                            ready.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                            String cmd = "export TAB=" + id + "; seq 1 20000; echo DONE-$TAB; exit " + (10 + id) + "\r";
+                            int code = tab.expect(cmd, "20000DONE-" + id);
+                            if (code == -1) code = tab.expect("", null);
+                            if (code != 10 + id) throw new AssertionError("wrong tab or exit status: " + code);
+                        } finally {
+                            tab.close();
+                        }
+                        return null;
+                    }));
+                }
+                for (var task : tasks) task.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                if (ProcessHandle.current().children().findAny().isPresent())
+                    throw new AssertionError("child leak in round " + round);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static long descriptors() throws Exception {
         try (var files = Files.list(Path.of("/proc/self/fd"))) {
             return files.count();
@@ -122,9 +155,10 @@ public class NativeBridge {
             long after = descriptors();
             if (after != baseline) throw new AssertionError("fd count " + baseline + " -> " + after);
             concurrentTabs(dir);
+            burst(dir);
             if (terminalDescriptors() != initialPtys) throw new AssertionError("PTY descriptor leak");
             if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("child leak");
-            System.out.println("JNI: 20 probe cycles, 4 interactive cycles, 2 concurrent tabs, stable fd count, no remaining child");
+            System.out.println("JNI: 20 probe cycles, 4 interactive cycles, 10 rounds of 6 tabs with 20k lines each, stable fd count, no remaining child");
         } finally {
             Files.delete(dir);
         }
