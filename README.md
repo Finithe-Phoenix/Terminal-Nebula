@@ -24,6 +24,20 @@ El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista loca
 
 Esta compilación de depuración es para evaluación interna. Lee las [limitaciones y precauciones del piloto](docs/ANDROID.md) antes de usar datos de trabajo.
 
+## Desconectar y reanudar en Linux
+
+```bash
+cargo build --release --locked
+export PATH="$PWD/target/release:$PATH"
+neb session new backend
+neb session attach backend
+```
+
+Pulsa **Ctrl+]** para separarte de la shell. Usa `neb session capture backend`
+para ver lo ocurrido y `neb session attach backend` para volver al mismo proceso.
+La [guía de sesiones vivas](docs/SESSIONS.md) detalla límites y comandos.
+La persistencia de estas sesiones al cerrar la interfaz Android corresponde a H07.
+
 ## Abrir una shell interactiva en la CLI Linux
 
 Desde una terminal con teclado y salida interactivos, ejecuta
@@ -43,7 +57,7 @@ Al salir se registra el resultado de la shell completa. Por ejemplo, con
 `exit 17` verás 17 en `neb list`. El bloqueo de esa sesión dura hasta salir.
 La forma sin nombre usa el directorio actual y no escribe estado.
 
-## Probar dos sesiones
+## Probar dos directorios guardados
 
 Desde la raíz del repositorio ejecuta en Bash
 
@@ -63,7 +77,7 @@ La primera sesión apunta a `src` y muestra el código 17. La segunda se
 queda en la raíz y muestra 0. Cada llamada inicia un proceso independiente.
 Para volver a usarlas, omite los comandos `new`.
 
-## Qué se conserva
+## Qué conservan los comandos de directorio
 
 Cada sesión guarda su directorio y el resultado del último programa que
 terminó (código y duración en milisegundos). Por ahora se usa un archivo por
@@ -80,8 +94,8 @@ puede conservar los comandos que escribas.
 
 Usa `neb cd` para cambiar el directorio persistente. Los cambios dentro de un
 shell hijo, las variables de entorno y los procesos activos no se restauran.
-Cerrar el cliente puede terminar la shell. El plan incluye separar el
-cliente del gestor de procesos para poder desconectar y volver a conectar.
+En `neb shell`, cerrar el cliente puede terminar la shell. Para reconectar
+al mismo proceso usa `neb session new` y `neb session attach`.
 
 ## Verificación
 
@@ -91,7 +105,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
 python3 tests/interactive.py  # Linux, Python 3.11+
-bash tests/jni.sh            # JDK 17 o 21
+timeout 60s python3 tests/live.py  # Linux, sockets Unix
+bash tests/jni.sh            # JDK 17 o 21, Vim (vi), seq
 rustup target add aarch64-linux-android
 cargo check --locked --target aarch64-linux-android
 ```

@@ -112,6 +112,16 @@ El artefacto `emulator-evidence` conserva una captura, el árbol de accesibilida
 y registros filtrados del emulador efímero. Las pruebas deben ejecutarse en un
 emulador de pruebas, nunca con información personal.
 
+## Prueba de entrada de Android
+
+`android/emulator-test.sh` instala la app y un APK de instrumentación independiente
+que existe solo para pruebas. `InputProbe` invoca el contrato del teclado Android,
+comprueba los bytes de un archivo con acentos, cancela un pegado multilínea,
+lo confirma en un segundo intento y verifica Ctrl+D. El script comprueba
+después el uso con teclas físicas simuladas, rotación, pestañas y Ctrl+C.
+No hay receptor de comandos de pruebas exportado en la app. El test usa un
+emulador desechable, crea archivos y fuerza la detención de la app.
+
 ## Compilar en Linux x86_64
 
 Se necesita Rust estable, JDK 17 o 21, SDK Android 35, Build Tools 35.0.0 y
@@ -123,7 +133,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 cargo build --release --locked
 bash tests/jni.sh
 android/build-native.sh
-(cd android && ./gradlew :app:assembleDebug)
+(cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
 # Con un único emulador de pruebas iniciado y adb en PATH
 android/emulator-test.sh
 ```
