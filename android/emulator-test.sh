@@ -30,6 +30,8 @@ grep -q "NEBULA_DISPLAY_OK" evidence/input-test.txt
 # Only change accessibility settings on the disposable Actions tablet.
 if [[ ${GITHUB_ACTIONS:-} == true && ${NEBULA_TABLET:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
   reader=com.google.android.marvin.talkback
+  # Keep the system notification permission prompt from covering the test window.
+  adb shell pm grant "$reader" android.permission.POST_NOTIFICATIONS
   adb shell dumpsys package "$reader" | grep -m1 versionName >> evidence/talkback.txt || true
   adb shell settings put secure enabled_accessibility_services "$reader/com.google.android.marvin.talkback.TalkBackService"
   adb shell settings put secure accessibility_enabled 1
