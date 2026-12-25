@@ -245,6 +245,26 @@ def panels():
     assert read_pid(3) not in ids
     save("restored-grid")
     record("Cold restore retained names, focus and divider positions in new shells")
+    tap("Proyectos")
+    tap("Guardar paneles actuales")
+    wait("Guardar proyecto", "text")
+    adb("shell", "input text Equipo")
+    tap(wait("(?i)^guardar$", "text").get("text"))
+    time.sleep(1)
+    type_line("neb workspace list")
+    wait("Equipo")
+    type_line("neb workspace export Equipo equipo.toml")
+    time.sleep(1)
+    project = adb("shell", "run-as", package, "cat", "files/equipo.toml").decode()
+    assert all(name in project for name in names) and project.count("[[panes]]") == 4
+    assert 'dir = "backend"' in project and 'focus = 4' in project
+    (evidence / "equipo.toml").write_text(project)
+    tap("Proyectos")
+    tap("Equipo")
+    wait("Exportar TOML","text")
+    save("project-preview")
+    tap("Cancelar")
+    record("UI save, CLI list and export of four named panes with focus, split ratios and folders")
     # Check Android's actual task mode, not only the emulator screen size.
     adb("shell", "settings put global enable_freeform_support 1")
     tap("Opciones", "content-desc")
@@ -349,6 +369,8 @@ save("tools")
 if "--tools-only" in sys.argv:
     foreground()
     if os.getenv("GITHUB_ACTIONS") == "true":
+        type_line("neb workspace save Equipo localdev . . .")
+        wait("Guardado Equipo")
         type_line("cd localdev")
         type_line("echo once >> tally")
         time.sleep(2)
@@ -365,6 +387,26 @@ if "--tools-only" in sys.argv:
         save("reboot")
     type_line("exit 17")
     wait("Salida 17", "text")
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+            adb("shell", "input keyevent BACK")
+            time.sleep(1)
+        tap("Paneles", "content-desc")
+        tap("Proyectos")
+        tap("Equipo")
+        tap("Abrir proyecto")
+        wait(r"nebula \$")
+        time.sleep(1)
+        if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+            adb("shell", "input keyevent BACK")
+            time.sleep(1)
+        nodes = dump()
+        panes = [n for n in nodes if n.get("class") == "android.view.View" and n.get("scrollable") == "true"]
+        assert len(panes) == 4 and sum(n.get("focused") == "true" for n in panes) == 1
+        type_line("cat input")
+        wait("task")
+        save("project-reboot")
+        print("Four-pane workspace opened from catalog after emulator reboot")
     print("Android 10 native tool, redirection, saved directory, exit and foreground OK")
     sys.exit(0)
 

@@ -1,5 +1,6 @@
 #[cfg(not(feature = "apk-tools"))]
 mod live;
+mod project_cli;
 #[cfg(not(feature = "apk-tools"))]
 mod pty;
 mod tasks;
@@ -29,9 +30,10 @@ fn run() -> io::Result<i32> {
     let action = args.first().and_then(|s| s.to_str()).unwrap_or("");
     match (action, args.len()) {
         (_, 0) | ("--help" | "-h", _) => {
-            println!("{HELP}");
+            println!("{HELP}\n{}", project_cli::HELP);
             return Ok(0);
         }
+        ("workspace", _) => return project_cli::dispatch(&args[1..]),
         ("--version" | "-V", 1) => {
             println!("neb {} ({})", env!("CARGO_PKG_VERSION"), env::consts::ARCH);
             return Ok(0);

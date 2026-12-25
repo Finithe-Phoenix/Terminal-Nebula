@@ -3,13 +3,13 @@ mod client;
 mod server;
 mod wire;
 
-use crate::{HELP, session_name};
+use crate::{HELP, pty, session_name};
 use nix::unistd::Uid;
 use std::{
     env,
     ffi::OsString,
     fs::{self, File},
-    io::{self, BufRead, BufReader},
+    io::{self, BufRead, BufReader, Read, Write},
     os::unix::{
         fs::{DirBuilderExt, FileTypeExt, MetadataExt},
         process::CommandExt,
@@ -65,10 +65,49 @@ fn available(path: &Path) -> io::Result<()> {
     }
 }
 
-fn launch(name: &str) -> io::Result<()> {
+pub fn open_project(
+    dir: &Path,
+    home: &Path,
+    project: &neb_core::workspace::Workspace,
+) -> io::Result<()> {
+    use neb_core::workspace::resolve;
+    ensure_private(dir)?;
+    let mut nodes = Vec::new();
+    {
+        let _lock = registry_lock(dir)?;
+        for (i, pane) in project.panes.iter().enumerate() {
+            let label = format!("{}-{}", project.name, i + 1);
+            available(&path(dir, &label)?)?;
+            nodes.push((label, resolve(home, &pane.dir)?, pane));
+        }
+    }
+    for (label, cwd, pane) in nodes {
+        launch(&label, Some((&cwd, pane)))?;
+    }
+    println!("neb session attach {}-{}", project.name, project.focus);
+    Ok(())
+}
+
+fn launch(name: &str, pane: Option<(&Path, &neb_core::workspace::Pane)>) -> io::Result<()> {
     let mut cmd = Command::new(env::current_exe()?);
-    cmd.args(["session", "__serve", name])
-        .stdin(Stdio::null())
+    if let Some((cwd, p)) = pane {
+        cmd.current_dir(cwd).env_remove("PWD");
+        if p.profile == neb_core::workspace::Profile::C {
+            cmd.env("LC_ALL", "C");
+        }
+    }
+    let script = pane.map(|(_, p)| p.startup.as_str()).unwrap_or("");
+    let action = if script.is_empty() {
+        "__serve"
+    } else {
+        "__serve_command"
+    };
+    cmd.args(["session", action, name])
+        .stdin(if script.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     // SAFETY: setsid is async-signal-safe and takes no pointers.
@@ -79,6 +118,9 @@ fn launch(name: &str) -> io::Result<()> {
         });
     }
     let mut owner = cmd.spawn()?;
+    if let Some(mut input) = owner.stdin.take() {
+        input.write_all(script.as_bytes())?;
+    }
     let mut result = String::new();
     BufReader::new(owner.stdout.take().unwrap()).read_line(&mut result)?;
     if let Some(msg) = result.strip_prefix("OK ") {
@@ -144,9 +186,18 @@ pub fn dispatch(args: &[OsString], dir: &Path) -> io::Result<i32> {
     let name = session_name(&args[1])?;
     let path = path(dir, name)?;
     match command {
-        "new" => launch(name)?,
-        "__serve" => {
-            return match server::serve(dir, name, &path) {
+        "new" => launch(name, None)?,
+        "__serve" | "__serve_command" => {
+            let mut shell = pty::shell_command();
+            if command == "__serve_command" {
+                let mut script = String::new();
+                io::stdin().take(1025).read_to_string(&mut script)?;
+                if script.len() > 1024 {
+                    return Err(io::Error::other("inicio demasiado largo"));
+                }
+                shell = neb_core::workspace::startup_shell(shell.get_program(), &script);
+            }
+            return match server::serve(dir, name, &path, shell) {
                 Ok(()) => Ok(0),
                 Err(e) => {
                     println!("Error: {e}");

@@ -52,7 +52,9 @@ internal class Frame(bytes: ByteArray) {
 /** One owner per PTY. Wake a blocked poll only on an empty-to-ready transition. */
 internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
                      initialDir: String, val mode: TabMode, report: (Shell, CommandResult) -> Unit,
-                     update: (Shell) -> Unit) {
+                     update: (Shell) -> Unit, preview: (Shell, String) -> Unit,
+                     pane: org.json.JSONObject? = null) {
+    val profile = pane?.optString("profile", "shell") ?: "shell"
     var title = ""
     var unread = false
     val label: String get() {
@@ -110,7 +112,8 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             try {
                 val bridge = NativeBridge()
                 try {
-                    bridge.open(home, libraries, initialDir, rows, cols, mode.nativeId)
+                    if (pane == null) bridge.open(home, libraries, initialDir, rows, cols, mode.nativeId)
+                    else bridge.openPane(home, libraries, pane.toString(), rows, cols)
                     var nextProbe = 0L
                     var dirty = true
                     while (true) {
@@ -133,7 +136,13 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         }
                         val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
                         val events = mutableListOf<CommandResult>()
-                        while (true) events.add(CommandResult.parse(bridge.event() ?: break))
+                        while (true) {
+                            val event = bridge.event() ?: break
+                            if (event.startsWith("workspace\u0000")) {
+                                val name = event.substringAfter('\u0000')
+                                main.post { preview(this, name) }
+                            } else events.add(CommandResult.parse(event))
+                        }
                         if (events.isNotEmpty()) {
                             main.post {
                                 for (result in events) {

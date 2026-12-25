@@ -27,6 +27,9 @@ adb shell wm size > evidence/display.txt
 adb shell settings get system font_scale >> evidence/display.txt
 adb shell am instrument -w dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/input-test.txt
 grep -q "NEBULA_DISPLAY_OK" evidence/input-test.txt
+adb shell am force-stop dev.nebula.terminal.debug
+adb shell am instrument -w -e projects true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/workspace-test.txt
+grep -q "NEBULA_WORKSPACES_OK" evidence/workspace-test.txt
 # Only change accessibility settings on the disposable Actions tablet.
 if [[ ${GITHUB_ACTIONS:-} == true && ${NEBULA_TABLET:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
   reader=com.google.android.marvin.talkback

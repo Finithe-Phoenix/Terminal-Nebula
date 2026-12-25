@@ -80,6 +80,15 @@ impl Parser {
             if *byte == 0 {
                 let packet = std::mem::take(&mut self.partial);
                 let overflow = std::mem::take(&mut self.overflow);
+                if !overflow
+                    && let Some(name) = packet
+                        .strip_prefix(b"workspace ")
+                        .and_then(|b| std::str::from_utf8(b).ok())
+                        .filter(|s| crate::workspace::valid_name(s))
+                {
+                    self.push(format!("workspace\0{name}"));
+                    continue;
+                }
                 if overflow || !self.prompt(&packet) {
                     self.index = None;
                     self.finish(-1, -1, "");

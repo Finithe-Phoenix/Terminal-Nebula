@@ -43,6 +43,11 @@ class MainActivity : Activity() {
     private var bound = false
     private var warning: AlertDialog? = null
     private var browser: CommandDialog? = null
+    private val projects by lazy {
+        Projects(this, { service }) { owner, spec, run ->
+            activate(owner.openProject(spec, run, terminal.rows, terminal.cols))
+        }
+    }
     private val shells get() = service?.shells.orEmpty()
     private var current: Shell? = null
     private val connection = object : ServiceConnection {
@@ -51,6 +56,9 @@ class MainActivity : Activity() {
             service = (binder as SessionService.LocalBinder).service.also {
                 it.observer = ::onFrame
                 it.onReady = ::connect
+                it.onProject = { name ->
+                    if (hasWindowFocus() && !isFinishing) projects.review(name)
+                }
             }
             connect()
         }
@@ -199,6 +207,9 @@ class MainActivity : Activity() {
             textSize = if (compact) 19f else 14f
             setTextColor(violet)
         })
+        if (resources.configuration.screenWidthDp >= 720) {
+            top.addView(key("Proyectos") { projects.list() }.apply { setTextColor(violet) })
+        }
         top.addView(key("Registro") { showCommands() }.apply {
             setTextColor(mint)
             textSize = 13f
@@ -287,6 +298,7 @@ class MainActivity : Activity() {
                 applyFullscreen()
             }
             !event.isCtrlPressed || event.isAltPressed -> return false
+            event.isShiftPressed && code == KeyEvent.KEYCODE_O -> projects.list()
             event.isShiftPressed && code == KeyEvent.KEYCODE_P -> panelMenu()
             event.isShiftPressed && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
                 val id = service?.panels?.ids?.getOrNull(code - KeyEvent.KEYCODE_1)
@@ -304,6 +316,12 @@ class MainActivity : Activity() {
             else -> return false
         }
         return true
+    }
+
+    @Deprecated("Activity document picker callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode == RESULT_OK) data?.data?.let { projects.document(requestCode, it) }
     }
 
     override fun onStart() {
@@ -326,6 +344,8 @@ class MainActivity : Activity() {
         browser = null
         warning?.dismiss()
         warning = null
+        projects.dismiss()
+        service?.onProject = null
         service?.onReady = null
         service?.observer = null
         service = null
@@ -437,6 +457,7 @@ class MainActivity : Activity() {
             while (shells.size < count) owner.open(terminal.rows, terminal.cols)
             activate(shell, layout.arrange(count, across, shell.id, shells.map { it.id }))
         }
+        actions["Proyectos"] = { projects.list() }
         actions["Dos columnas"] = { arrange(2, true) }
         actions["Dos filas"] = { arrange(2, false) }
         actions["Cuadrícula 2 × 2"] = { arrange(4, true) }

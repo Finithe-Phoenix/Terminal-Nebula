@@ -14,8 +14,10 @@ import java.io.File
 
 /** Runs only in the test APK. Exercise real IME callbacks without a debug command receiver. */
 class InputProbe : Instrumentation() {
+    private var projects = false
     private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
+        projects = arguments?.getString("projects") == "true"
         talkBack = arguments?.getString("talkback") == "true"
         super.onCreate(arguments)
         start()
@@ -477,9 +479,96 @@ class InputProbe : Instrumentation() {
         }
     }
 
+    private fun checkWorkspaces() {
+        val home = targetContext.filesDir.canonicalFile
+        val base = File(home, "project-probe").apply { mkdirs() }
+        val marker = File(base, "count")
+        val name = "prueba${SystemClock.elapsedRealtime()}"
+        val stored = File(home, ".nebula/workspaces/$name.toml")
+        val data = """
+            version = 1
+            name = "$name"
+            columns = true
+            split_x = 45
+            split_y = 60
+            focus = 1
+            [[panes]]
+            title = "Servicio"
+            dir = "project-probe"
+            profile = "c"
+            startup = "echo once >> count"
+        """.trimIndent()
+        val bridge = NativeBridge()
+        check(bridge.workspace(home.path, "import", "", data) == name)
+        val source = stored.readText()
+        check(runCatching { bridge.workspace(home.path,"import","",data) }.isFailure)
+        val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun ready() = ui("project prompt") {
+            app.hasWindowFocus() && app.currentFocus?.contentDescription?.contains("nebula $") == true
+        }
+        fun send(cmd: String) {
+            ready()
+            runOnMainSync {
+                val connection = checkNotNull(app.currentFocus?.onCreateInputConnection(EditorInfo()))
+                check(connection.commitText(cmd,1))
+                check(connection.commitText("\n",1))
+            }
+        }
+        fun request() {
+            send("neb workspace open $name")
+            ui("command preview in foreground") {
+                visible("echo once >> count") != null && visible("Abrir sin comandos") != null
+            }
+        }
+        try {
+            check(!marker.exists())
+            request()
+            click("Cancelar")
+            ready()
+            check(!marker.exists())
+            request()
+            stored.appendText("\n# modified\n")
+            check(runCatching { bridge.workspace(home.path, "verify", name, source) }.isFailure)
+            click("Autorizar comandos")
+            button(android.R.id.button1)
+            ready()
+            SystemClock.sleep(500)
+            check(!marker.exists())
+            ui("changed preview rejected") { visible("Servicio") == null }
+            request()
+            click("Abrir sin comandos")
+            ui("opened without startup") { visible("Servicio") != null && app.hasWindowFocus() }
+            send("pwd; echo locale-\$LC_ALL")
+            ui("working directory and locale") {
+                val s = app.currentFocus?.contentDescription?.toString().orEmpty()
+                s.contains("project-probe") && s.contains("locale-C")
+            }
+            check(!marker.exists())
+            request()
+            click("Autorizar comandos")
+            button(android.R.id.button1)
+            until("authorized command ran once") { marker.exists() && marker.readText() == "once\n" }
+            ready()
+            request()
+            click("Abrir sin comandos")
+            until("new session opened") { TabStore(targetContext).use { it.read().size == 4 } }
+            check(marker.readText() == "once\n")
+            val notices = targetContext.getSystemService(NotificationManager::class.java)
+            notices.activeNotifications.single().notification.actions.single().actionIntent.send()
+            until("workspace sessions stopped") {
+                app.isFinishing && notices.activeNotifications.isEmpty() &&
+                    TabStore(targetContext).use { it.read().isEmpty() }
+            }
+        } finally {
+            stored.delete()
+            marker.delete()
+        }
+    }
+
     override fun onStart() {
-        val outcome = runCatching { if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
+        val outcome = runCatching { if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

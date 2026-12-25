@@ -12,8 +12,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.0-panels"
+        versionCode = 9
+        versionName = "0.4.0-workspaces"
     }
 
     packaging { jniLibs { useLegacyPackaging = true } }

@@ -15,6 +15,8 @@ internal class NativeBridge {
     init { System.loadLibrary("neb_core") }
     external fun probe(dir: String, token: String): String
     external fun open(dir: String, libraries: String, cwd: String, rows: Int, cols: Int, mode: Int)
+    external fun workspace(dir: String, action: String, name: String, data: String): String
+    external fun openPane(dir: String, libraries: String, pane: String, rows: Int, cols: Int)
     external fun event(): String?
     external fun step(input: ByteArray, rows: Int, cols: Int, scroll: Int, wake: Int): ByteArray?
     external fun directory(): String?

@@ -53,15 +53,20 @@ impl Drop for Owner {
     }
 }
 
-pub fn serve(dir: &Path, name: &str, endpoint: &Path) -> io::Result<()> {
+pub fn serve(
+    dir: &Path,
+    name: &str,
+    endpoint: &Path,
+    shell: std::process::Command,
+) -> io::Result<()> {
     let (_mask, signals) = pty::signals()?;
     let lock = registry_lock(dir)?;
     available(endpoint)?;
     let listener = wire::listen(endpoint)?;
     let inode = endpoint.symlink_metadata()?.ino();
     let ws = wire::dimensions(24, 80);
-    let (master, child) = neb_core::spawn_pty(pty::shell_command(), ws, None, SigSet::empty())
-        .inspect_err(|_| {
+    let (master, child) =
+        neb_core::spawn_pty(shell, ws, None, SigSet::empty()).inspect_err(|_| {
             let _ = fs::remove_file(endpoint);
         })?;
     let mut owner = Owner {

@@ -15,6 +15,7 @@ use std::{
 };
 
 mod diagnostic;
+pub mod workspace;
 
 /// Caller owns and must reap the child. No process-wide signal handlers.
 pub fn spawn_pty(

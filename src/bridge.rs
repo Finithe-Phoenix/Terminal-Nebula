@@ -107,3 +107,70 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_event(
         }
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_workspace(
+    env: JNIEnv,
+    _obj: JObject,
+    dir: JString,
+    action: JString,
+    name: JString,
+    data: JString,
+) -> jni::sys::jstring {
+    use crate::workspace::{Catalog, Workspace};
+    checked(env, |env| {
+        let dir: String = env.get_string(&dir)?.into();
+        let home = std::path::Path::new(&dir);
+        let catalog = Catalog::new(home, &home.join(".nebula"))?;
+        let action: String = env.get_string(&action)?.into();
+        let name: String = env.get_string(&name)?.into();
+        let data: String = env.get_string(&data)?.into();
+        let result = match action.as_str() {
+            "list" => serde_json::to_string(&catalog.list()?)?,
+            "save" | "import" => {
+                let spec = if action == "save" {
+                    serde_json::from_str(&data)?
+                } else {
+                    Workspace::parse(&data, home)?
+                };
+                catalog.save(&spec)?;
+                spec.name
+            }
+            "preview" | "verify" => {
+                let (spec, source) =
+                    catalog.load(&name, (action == "verify").then_some(data.as_str()))?;
+                serde_json::json!({"spec":spec, "source":source}).to_string()
+            }
+            _ => return Err(io::Error::other("operación de proyecto no válida").into()),
+        };
+        Ok(env.new_string(result)?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_openPane(
+    env: JNIEnv,
+    _obj: JObject,
+    dir: JString,
+    libraries: JString,
+    pane: JString,
+    rows: i32,
+    cols: i32,
+) {
+    checked(env, |env| {
+        let home: String = env.get_string(&dir)?.into();
+        let libraries: String = env.get_string(&libraries)?.into();
+        let json: String = env.get_string(&pane)?.into();
+        let pane = serde_json::from_str(&json)?;
+        TAB.set(Some(Terminal::start_with(
+            &home,
+            &libraries,
+            &home,
+            rows,
+            cols,
+            0,
+            Some(&pane),
+        )?));
+        Ok(())
+    })
+}

@@ -90,28 +90,53 @@ impl Terminal {
         cols: i32,
         mode: i32,
     ) -> io::Result<Self> {
+        Self::start_with(dir, libraries, cwd, rows, cols, mode, None)
+    }
+
+    pub fn start_with(
+        dir: &str,
+        libraries: &str,
+        cwd: &str,
+        rows: i32,
+        cols: i32,
+        mode: i32,
+        project: Option<&crate::workspace::Pane>,
+    ) -> io::Result<Self> {
         let home = Path::new(dir);
         if !home.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         // Restore directories as data only. Never send a command to the shell.
-        let working = Path::new(cwd)
-            .canonicalize()
-            .ok()
-            .filter(|p| p.starts_with(home) && p.is_dir())
-            .unwrap_or_else(|| home.to_owned());
+        let working = if let Some(pane) = project {
+            crate::workspace::resolve(home, &pane.dir)?
+        } else {
+            Path::new(cwd)
+                .canonicalize()
+                .ok()
+                .filter(|p| p.starts_with(home) && p.is_dir())
+                .unwrap_or_else(|| home.to_owned())
+        };
         let ws = size(rows, cols);
         let mut cmd = Command::new(if cfg!(target_os = "android") {
             "/system/bin/sh"
         } else {
             "/bin/sh"
         });
+        if let Some(pane) = project
+            && !pane.startup.is_empty()
+        {
+            cmd = crate::workspace::startup_shell(cmd.get_program(), &pane.startup);
+        } else {
+            cmd.arg("-i");
+        }
+        if project.is_some_and(|p| p.profile == crate::workspace::Profile::C) {
+            cmd.env("LC_ALL", "C");
+        }
         cmd.env_remove("NEBULA_PRIVATE");
         if mode == 2 {
             cmd.env("NEBULA_PRIVATE", "1");
         }
-        cmd.arg("-i")
-            .current_dir(working)
+        cmd.current_dir(working)
             .env_remove("PWD")
             .env_remove("ENV")
             .env("HOME", home)
@@ -128,7 +153,8 @@ impl Terminal {
                 path.push(':');
                 path.push_str(&bin.to_string_lossy());
             }
-            cmd.env("ENV", "/dev/null")
+            cmd.env("NEBULA_PREVIEW_FD", "9")
+                .env("ENV", "/dev/null")
                 .env("TMPDIR", temp)
                 .env("PATH", path)
                 .env("SHELL", "/system/bin/sh");

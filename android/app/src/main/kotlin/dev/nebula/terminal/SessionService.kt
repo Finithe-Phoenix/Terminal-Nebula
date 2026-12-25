@@ -49,6 +49,7 @@ internal class SessionService : Service() {
     private var storageWarning = false
     var ready = false
         private set
+    var onProject: ((String) -> Unit)? = null
     var onReady: (() -> Unit)? = null
     var saved: List<SavedTab> = emptyList()
         private set
@@ -151,11 +152,12 @@ internal class SessionService : Service() {
         }
     }
 
-    fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home, mode: TabMode = TabMode.NORMAL): Shell {
+    fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home, mode: TabMode = TabMode.NORMAL,
+             pane: org.json.JSONObject? = null): Shell {
         check(ready && interrupted == 0 && tabs.size < 6)
         serial = maxOf(serial, id)
         val shell = Shell(id, home.path, applicationInfo.nativeLibraryDir,
-            rows, cols, directory.path, mode, ::reported, ::updated)
+            rows, cols, directory.path, mode, ::reported, ::updated, ::preview, pane)
         tabs.add(shell)
         recordCount()
         if (!foreground && !starting) {
@@ -169,6 +171,41 @@ internal class SessionService : Service() {
             }
         }
         return shell
+    }
+
+    private fun preview(tab: Shell, name: String) {
+        if (tab === selected && tab.mode != TabMode.PRIVATE && !disposed) onProject?.invoke(name)
+    }
+
+    // Open fresh PTYs. The layout is committed once and existing shells stay live.
+    fun openProject(spec: org.json.JSONObject, run: Boolean, rows: Int, cols: Int): Shell {
+        val panes = spec.getJSONArray("panes")
+        require(panes.length() + tabs.size <= 6) { "Faltan pestañas libres. Cierra las que ya no necesites." }
+        val created = mutableListOf<Shell>()
+        val previous = selected
+        val oldLayout = panels
+        restoring = true
+        try {
+            for (i in 0 until panes.length()) {
+                val pane = panes.getJSONObject(i)
+                if (!run) pane.remove("startup")
+                val shell = open(rows, cols, directory = File(home, pane.getString("dir")), pane = pane)
+                shell.title = pane.getString("title")
+                created.add(shell)
+            }
+            val focus = created[spec.getInt("focus") - 1]
+            display(Panels(created.map { it.id }, spec.getBoolean("columns"),
+                spec.getInt("split_x"), spec.getInt("split_y")), focus)
+            return focus
+        } catch (failure: Exception) {
+            created.forEach { close(it) }
+            panels = oldLayout
+            selected = previous
+            throw failure
+        } finally {
+            restoring = false
+            snapshot()
+        }
     }
 
     private fun reported(tab: Shell, result: CommandResult) {
