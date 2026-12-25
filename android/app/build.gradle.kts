@@ -9,6 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.nebula.terminal"
+        testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
         versionCode = 2

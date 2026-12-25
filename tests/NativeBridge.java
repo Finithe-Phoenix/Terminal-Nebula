@@ -11,10 +11,14 @@ public class NativeBridge {
     private native void close();
 
     private int expect(String keys, String expected) {
+        return expect(keys, expected, 32, 110);
+    }
+
+    private int expect(String keys, String expected, int rows, int columns) {
         long deadline = System.nanoTime() + 5_000_000_000L;
         String last = "";
         while (System.nanoTime() < deadline) {
-            byte[] frame = step(keys.getBytes(java.nio.charset.StandardCharsets.UTF_8), 32, 110, 0, -1);
+            byte[] frame = step(keys.getBytes(java.nio.charset.StandardCharsets.UTF_8), rows, columns, 0, -1);
             keys = "";
             if (frame == null) continue;
             var buf = java.nio.ByteBuffer.wrap(frame);
@@ -51,6 +55,25 @@ public class NativeBridge {
             close();
             Files.deleteIfExists(dir.resolve("demo/result"));
             Files.deleteIfExists(dir.resolve("demo"));
+        }
+    }
+
+    private void editor(Path dir) throws Exception {
+        Path note = dir.resolve("note.txt");
+        Files.writeString(note, "NEBULA_INITIAL\n");
+        open(dir.toString(), 32, 110);
+        try {
+            expect("", "nebula $");
+            expect("vi -Nu NONE -n -i NONE note.txt\r", "NEBULA_INITIAL");
+            expect("GoNEBULA_EDIT\u001b", "NEBULA_EDIT");
+            expect("", "NEBULA_EDIT", 18, 54);
+            expect(":wq\r", "nebula $", 18, 54);
+            if (!Files.readString(note).equals("NEBULA_INITIAL\nNEBULA_EDIT\n"))
+                throw new AssertionError("editor lost changes");
+            if (expect("exit 0\r", null, 18, 54) != 0) throw new AssertionError("shell exit");
+        } finally {
+            close();
+            Files.deleteIfExists(note);
         }
     }
 
@@ -154,11 +177,12 @@ public class NativeBridge {
             for (int cycle = 0; cycle < 3; cycle++) bridge.interactive(dir);
             long after = descriptors();
             if (after != baseline) throw new AssertionError("fd count " + baseline + " -> " + after);
+            bridge.editor(dir);
             concurrentTabs(dir);
             burst(dir);
             if (terminalDescriptors() != initialPtys) throw new AssertionError("PTY descriptor leak");
             if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("child leak");
-            System.out.println("JNI: 20 probe cycles, 4 interactive cycles, 10 rounds of 6 tabs with 20k lines each, stable fd count, no remaining child");
+            System.out.println("JNI: Vim resize and save, 20 probe cycles, 4 interactive cycles, 10 rounds of 6 tabs with 20k lines each, stable fd count, no remaining child");
         } finally {
             Files.delete(dir);
         }

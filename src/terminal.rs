@@ -315,6 +315,42 @@ mod tests {
         assert_eq!(p.screen().contents(), original);
     }
     #[test]
+    fn redraw_selection_and_cursor_after_resize() {
+        let mut p = parser();
+        p.process(b"stale line\r\x1b[2Kready\r\n\x1b[1;4mRust\x1b[0m");
+        let screen = p.screen();
+        assert_eq!(screen.contents(), "ready\nRust");
+        assert_eq!(screen.contents_between(0, 2, 1, 2), "ady\nRu");
+        assert_eq!(screen.cursor_position(), (1, 4));
+        let cell = screen.cell(1, 0).unwrap();
+        assert!(cell.bold() && cell.underline());
+        p.set_size(6.try_into().unwrap(), 32.try_into().unwrap());
+        p.process(b"\x1b[3;4H\x1b[48;2;10;20;30mX");
+        let mut replay = vt100::Parser::new(6.try_into().unwrap(), 32.try_into().unwrap(), 0);
+        replay.process(p.screen().state_formatted().as_bytes());
+        assert_eq!(replay.screen().contents(), p.screen().contents());
+        assert_eq!(replay.screen().cursor_position(), (2, 4));
+        assert_eq!(
+            replay.screen().cell(2, 3).unwrap().bgcolor(),
+            vt100::Color::Rgb(10, 20, 30)
+        );
+    }
+
+    #[test]
+    fn long_osc_never_reaches_ui_or_replay() {
+        let mut p = parser();
+        p.process(b"before\x1b]52;c;");
+        for _ in 0..128 {
+            p.process(&[b'Q'; 8192]);
+        }
+        p.process(b"\x1b\\after");
+        let s = p.screen();
+        assert_eq!(s.contents(), "beforeafter");
+        assert!(!s.state_formatted().contains("52;c;"));
+        assert!(!frame(s, None).windows(4).any(|w| w == b"QQQQ"));
+    }
+
+    #[test]
     fn scrollback_limit() {
         let mut p = parser();
         for i in 0..50 {

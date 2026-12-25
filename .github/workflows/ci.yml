@@ -50,7 +50,7 @@ jobs:
       - name: Build and inspect debug APK
         working-directory: android
         run: |
-          ./gradlew :app:assembleDebug
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
           cd app/build/outputs/apk/debug
           for abi in arm64-v8a x86_64; do
             unzip -t app-debug.apk "lib/$abi/libneb_core.so"
