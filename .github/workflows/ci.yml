@@ -81,6 +81,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
           python3 "$GITHUB_WORKSPACE/android/tools/verify-apk.py" app-debug.apk
           sha256sum app-debug.apk > app-debug.apk.sha256
+          python3 "$GITHUB_WORKSPACE/tests/startup.py" app-debug.apk ../benchmark/app-benchmark.apk
       - uses: actions/upload-artifact@v6
         with:
           name: nebula-terminal

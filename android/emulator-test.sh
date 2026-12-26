@@ -80,7 +80,12 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
     adb shell wm density >> evidence/display.txt
     adb shell getprop ro.product.cpu.abi >> evidence/display.txt
     adb shell am instrument -w -e performance true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/performance.txt
-    grep -q NEBULA_PERF_OK evidence/performance.txt
+    if ! grep -q NEBULA_PERF_OK evidence/performance.txt; then
+      for capture in direct cached; do
+        adb exec-out run-as dev.nebula.terminal.debug cat "cache/$capture.png" > "evidence/$capture.png" || true
+      done
+      exit 1
+    fi
     # Separate process, only to check ADB collection on an actual Android image.
     adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
     python3 android/tools/device-metrics.py smoke --commit "$GITHUB_SHA" > evidence/collector-smoke.json

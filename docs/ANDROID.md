@@ -11,6 +11,10 @@ la consola. Requisitos iniciales de Android 10+ en ARM64 o x86_64.
 2. Verifica el archivo con `sha256sum -c app-debug.apk.sha256` en Linux. Instala `app-debug.apk` en un dispositivo de prueba. Con ADB puedes usar `adb install app-debug.apk`.
 3. Abre **Nebula**, toca la pantalla para mostrar el teclado o conecta un teclado físico. Se inicia la shell en `$HOME`, una carpeta privada de la aplicación.
 
+El artefacto `nebula-benchmark` se reserva para el
+[ensayo de arranque](PERFORMANCE.md) en emuladores desechables de CI.
+Utiliza `nebula-terminal` para las pruebas de uso diario.
+
 **Importante para equipos.** Es una APK de depuración. No la distribuyas como
 versión de producción ni guardes credenciales reales. Las claves de depuración
 pueden cambiar entre ejecuciones de Actions. Si Android rechaza una actualización

@@ -13,6 +13,9 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.PixelCopy
 import android.view.ViewTreeObserver
+import android.view.WindowInsets
+import android.view.WindowManager
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
@@ -97,8 +100,71 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         return bitmap
     }
 
+    // An IME animation can resize both the PTY and PixelCopy source between
+    // the two captures. Establish one geometry before comparing renderers.
+    private fun settle() {
+        var since = 0L
+        var last = 0L
+        var pending: Frame? = null
+        var size = 0 to 0
+        ui { app.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN) }
+        ready("stable focused terminal without keyboard") {
+            val now = SystemClock.elapsedRealtime()
+            val next = view.width to view.height
+            val hidden = !view.rootWindowInsets.isVisible(WindowInsets.Type.ime())
+            if (!hidden && now - last >= 500) {
+                last = now
+                app.window.insetsController?.hide(WindowInsets.Type.ime())
+            }
+            if (!hidden || next != size || view.frame !== pending || !prompt() ||
+                shell().dimensions != (view.rows to view.cols)) {
+                since = now
+                size = next
+                pending = view.frame
+            }
+            now - since >= 800
+        }
+    }
+
+    private fun compare() {
+        settle()
+        lateinit var expected: Frame
+        var geometry = 0 to 0
+        ui {
+            expected = checkNotNull(view.frame)
+            geometry = view.width to view.height
+            results.appendLine("hidden_deferred=true recovered=true grid=" + view.rows + "x" + view.cols)
+        }
+        draw(false)
+        val direct = capture()
+        draw(true)
+        draw(true)
+        val cached = capture()
+        var unchanged = false
+        ui {
+            unchanged = view.frame === expected && geometry == (view.width to view.height) &&
+                !view.rootWindowInsets.isVisible(WindowInsets.Type.ime())
+        }
+        try {
+            if (!unchanged || !cached.sameAs(direct)) {
+                for ((name, bitmap) in listOf("direct" to direct, "cached" to cached)) {
+                    File(runner.targetContext.cacheDir, "$name.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                error("Frame mismatch, stable=$unchanged direct=${direct.width}x${direct.height} " +
+                    "cached=${cached.width}x${cached.height}")
+            }
+        } finally {
+            direct.recycle()
+            cached.recycle()
+        }
+        results.appendLine("stable_geometry=true identical_pixels=true")
+    }
+
     private fun setup() {
         ready("first prompt") { view.frame?.visible?.contains("nebula $") == true }
+        settle()
         lateinit var first: Shell
         ui {
             check(view.isHardwareAccelerated)
@@ -119,18 +185,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
         measure("return to hidden shell", { prompt() && view.frame!!.visible.contains("120\nPERF_ONE") }) { tab() }
         measure("return to second shell", { prompt() && view.frame!!.visible.contains("PERF_TWO café") }) { tab() }
-        ui {
-            results.appendLine("hidden_deferred=true recovered=true grid=" + view.rows + "x" + view.cols)
-        }
-        draw(false)
-        val direct = capture()
-        draw(true)
-        draw(true)
-        val cached = capture()
-        check(cached.sameAs(direct)) { "Direct and cached pixels differ" }
-        direct.recycle()
-        cached.recycle()
-        results.appendLine("identical_pixels=true")
+        compare()
     }
 
     private fun shell() = checkNotNull((view.parent.parent as PanelGrid).tab(view))

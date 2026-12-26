@@ -1,6 +1,8 @@
 """Synthetic clock samples and identity failures. Never invoke adb."""
 import runpy
+import sys
 from pathlib import Path
+from zipfile import ZipFile
 
 probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / "android/tools/startup.py"))
 summary = probe["summary"]
@@ -36,3 +38,17 @@ rejects(timing, 0, True, 2, (12, "false", "true", 1, 4, 5, 6))
 rejects(timing, 1, True, 2, (12, "true", "true", 1, 4, 5, 3))
 rejects(timing, 1, False, 2, (12, "false", "false", 1, 4, 5, 6))
 print("Startup metrics OK: median, nearest-rank p95, clocks, missing samples, process, activity and PTY")
+
+# When both artifacts exist, ensure the observer stays out of the pilot
+# and both variants really measure the same native libraries.
+if len(sys.argv) == 3:
+    with ZipFile(sys.argv[1]) as pilot, ZipFile(sys.argv[2]) as benchmark:
+        for apk in (pilot, benchmark):
+            dex = b"".join(apk.read(name) for name in apk.namelist() if name.endswith(".dex"))
+            assert (b"/BenchmarkApplication;" in dex) == (apk is benchmark)
+            assert (b"NebLaunch" in dex) == (apk is benchmark)
+            assert b"/LaunchDriver;" not in dex
+        libs = {name for name in pilot.namelist() if name.endswith(".so")}
+        assert libs and libs == {name for name in benchmark.namelist() if name.endswith(".so")}
+        assert all(pilot.read(name) == benchmark.read(name) for name in libs)
+        print(f"Observer isolated from pilot, {len(libs)} identical native binaries")

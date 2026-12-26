@@ -35,9 +35,12 @@ de las entradas oficiales y verifica el SHA-256 de cada descarga antes
 de extraerla. Para cada ABI se genera una lista de huellas de los
 ejecutables Git y Python y de sus dependencias instaladas. La lista se
 incluye en el núcleo JNI y en la CLI antes de firmar el paquete. Android
-verifica la firma del paquete al instalar. Además, el servicio contrasta
-los archivos nativos con la lista al preparar la primera shell de cada
-proceso. `neb tool verify` repite la lectura sin usar el resultado en caché.
+verifica la firma del paquete al instalar. Al crear la interfaz, Nebula inicia
+en un hilo de fondo la comparación de los archivos nativos con la lista.
+La primera shell espera el resultado antes de publicar los enlaces. Si
+el trabajo aún no ha comenzado, la shell puede iniciarlo. El resultado
+se comparte solo durante la vida del proceso con la misma carpeta de
+bibliotecas de la app. `neb tool verify` repite la lectura sin usar el resultado en caché.
 La firma del paquete cubre también el núcleo, la CLI y los módulos Python
 escritos en texto. Una huella aislada no identifica al firmante.
 

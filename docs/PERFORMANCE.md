@@ -102,6 +102,46 @@ y reconexión con 100 000 líneas conservadas y medir por separado
 20 sesiones bajo presión de memoria. Registrar PSS, CPU, consumo,
 temperatura y cuadros perdidos. H18 sigue abierto.
 
+## Inicio en frío y regreso a una sesión viva
+
+La [primera serie completa](5764d0a/README.md) compara 120 aperturas.
+El trabajo `android-startup` de GitHub Actions usa Android 15 y la variante
+`benchmark`, con la depuración desactivada y firma temporal. Se instala
+con el identificador `dev.nebula.terminal.benchmark`. La variante de uso
+diario no incorpora el observador ni el lanzador de pruebas.
+
+Se alternan dos formas de verificar Git y Python en la misma compilación.
+En la referencia, la primera shell inicia las comprobaciones. En el piloto,
+un hilo las inicia al crear la actividad para aprovechar el tiempo de
+preparación de la interfaz. La shell espera el resultado antes de habilitar
+las herramientas. El proceso comparte el resultado para el directorio
+inmutable de bibliotecas instalado por Android. Una herramienta dañada
+queda deshabilitada. La comprobación anticipada no modifica los archivos
+del usuario.
+
+El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
+CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba
+preexistente. Cada pareja empieza con el paquete de medición sin datos y
+sin proceso. No se vacía la caché de archivos del sistema. La segunda
+apertura requiere que Android haya detenido la actividad, manteniendo la
+misma instancia, el proceso de Nebula y la shell del servicio. Se recogen
+30 parejas de cada modalidad, alternando referencia, piloto, piloto y
+referencia. Se conservan todas las muestras, incluida la primera.
+
+El reloj monotónico del dispositivo marca el instante anterior a
+`startActivity` en un proceso externo. El valor final procede de
+`registerFrameCommitCallback` para un cuadro con el prompt de la shell
+activa, la ventana enfocada y el foco de teclado en la terminal. Incluye
+la entrega del cuadro al sistema gráfico. No mide su presentación física
+en el panel. La prueba comprueba por separado que una orden tecleada
+funcione y devuelva el mismo PID y la misma variable al volver. Los
+tiempos del lanzador, ADB y la orden de comprobación quedan fuera.
+
+El artefacto `emulator-startup` contiene `startup.json`. Las marcas de
+tiempo están en nanosegundos. El resumen usa milisegundos. Un cambio
+de identidad, una muestra ausente o un error de foco invalida la serie.
+Para verificar los cálculos sin teléfono ejecuta `python3 tests/startup.py`.
+
 ## Medición Android de dibujo completo y reutilización de filas
 
 El trabajo `android-performance` de Actions usa una instalación efímera
