@@ -1,12 +1,55 @@
 """Read-only ADB measurements. No process management, input or settings changes."""
 import argparse
+import hashlib
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 
-PACKAGE = "dev.nebula.terminal.debug"
+BASE = "dev.nebula.terminal"
+CHANNELS = {name: BASE + "." + name for name in ("debug", "pilot", "benchmark")}
+CHANNELS["release"] = BASE
+PACKAGE = CHANNELS["debug"]
+DURATIONS = {"smoke": 5, "idle": 600, "energy-idle": 1800, "energy-load": 1800}
+PROTOCOL = "nebula-android-metrics-v2"
+
+
+def digest(apk):
+    with apk.open("rb") as source:
+        h = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            h.update(chunk)
+        return h.hexdigest()
+
+
+def installed(package):
+    path = read("pm", "path", package)
+    if not re.fullmatch(r"package:/data/app/[A-Za-z0-9_~+=./-]+/base\.apk", path) or ".." in path:
+        raise RuntimeError("Se requiere una APK de Nebula instalada en un único archivo")
+    checksum = read("sha256sum", path.removeprefix("package:")).split()
+    if not checksum or not re.fullmatch("[0-9a-f]{64}", checksum[0]):
+        raise RuntimeError("No se pudo identificar la APK instalada")
+    return checksum[0]
+
+
+def process(package, pid):
+    if read("pidof", "-s", package) != pid:
+        raise RuntimeError("El proceso cambió durante la prueba")
+    # ADB shell can read process accounting on stock Android. Do not use
+    # run-as with non-debuggable packages or request extra app permissions.
+    record = read("cat", f"/proc/{pid}/stat")
+    if not record.startswith(pid + " (") or record.rsplit(")", 1)[-1].split()[0] in ("X", "Z"):
+        raise RuntimeError("No hay un proceso activo")
+    return counters(record)
+
+
+def focused(package):
+    activity = f"{package}/{BASE}.MainActivity"
+    return any("mCurrentFocus=" in line and (activity in line or
+               (package == BASE and BASE + "/.MainActivity" in line))
+               for line in read("dumpsys", "window").splitlines())
 
 
 def read(*args):
@@ -72,63 +115,83 @@ def summarize(samples, hz):
     }
 
 
-def measure(scenario, refresh, commit):
-    duration = {"smoke": 5, "idle": 600, "energy-idle": 1800, "energy-load": 1800}[scenario]
+def measure(scenario, refresh, commit, channel="debug", apk=None, form=None):
+    package = CHANNELS[channel]
+    duration = DURATIONS[scenario]
     abi = read("getprop", "ro.product.cpu.abi")
-    emulator = read("getprop", "ro.kernel.qemu") == "1" or read("getprop", "ro.boot.qemu") == "1"
+    emulator = any(read("getprop", prop) == "1" for prop in ("ro.kernel.qemu", "ro.boot.qemu"))
+    model = read("getprop", "ro.product.model")
+    hardware = read("getprop", "ro.hardware")
+    emulator = emulator or hardware in ("ranchu", "goldfish", "cuttlefish") or model.lower().startswith("sdk_")
     if scenario != "smoke" and (emulator or abi != "arm64-v8a"):
         raise RuntimeError("Para probar el recolector en emulación usa smoke")
-    info = read("dumpsys", "package", PACKAGE)
+    if scenario != "smoke" and (not form or not apk or not refresh):
+        raise ValueError("Para series largas indica dispositivo, APK y refresco")
+    checksum = installed(package)
+    if apk and digest(apk) != checksum:
+        raise ValueError("El SHA-256 de la APK instalada difiere del archivo elegido")
+    info = read("dumpsys", "package", package)
     version = match(r"^\s*versionName=([^\s]+)", info)
-    if not version:
-        raise RuntimeError("No se encontró el piloto instalado")
+    code = integer(r"^\s*versionCode=(\d+)", info)
+    if not version or not code:
+        raise RuntimeError("No se encontró la versión instalada")
     hz = int(read("getconf", "CLK_TCK"))
-    pid = read("pidof", "-s", PACKAGE)
-    if not pid.isdecimal():
-        raise RuntimeError("Abre el piloto primero")
+    pid = read("pidof", "-s", package)
+    if not re.fullmatch("[1-9][0-9]*", pid):
+        raise RuntimeError("Abre el canal elegido primero")
     result = {
-        "scenario": scenario, "commit_reported": commit, "version": version, "abi": abi,
-        "emulator_reported": emulator, "refresh_hz_reported": refresh, "ticks_per_second": hz,
+        "protocol": PROTOCOL, "scenario": scenario, "commit_reported": commit,
+        "package": package, "version": version, "version_code": code, "apk_sha256": checksum,
+        "abi": abi, "emulator_reported": emulator, "form_reported": form,
+        "refresh_hz_reported": refresh, "ticks_per_second": hz,
         "android": read("getprop", "ro.build.version.release"),
-        "model": read("getprop", "ro.product.model"),
-        "soc": read("getprop", "ro.soc.model") or None,
+        "model": model, "soc": read("getprop", "ro.soc.model") or None,
         "samples": [],
     }
-    start = time.monotonic()
     for target in range(0, duration + 1, 5 if scenario == "smoke" else 30):
-        time.sleep(max(0, start + target - time.monotonic()))
-        identity, ticks = counters(read("run-as", PACKAGE, "cat", f"/proc/{pid}/stat"))
-        elapsed = time.monotonic() - start
+        if target:
+            time.sleep(max(0, start + target - time.monotonic()))
+        if not focused(package):
+            raise RuntimeError("Mantén la terminal del canal elegido visible y con el foco")
+        identity, ticks = process(package, pid)
+        now = time.monotonic()
         if not target:
-            initial = identity
-        if initial != identity or read("pidof", "-s", PACKAGE) != pid:
+            initial, start = identity, now
+        if initial != identity:
             raise RuntimeError("El proceso cambió durante la prueba")
+        if now - start > target + 10:
+            raise RuntimeError("Muestra fuera de plazo")
         sample = {
-            "seconds": round(elapsed, 4), "cpu_ticks": ticks,
+            "seconds": round(now - start, 4), "cpu_ticks": ticks,
             "pss_kib": memory(read("dumpsys", "meminfo", pid)),
             **battery(read("dumpsys", "battery")),
         }
-        if scenario.startswith("energy-") and (sample["powered"] is not False or sample["remaining_uah"] is None):
-            raise RuntimeError("La comparación de batería requiere un contador de carga y alimentación externa desconectada")
+        if scenario.startswith("energy-") and (sample["powered"] is not False
+                or sample["remaining_uah"] is None or sample["battery_c"] is None):
+            raise RuntimeError("Se necesita contador de carga, temperatura y alimentación externa desconectada")
         result["samples"].append(sample)
         print(f"{target}/{duration} s", file=sys.stderr)
-    if read("pidof", "-s", PACKAGE) != pid:
-        raise RuntimeError("El proceso terminó durante la última muestra")
+    if process(package, pid)[0] != initial or installed(package) != checksum:
+        raise RuntimeError("El proceso o la APK cambió durante la prueba")
     result["summary"] = summarize(result["samples"], hz)
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=["smoke", "idle", "energy-idle", "energy-load"])
+    parser.add_argument("scenario", choices=DURATIONS)
     parser.add_argument("--hz", type=int)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--channel", choices=CHANNELS, default="debug")
+    parser.add_argument("--apk", type=Path, help="Instalador firmado exacto, obligatorio para series largas")
+    parser.add_argument("--form", choices=["phone", "tablet"])
     args = parser.parse_args()
-    if args.scenario != "smoke" and args.hz is None:
-        parser.error("Indica la frecuencia de pantalla con --hz")
+    if args.scenario != "smoke" and not (args.hz and args.apk and args.form and len(args.commit) == 40):
+        parser.error("Indica --hz, --apk, --form y el identificador completo de la revisión")
     if (args.hz is not None and not 1 <= args.hz <= 1000) or not re.fullmatch("[0-9a-f]{7,40}", args.commit):
         parser.error("Indica la frecuencia de pantalla y la revisión hexadecimal de la APK")
     try:
-        print(json.dumps(measure(args.scenario, args.hz, args.commit), indent=2))
+        data = measure(args.scenario, args.hz, args.commit, args.channel, args.apk, args.form)
+        print(json.dumps(data, indent=2, allow_nan=False))
     except (ValueError, RuntimeError, IndexError, OSError, subprocess.TimeoutExpired) as error:
         sys.exit(f"Medición incompleta. {error}")

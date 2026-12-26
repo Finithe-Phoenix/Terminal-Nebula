@@ -110,6 +110,9 @@ def wait(pattern, field="content-desc", focused=False):
                 continue
             return node
         time.sleep(.3)
+    # Only synthetic projects are used on this disposable emulator.
+    (evidence / (prefix + "timeout.png")).write_bytes(
+        subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=30))
     raise RuntimeError("No matching release UI for " + pattern)
 
 
@@ -166,6 +169,15 @@ def device():
     print("Same signer accepted. UID, folder, single write and task result preserved.", flush=True)
     enter("neb doctor", "Doctor OK")
     (evidence / (prefix + "release.png")).write_bytes(subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=30))
+    channel = "pilot" if pilot else "release"
+    report = evidence / (channel + "-metrics.json")
+    flags = ["--channel", channel, "--apk", prefix + "current.apk", "--commit", os.environ["GITHUB_SHA"]]
+    report.write_bytes(subprocess.check_output(
+        [sys.executable, "android/tools/device-metrics.py", "smoke", *flags], timeout=120))
+    result = json.loads(subprocess.check_output(
+        [sys.executable, "android/tools/check-metrics.py", "smoke", report, *flags], timeout=30))
+    require(result["emulator_reported"] and result["apk_sha256"] == record["candidate"]["apk_sha256"],
+            "Unexpected metrics target")
     logs = adb("logcat", "-b", "events", "-d", "-s", "am_anr:I", "am_crash:I")
     require(pkg + "," not in logs, "Android reported a crash or ANR")
     print("NEBULA_RELEASE_OK")

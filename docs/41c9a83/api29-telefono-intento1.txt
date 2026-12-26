@@ -1,0 +1,10 @@
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: Thread-118
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: java.lang.OutOfMemoryError: Failed to allocate a 4194320 byte allocation with 4025896 free bytes and 3931KB until OOM, target footprint 16777216, growth limit 16777216
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at java.util.Arrays.copyOf(Arrays.java:3161)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at java.io.ByteArrayOutputStream.grow(ByteArrayOutputStream.java:118)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at java.io.ByteArrayOutputStream.ensureCapacity(ByteArrayOutputStream.java:93)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at java.io.ByteArrayOutputStream.write(ByteArrayOutputStream.java:153)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at libcore.io.Streams.readFullyNoClose(Streams.java:122)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at com.android.server.updates.ConfigUpdateInstallReceiver.getAltContent(ConfigUpdateInstallReceiver.java:137)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at com.android.server.updates.ConfigUpdateInstallReceiver.access$000(ConfigUpdateInstallReceiver.java:39)
+12-26 12:23:03.178  1900  7472 E AndroidRuntime: 	at com.android.server.updates.ConfigUpdateInstallReceiver$1.run(ConfigUpdateInstallReceiver.java:65)

@@ -30,6 +30,7 @@ dir=android/app/build/outputs/apk
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   (cd "$dir/$variant" && sha256sum -c "app-$variant.apk.sha256")
 fi
+adb shell getprop dalvik.vm.heapsize | tr -d '\r' > evidence/heap.txt
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
 if [[ ${NEBULA_UPGRADE:-} == true ]]; then
   python3 android/tools/upgrade-test.py | tee evidence/upgrade.txt
@@ -71,7 +72,7 @@ if [[ $(cat evidence/api.txt) == 29 && ${NEBULA_CAPACITY:-} != true && ${NEBULA_
   exit 0
 fi
 adb install -r -t "$dir/androidTest/$variant/app-$variant-androidTest.apk"
-if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
+if [[ $(cat evidence/api.txt) -ge 33 ]]; then
   adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 fi
 if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
@@ -121,10 +122,11 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
     grep -q NEBULA_SCROLL_OK evidence/performance.txt
     python3 android/tools/latency.py evidence/performance.txt "$variant" "$GITHUB_SHA" \
       "$dir/$variant/app-$variant.apk" > evidence/latency.json
-    if [[ $variant == benchmark ]]; then exit 0; fi
-    # Separate process, only to check ADB collection on an actual Android image.
-    adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
-    python3 android/tools/device-metrics.py smoke --commit "$GITHUB_SHA" > evidence/collector-smoke.json
+    # Exercise read-only measurements outside instrumentation, including benchmark.
+    adb shell am start -W -n "$app/dev.nebula.terminal.MainActivity"
+    flags=(--channel "$variant" --apk "$dir/$variant/app-$variant.apk" --commit "$GITHUB_SHA")
+    python3 android/tools/device-metrics.py smoke "${flags[@]}" > evidence/collector-smoke.json
+    python3 android/tools/check-metrics.py smoke evidence/collector-smoke.json "${flags[@]}"
     exit 0
   fi
   adb shell settings put secure show_ime_with_hard_keyboard 1

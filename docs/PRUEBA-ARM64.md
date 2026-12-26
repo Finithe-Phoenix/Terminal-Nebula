@@ -4,7 +4,7 @@ Usa datos ficticios en un dispositivo de prueba. Conserva los proyectos de
 cualquier instalación anterior antes de cambiarla. Si la firma es incompatible,
 interrumpe la actualización. Desinstalar borra los datos privados.
 
-**Identificación.** Anota revisión, SHA-256 de la APK, modelo, versión de
+**Identificación.** Anota canal, revisión, SHA-256 de la APK firmada, modelo, versión de
 Android, parche de seguridad, modo de batería, tipo de teclado y orientación.
 Identifica teléfono o tableta. Omite números de serie, cuentas y archivos
 personales. Adjunta únicamente resultados de esta prueba. Completa una ficha
@@ -47,7 +47,7 @@ por dispositivo.
 | Salida larga | En una sola pestaña ejecutar `echo inicio-$$; seq 1 100000; echo fin-$$`. Buscar la marca inicial con el PID de la última línea. Desplazar, desconectar y volver. Confirmar la misma fila y el PID. Registrar PSS antes y después, con teclado táctil y físico | Pendiente |
 | Historial en segundo plano | Con datos de ensayo, recorrer varias páginas de salida, buscar una marca y anotar PID y posición. Enviar la app al fondo, usar otra app y volver. Registrar PSS y comprobar la marca, el desplazamiento y el PID si sigue viva la shell. Indicar si hubo aviso de memoria o interrupción del proceso | Pendiente |
 | Veinte pestañas | Con datos de ensayo abrir progresivamente 20 shells. Registrar PSS, comprobar el límite al intentar la 21, buscar con Ctrl + Mayús + K y comprobar los PID tras desconectar. Interrumpir si Android muestra avisos de memoria | Pendiente |
-| Rendimiento | Completar el [protocolo de medición](PERFORMANCE.md) con PSS, CPU, temperatura, batería, Hz y revisión. Anotar si el panel tiene refresco variable | Pendiente |
+| Rendimiento | Adjuntar informes validados del [protocolo de medición](PERFORMANCE.md#memoria-cpu-y-batería-por-adb) con PSS, CPU, temperatura, batería, Hz y revisión. Anotar si el panel tiene refresco variable | Pendiente |
 | Estabilidad de ocho horas | Completar el [diagnóstico de jornada](DOCTOR.md) y adjuntar el informe validado, anotaciones de interacción y registro de fallos | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 

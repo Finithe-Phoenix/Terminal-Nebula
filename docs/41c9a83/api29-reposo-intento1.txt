@@ -1,0 +1,5 @@
+12-26 12:22:15.449  1914  2667 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: backup-0
+12-26 12:22:15.449  1914  2667 E AndroidRuntime: java.lang.OutOfMemoryError: Failed to allocate a 16 byte allocation with 5269360 free bytes and 5697KB until OOM, target footprint 16212312, growth limit 16777216
+12-26 12:22:15.449  1914  2667 E AndroidRuntime: 	at android.os.ThreadLocalWorkSource.setUid(ThreadLocalWorkSource.java:68)
+12-26 12:22:15.449  1914  2667 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:212)
+12-26 12:22:15.449  1914  2667 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)

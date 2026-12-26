@@ -411,6 +411,8 @@ jobs:
           NEBULA_LATENCY: ${{ matrix.job == 'android-latency' }}
           NEBULA_TABLET: ${{ matrix.job == 'android-tablet' }}
         with:
+          # Android 10 system_server ran out of memory with the 16 MiB AVD default.
+          heap-size: ${{ matrix.api == 29 && '128M' || '' }}
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
@@ -422,6 +424,7 @@ jobs:
           NEBULA_BACKUP: "true"
         with:
           avd-name: restore29
+          heap-size: 128M
           api-level: 29
           arch: x86_64
           target: google_apis

@@ -348,56 +348,88 @@ de medición es lento. Un informe incompleto o incoherente falla la prueba.
 
 ## Memoria, CPU y batería por ADB
 
-El [recolector de solo lectura](../android/tools/device-metrics.py) usa
-Python 3 y ADB desde un ordenador con un único dispositivo de prueba
-seleccionado. El piloto de depuración debe estar abierto. El script no
-instala la app, envía pulsaciones ni modifica los ajustes del dispositivo.
-Registra el modelo y la versión. Omite identificadores de dispositivo,
-contenido de terminal y volcados completos.
+El [recolector de solo lectura](../android/tools/device-metrics.py) necesita
+Python 3.10+, ADB y un dispositivo seleccionado. No instala la app, envía
+pulsaciones ni modifica ajustes. Funciona con una APK individual y con
+acceso de ADB a los contadores de proceso. Si el fabricante bloquea esos
+datos, registra la limitación. No actives root ni permisos adicionales.
 
-Primero prueba el acceso durante cinco segundos. Sustituye la revisión
-de ejemplo por la de la APK instalada. Para las mediciones largas sustituye
-60 por los Hz de la pantalla. La revisión y la frecuencia son declaradas
-por el operador. Adjunta también el SHA-256 del instalador.
+Selecciona el canal instalado con `--channel`. Las opciones son `pilot`
+para la [distribución del equipo](PILOT.md), `benchmark` para las métricas
+de rendimiento, `debug` para el piloto de depuración y `release` para la
+entrega. Abre Nebula con una sola shell sin carga. Mantén la pantalla
+encendida y la terminal con el foco. Los ejemplos usan Bash desde la
+raíz del repositorio. Ajusta las variables, el modelo de uso (`phone` o
+`tablet`) y el refresco según el dispositivo. Usa la revisión de 40
+caracteres de la compilación revisada, por ejemplo la primera línea de
+`toolchain.txt` del kit de piloto. Conserva el instalador **firmado** exacto.
+El SHA-256 de una copia sin firmar será distinto.
 
-```sh
-python3 android/tools/device-metrics.py smoke --commit cc5950d > acceso.json
-python3 android/tools/device-metrics.py idle --hz 60 --commit cc5950d > reposo.json
-```
+~~~bash
+REVISION=$(head -1 primera/toolchain.txt)
+identidad=(--channel pilot --apk piloto-primero.apk --commit "$REVISION")
+equipo=(--form tablet --hz 60)
+python3 android/tools/device-metrics.py smoke "${identidad[@]}" > acceso.json
+python3 android/tools/check-metrics.py smoke acceso.json "${identidad[@]}"
+~~~
 
-Para reposo, usa una sola shell sin carga y la pantalla encendida durante
-diez minutos. El script lee la memoria y los contadores cada 30 segundos.
-La CPU se expresa como porcentaje de un núcleo para el proceso principal.
-Los procesos hijos se excluyen. Los picos de PSS corresponden a las
-muestras recogidas y pueden omitir picos breves. Un cambio de proceso
-invalida el ensayo.
+La prueba de acceso dura cinco segundos. Las demás requieren ARM64 y
+rechazan señales conocidas de emulación. El ABI, las propiedades del
+sistema y la declaración del operador no prueban por sí solos que haya
+hardware físico. Adjunta una [ficha por dispositivo](PRUEBA-ARM64.md).
+La revisión, el refresco y el formato se declaran manualmente. El
+recolector compara el SHA-256 del archivo local con el instalado al
+principio y al final. Registra modelo, versión y SoC si está disponible.
+Omite números de serie, rutas privadas, contenido de terminal y volcados.
+Usa carpetas distintas para cada equipo y ejecución.
 
-Para comparar consumo, conecta ADB por una red de prueba de confianza,
-desconecta la alimentación externa y realiza dos mediciones de 30 minutos
-en el mismo dispositivo. Mantén iguales brillo, red, refresco, modo de
-energía y orientación. Espera a que el dispositivo vuelva a una temperatura
-inicial comparable. Primero deja la shell en reposo. En el segundo ensayo
-inicia la carga de ejemplo en Nebula inmediatamente antes de medir.
+~~~bash
+python3 android/tools/device-metrics.py idle "${identidad[@]}" "${equipo[@]}" > reposo.json
+python3 android/tools/check-metrics.py idle reposo.json "${identidad[@]}"
+~~~
 
-```sh
-python3 android/tools/device-metrics.py energy-idle --hz 60 --commit cc5950d > bateria-reposo.json
-python3 android/tools/device-metrics.py energy-load --hz 60 --commit cc5950d > bateria-carga.json
-```
+En diez minutos se toman 21 muestras. La CPU se expresa como porcentaje
+de un núcleo en el proceso principal. Se excluyen los procesos hijos.
+Los picos de PSS pueden omitir picos breves. El [verificador sin conexión](../android/tools/check-metrics.py)
+recalcula los resultados, comprueba el intervalo de 30 segundos con hasta
+10 segundos de retraso y evalúa el objetivo provisional de menos de 60 MiB
+y menos del 1 % de CPU. Un resultado `below_idle_budget: false` identifica
+una desviación que se debe conservar.
 
-Carga sintética para ejecutar en la terminal de Nebula. Usa Ctrl+C al
-terminar la medición.
+### Energía
 
-```sh
+Usa ADB inalámbrico en una red de prueba de confianza, sin alimentación
+externa. Haz dos ensayos de 30 minutos en el mismo dispositivo con igual
+brillo, red, modo de energía, orientación y refresco. Empieza en reposo.
+
+~~~bash
+python3 android/tools/device-metrics.py energy-idle "${identidad[@]}" "${equipo[@]}" > bateria-reposo.json
+~~~
+
+Deja que la batería vuelva a una temperatura inicial comparable. Para
+la segunda serie inicia esta carga en Nebula justo antes de medir y
+detenla con Ctrl+C al terminar.
+
+~~~sh
 while true; do seq 1 1000; sleep 1; done
-```
+~~~
 
-La descarga en microamperios hora corresponde al dispositivo entero,
-incluidos pantalla y red. La temperatura corresponde a la batería.
-La lectura depende de los contadores que exponga Android. Un resultado
-nulo indica una medición sin resolución suficiente o no disponible.
-Solo `smoke` admite emulación. Para la candidata hará falta repetir las
-mediciones en una compilación de rendimiento y verificar el hardware
-mediante el [protocolo físico](PRUEBA-ARM64.md).
+Desde el ordenador ejecuta
+
+~~~bash
+python3 android/tools/device-metrics.py energy-load "${identidad[@]}" "${equipo[@]}" > bateria-carga.json
+python3 android/tools/check-metrics.py energy bateria-reposo.json --load bateria-carga.json "${identidad[@]}"
+~~~
+
+El verificador exige 61 muestras por serie, el mismo perfil y una
+diferencia inicial de hasta 2 °C como criterio provisional de comparación.
+Rechaza contadores de carga que aumenten o sin resolución suficiente.
+La tasa adicional en µAh por hora es la diferencia entre las tasas
+observadas del dispositivo entero, incluidos pantalla y red. Puede ser
+negativa por variación entre ensayos. La temperatura es la de la batería.
+Confirma manualmente que se mantuvieron la carga, el mismo equipo físico
+y las condiciones de pantalla y red. Los informes JSON permiten comprobar
+la coherencia de los datos y no certifican su origen.
 
 ## Verificación de herramientas en Linux ARM64
 

@@ -1,0 +1,20 @@
+{
+  "revision": "41c9a83d5be5c10a24e19261d1b42860dc16293c",
+  "revision_source": "Actions and toolchain.txt",
+  "gradle_vcs": "generate_error_reason: NO_SUPPORTED_VCS_FOUND",
+  "package": "dev.nebula.terminal.pilot",
+  "permissions": [
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS"
+  ],
+  "entries": 658,
+  "matching_native": 102,
+  "matching_assets": 540,
+  "differences_from_release": [
+    "classes.dex",
+    "AndroidManifest.xml",
+    "resources.arsc"
+  ]
+}

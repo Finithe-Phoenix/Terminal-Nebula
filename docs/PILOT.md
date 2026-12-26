@@ -93,6 +93,9 @@ versión. Sigue la [guía de actualización](UPDATES.md) y verifica en un
 dispositivo de ensayo el directorio, una tarea anterior y un archivo que
 solo se haya escrito una vez antes de ampliar el despliegue.
 
+El [protocolo de rendimiento](PERFORMANCE.md#memoria-cpu-y-batería-por-adb)
+usa el instalador firmado para identificar los informes del canal piloto.
+
 ## Qué ensaya Actions
 
 El trabajo `release-check` compara dos compilaciones, usa certificados
@@ -100,5 +103,6 @@ efímeros y ejecuta la herramienta local. La base de prueba usa el código
 13 con el sufijo del nuevo canal añadido en el runner. Es una simulación
 de una versión previa. Android 15 x86_64 debe admitir ambas aplicaciones
 con UID distintos, rechazar otro firmante y mantener los datos al actualizar.
+El [ensayo de 0.4.19](41c9a83/README.md) pasó en emulación.
 El certificado de ese ensayo solo sirve como evidencia. Quedan pendientes
 la firma del equipo y las pruebas físicas ARM64.
