@@ -1,0 +1,44 @@
+{
+  "protocol": "nebula-android-metrics-v2",
+  "scenario": "smoke",
+  "commit_reported": "b7ed3be5165c9499d4f36e14a75fea34169536fe",
+  "package": "dev.nebula.terminal.benchmark",
+  "version": "0.4.20-layout",
+  "version_code": 29,
+  "apk_sha256": "1b62bddc095ad6a47a18a9a201116cd3c1afbb2345b4faa9e99e0fa7e9fd2156",
+  "abi": "x86_64",
+  "emulator_reported": true,
+  "form_reported": null,
+  "refresh_hz_reported": null,
+  "ticks_per_second": 100,
+  "android": "15",
+  "model": "sdk_gphone64_x86_64",
+  "soc": "ranchu",
+  "samples": [
+    {
+      "seconds": 0.0,
+      "cpu_ticks": 54,
+      "pss_kib": 23457,
+      "powered": true,
+      "battery_c": 25.0,
+      "percent": 100,
+      "remaining_uah": 10000
+    },
+    {
+      "seconds": 5.1766,
+      "cpu_ticks": 61,
+      "pss_kib": 30304,
+      "powered": true,
+      "battery_c": 25.0,
+      "percent": 100,
+      "remaining_uah": 10000
+    }
+  ],
+  "summary": {
+    "elapsed_s": 5.177,
+    "process_cpu_percent_one_core": 1.3522,
+    "process_peak_pss_kib": 30304,
+    "process_last_pss_kib": 30304,
+    "device_discharge_uah": null
+  }
+}

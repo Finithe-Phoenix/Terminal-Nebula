@@ -92,15 +92,18 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
     if [[ ${NEBULA_HISTORY:-} == true ]]; then
       adb shell am instrument -w -e capacity history "$probe" | tee evidence/history.txt
       grep -q NEBULA_LONG_HISTORY_OK evidence/history.txt
+      grep -q NEBULA_DAMAGED_DB_PRESERVED evidence/history.txt
       adb exec-out run-as dev.nebula.terminal.debug cat cache/match.png > evidence/match.png
       exit 0
     fi
     adb shell am instrument -w -e capacity create "$probe" | tee evidence/twenty.txt
     grep -q NEBULA_CAPACITY_OK evidence/twenty.txt
+    grep -q NEBULA_DAMAGED_DB_PRESERVED evidence/twenty.txt
     adb exec-out run-as dev.nebula.terminal.debug cat cache/switcher.png > evidence/switcher.png
     adb shell am force-stop dev.nebula.terminal.debug
     adb shell am instrument -w -e capacity restore "$probe" | tee evidence/restore.txt
     grep -q NEBULA_RESTORE_20_OK evidence/restore.txt
+    grep -q NEBULA_DAMAGED_DB_PRESERVED evidence/restore.txt
     exit 0
   fi
   if [[ ${NEBULA_PERF:-} == true ]]; then

@@ -36,7 +36,7 @@ internal data class Entry(val id: Long, val result: CommandResult, val favorite:
 
 /** Access only from the service's serial storage executor. No PTY output column. */
 internal class CommandLog(context: Context, name: String = "commands.db") :
-    SQLiteOpenHelper(context, name, null, 1) {
+    SQLiteOpenHelper(context, name, null, 1, preserveDatabase) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE commands(
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -55,6 +55,23 @@ información sobre proyectos. El almacenamiento es privado de la app y no
 añade cifrado propio. Las herramientas que use la shell pueden escribir sus
 propios archivos. No guardes credenciales reales en una APK de depuración.
 
+## Si se daña una base local de Android
+
+Para la disposición y el historial de comandos, Nebula sustituye el
+manejador de corrupción de SQLite que puede eliminar la base afectada.
+Si Android detecta corrupción, la operación falla y se avisa al usuario.
+Cuando falla la lectura inicial de pestañas, las sesiones nuevas quedan
+en modo temporal. No se guarda su disposición encima de la anterior.
+Un fallo del historial no impide utilizar la shell.
+
+Ante un aviso guarda el trabajo en otra ubicación de confianza. Conserva
+la instalación, exporta los proyectos que sigan accesibles y verifica
+una [copia externa](BACKUPS.md). Evita borrar datos o desinstalar.
+Conservar el archivo da margen para diagnosticarlo. La medida no repara
+una base dañada, no garantiza recuperar cada fila ni sustituye una copia.
+El historial y la base de disposición quedan fuera de la exportación
+de archivos. La base de tareas de la CLI tiene su propio mecanismo.
+
 ## Migración de tareas de la CLI
 
 La primera operación de tareas abre `$NEBULA_HOME/sessions/tasks.sqlite3`.
@@ -98,6 +115,11 @@ antes de repetirlo.
   de SQLite. Acepta como argumento la ruta de la CLI compilada en Linux.
 - `bash tests/jni.sh` tras la compilación de release comprueba el directorio
   del hijo, la apertura desde una subcarpeta y el rechazo de una ruta externa.
+- En Android 10 y 15 la instrumentación crea dos bases de prueba con
+  nombres aleatorios, escribe datos, cierra los archivos y altera su cabecera.
+  Exige errores de lectura y escritura y compara todos los bytes después
+  de cada operación. Al final restaura los archivos de ensayo desde las
+  copias intactas y comprueba los registros originales.
 - La instrumentación Android provoca un conflicto de unicidad y comprueba
   que los datos previos sobreviven. Los emuladores desechables prueban la
   recuperación con carpetas distintas, selección, salida 17, un directorio

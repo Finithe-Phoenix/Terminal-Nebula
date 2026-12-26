@@ -174,8 +174,16 @@ ordena las escrituras y los cierres. La consulta de pestañas guardadas
 siempre espera a que exista el servicio. Si falla la apertura o la
 lectura, las nuevas sesiones quedan temporales y se preserva la base.
 La variante de medición permite alternar los modos. El piloto solicita
-la apertura anticipada. En un regreso con el servicio vivo se reutiliza
-el mismo estado.
+la apertura anticipada en 0.4.20. En un regreso con el servicio vivo se
+reutiliza el mismo estado.
+
+Después de [240 aperturas](b7ed3be/README.md), 0.4.21 vuelve a abrir
+la base con el servicio. El protocolo `layout-open-v2` añade la marca
+`loaded_ns` cuando el hilo de trabajo termina de leer la disposición y
+la preferencia antigua. `service_to_loaded` abarca el intervalo desde la
+creación del servicio hasta esa marca. `loaded_to_delivery` mide hasta
+que se recibe el resultado en el hilo de interfaz, incluida la espera
+en la cola. Se comparan los mismos modos en la variante de medición.
 
 El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
 CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba

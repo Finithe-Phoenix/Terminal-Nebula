@@ -1,0 +1,188 @@
+{
+  "protocol": "emulator-idle-v1",
+  "commit": "b7ed3be5165c9499d4f36e14a75fea34169536fe",
+  "api": 35,
+  "abi": "x86_64",
+  "apk_sha256": "937114a2d0bc110062813faf0cc3facaa8ad095b99e655b113c9d8f38404260b",
+  "ticks_per_second": 100,
+  "samples": [
+    {
+      "app_start": 3615,
+      "app_ticks": 117,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 34622,
+      "elapsed_ms": 0
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 121,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 26568,
+      "elapsed_ms": 30030
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 124,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38402,
+      "elapsed_ms": 60010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 125,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38401,
+      "elapsed_ms": 90010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 127,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38399,
+      "elapsed_ms": 120010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 129,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38381,
+      "elapsed_ms": 150020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 131,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38381,
+      "elapsed_ms": 180010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 132,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38385,
+      "elapsed_ms": 210020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 135,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38381,
+      "elapsed_ms": 240010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 136,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38381,
+      "elapsed_ms": 270010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 138,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38378,
+      "elapsed_ms": 300010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 139,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38381,
+      "elapsed_ms": 330010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 141,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38377,
+      "elapsed_ms": 360020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 143,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38368,
+      "elapsed_ms": 390020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 144,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38368,
+      "elapsed_ms": 420020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 146,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38372,
+      "elapsed_ms": 450010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 147,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38372,
+      "elapsed_ms": 480010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 149,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38482,
+      "elapsed_ms": 510020
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 151,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38527,
+      "elapsed_ms": 540010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 153,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 38482,
+      "elapsed_ms": 570010
+    },
+    {
+      "app_start": 3615,
+      "app_ticks": 155,
+      "shell_start": 3747,
+      "shell_ticks": 0,
+      "pss_kib": 39511,
+      "elapsed_ms": 600010
+    }
+  ],
+  "summary": {
+    "seconds": 600.01,
+    "samples": 21,
+    "app_peak_pss_kib": 39511,
+    "app_last_pss_kib": 39511,
+    "app_cpu_percent": 0.0633,
+    "shell_cpu_percent": 0.0,
+    "app_below_budget": true
+  },
+  "resumed": true
+}

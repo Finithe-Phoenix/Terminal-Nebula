@@ -87,7 +87,11 @@ def layout_timing(sample, start, ready, layout):
             raise ValueError("Unexpected layout read during reattachment")
         return row
     mode, *times = layout
-    service, opening, opened, delivered = map(int, times)
+    service, opening, opened, *extra, delivered = map(int, times)
+    if extra:
+        if len(extra) != 1 or not max(service, opened) <= extra[0] <= delivered:
+            raise ValueError("Invalid storage completion timestamp")
+        row["loaded_ns"] = extra[0]
     if (mode != str(row["early"]).lower()
             or not row["created_ns"] <= opening <= opened <= delivered <= row["seen_ns"]
             or not row["created_ns"] <= service <= delivered
@@ -102,7 +106,7 @@ def launch(sample, early):
         "--ez", "early", str(early).lower())
     start = log(rf"^start {sample} (\d+)$")
     ready = log(rf"^ready {sample} (\d+) (true|false) ([14])" + r" (\d+)" * 8 + "$")
-    layout = None if sample % 2 else log(rf"^layout {sample} (true|false)" + r" (\d+)" * 4 + "$")
+    layout = None if sample % 2 else log(rf"^layout {sample} (true|false)" + r" (\d+)" * 5 + "$")
     row = layout_timing(sample, start, ready, layout)
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
@@ -164,7 +168,11 @@ def layout_summary(rows):
     return stages(rows, True)
 
 
-def stages(rows, layout):
+def storage_summary(rows):
+    return stages(rows, True, timed_storage=True)
+
+
+def stages(rows, layout, *, timed_storage=False):
     if len(rows) != PAIRS * 2:
         raise ValueError("Incomplete sequence")
     for i, row in enumerate(rows):
@@ -174,8 +182,14 @@ def stages(rows, layout):
                                     "seen_ns", "focus_ns", "prompt_ns", "commit_ns")]
         ready = [row["app_pid"], str(row["hot"]).lower(), row["allocated"], *fields]
         if layout:
-            opening = None if i % 2 else [str(row["early"]).lower(), row["service_ns"],
-                       row["opening_ns"], row["opened_ns"], row["delivered_ns"]]
+            opening = None
+            if not i % 2:
+                opening = [str(row["early"]).lower(), row["service_ns"], row["opening_ns"], row["opened_ns"]]
+                if timed_storage:
+                    if "loaded_ns" not in row:
+                        raise ValueError("Missing storage completion timestamp")
+                    opening.append(row["loaded_ns"])
+                opening.append(row["delivered_ns"])
             expected = layout_timing(i, row["start_ns"], ready, opening)
         else:
             expected = panel_timing(i, row["start_ns"], ready)
@@ -201,6 +215,9 @@ def stages(rows, layout):
                 if layout:
                     data["database_open"] = distribution(r["opened_ns"] - r["opening_ns"] for r in cell)
                     data["service_wait"] = distribution(r["delivered_ns"] - r["service_ns"] for r in cell)
+                    if timed_storage:
+                        data["service_to_loaded"] = distribution(r["loaded_ns"] - r["service_ns"] for r in cell)
+                        data["loaded_to_delivery"] = distribution(r["delivered_ns"] - r["loaded_ns"] for r in cell)
                     data["open_before_service"] = sum(r["opened_ns"] <= r["service_ns"] for r in cell)
             result[name] = data
     return result
@@ -209,7 +226,7 @@ def stages(rows, layout):
 def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
     analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
-               "layout-open-v1": layout_summary}.get(record.get("protocol"))
+               "layout-open-v1": layout_summary, "layout-open-v2": storage_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -229,7 +246,7 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="layout-open-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="layout-open-v2", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
@@ -244,7 +261,7 @@ def run():
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = layout_summary(records)
+    result["summary"] = storage_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

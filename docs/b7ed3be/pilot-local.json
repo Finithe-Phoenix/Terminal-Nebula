@@ -1,0 +1,44 @@
+{
+  "candidate": {
+    "package": "dev.nebula.terminal.pilot",
+    "version_code": 29,
+    "version_name": "0.4.20-layout",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": false,
+    "certificate_sha256": "4f9319af82f6ca0c3a366de694aa7a6e47d1c20cac65a6cbda0f40604928beb4",
+    "apk_sha256": "9377483508cc3684124b29c8be1b8aae167932a428b12a7c50136014676fdb02",
+    "unsigned_sha256": "b30b5c7109acac9e94d04b9e6c7d2efa4f964d89eca2d741c4bd8edde44fd40e",
+    "permissions": [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.INTERNET",
+      "android.permission.POST_NOTIFICATIONS"
+    ],
+    "unchanged_entries": 658
+  },
+  "unsigned_sha256": "b30b5c7109acac9e94d04b9e6c7d2efa4f964d89eca2d741c4bd8edde44fd40e",
+  "permissions": [
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS"
+  ],
+  "baseline": {
+    "package": "dev.nebula.terminal.pilot",
+    "version_code": 13,
+    "version_name": "0.4.4-backup",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": false,
+    "certificate_sha256": "4f9319af82f6ca0c3a366de694aa7a6e47d1c20cac65a6cbda0f40604928beb4",
+    "apk_sha256": "bed5865bd97011cff626aa16933ac8147ecf8738409f32f28687cf721d9c64ce"
+  },
+  "status": "signed"
+}

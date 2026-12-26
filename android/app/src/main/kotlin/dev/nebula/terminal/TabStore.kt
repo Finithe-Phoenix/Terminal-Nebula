@@ -1,10 +1,19 @@
 package dev.nebula.terminal
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 import java.io.IOException
+
+// The platform's default corruption handler deletes the affected database.
+// Abort instead. Let the service warn the user, with no reset or retry as
+// an empty database and no filename, SQL or history in the error message.
+internal val preserveDatabase = DatabaseErrorHandler {
+    throw SQLiteDatabaseCorruptException("No se puede abrir la base de Nebula")
+}
 
 /** Null result means interrupted on the next cold start, never a live process. */
 internal data class SavedTab(
@@ -24,7 +33,7 @@ internal data class SavedTab(
 }
 
 internal class TabStore(context: Context, name: String = "layout.db") :
-    SQLiteOpenHelper(context, name, null, 3) {
+    SQLiteOpenHelper(context, name, null, 3, preserveDatabase) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE tabs(

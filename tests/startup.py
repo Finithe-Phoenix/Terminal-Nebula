@@ -128,6 +128,21 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload, protocol="layout-open-v1", samples=layout, summary=by_layout)))
     assert probe["review"](report, apk, "abc") == by_layout
     print("Layout startup OK: one surface, service/early/early/service, database order, focus and PTY")
+    storage = [r if r["hot"] else dict(r, loaded_ns=max(r["opened_ns"], r["service_ns"])) for r in layout]
+    stats2 = probe["storage_summary"](storage)
+    assert stats2["service_cold"]["service_to_loaded"]["median_ms"] == 1e-6
+    assert stats2["service_cold"]["loaded_to_delivery"]["median_ms"] == 1e-6
+    assert stats2["early_cold"]["loaded_to_delivery"]["median_ms"] == 0
+    assert "loaded_to_delivery" not in stats2["early_hot"]
+    rejects(analyze, storage)
+    rejects(probe["storage_summary"], layout)
+    for index, value in ((0, 0), (1, 1), (2, storage[2]["service_ns"]-1), (4, storage[4]["delivered_ns"]+1)):
+        invalid = storage.copy()
+        invalid[index] = dict(invalid[index], loaded_ns=value)
+        rejects(probe["storage_summary"], invalid)
+    report.write_text(json.dumps(dict(payload,protocol="layout-open-v2",samples=storage,summary=stats2)))
+    assert probe["review"](report, apk, "abc") == stats2
+    print("Storage completion OK: separates background work from main thread delivery")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 

@@ -63,6 +63,44 @@ class InputProbe : Instrumentation() {
         return null
     }
 
+    // Only touch new, randomly named test databases. Damage the SQLite
+    // signature after a clean close, then check each failed operation.
+    private fun damagedStorage() {
+        val row = SavedTab(3, true, "demo", 25, 80, null)
+        val result = CommandResult(42, 11, 17, 0, "demo", "echo test")
+        for (layout in listOf(true, false)) {
+            val name = "damaged-" + java.util.UUID.randomUUID() + ".db"
+            val file = targetContext.getDatabasePath(name)
+            check(!file.exists())
+            fun write() {
+                if (layout) TabStore(targetContext, name).use { it.save(listOf(row)) }
+                else CommandLog(targetContext, name).use { it.append(TabMode.RECORDED, result) }
+            }
+            fun read() {
+                if (layout) TabStore(targetContext, name).use { check(it.read() == listOf(row)) }
+                else CommandLog(targetContext, name).use { check(it.entries().single().result == result) }
+            }
+            try {
+                write()
+                read()
+                val clean = file.readBytes()
+                check(clean.size >= 512 && clean[0] == 'S'.code.toByte())
+                val damaged = clean.clone().also { it[0] = 0 }
+                file.writeBytes(damaged)
+                for (operation in listOf(::read, ::write)) {
+                    val failure = runCatching { operation() }.exceptionOrNull()
+                    check(failure is android.database.sqlite.SQLiteException)
+                    check(file.isFile && file.readBytes().contentEquals(damaged))
+                }
+                // Only this fixture has a known-good image.
+                file.writeBytes(clean)
+                read()
+            } finally {
+                targetContext.deleteDatabase(name)
+            }
+        }
+    }
+
     private fun checkStorage() {
         val old = "legacy-layout.db"
         targetContext.deleteDatabase(old)
@@ -695,7 +733,8 @@ class InputProbe : Instrumentation() {
         capacity?.let { phase ->
             val result = runCatching {
                 checkStorage()
-                "NEBULA_LAYOUT_V3_OK\n" + CapacityProbe(this).run(phase)
+                damagedStorage()
+                "NEBULA_LAYOUT_V3_OK\nNEBULA_DAMAGED_DB_PRESERVED tabs history read write\n" + CapacityProbe(this).run(phase)
             }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                 Bundle().apply { putString("stream", result.getOrElse { it.stackTraceToString() }) })

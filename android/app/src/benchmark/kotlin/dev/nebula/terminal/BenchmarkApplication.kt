@@ -11,16 +11,16 @@ import android.view.ViewTreeObserver
 
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
-    private var early = true
+    private var early = false
     internal override val prepareLayout get() = early
     private var measured = false
 
-    internal override fun layoutReady(early: Boolean, service: Long, opening: Long, opened: Long) {
+    internal override fun layoutReady(early: Boolean, service: Long, opening: Long, opened: Long, loaded: Long) {
         if (sample < 0) return
         val delivered = SystemClock.elapsedRealtimeNanos()
         check(early == prepareLayout && !measured)
         measured = true
-        Log.i("NebLaunch", "layout $sample $early $service $opening $opened $delivered")
+        Log.i("NebLaunch", "layout $sample $early $service $opening $opened $loaded $delivered")
     }
     private var startedAt = 0L
     private var sample = -1
@@ -38,7 +38,7 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
     override fun onActivityPreCreated(activity: Activity, state: Bundle?) {
         if (activity !is MainActivity) return
         createdAt = SystemClock.elapsedRealtimeNanos()
-        early = activity.intent.getBooleanExtra("early", true)
+        early = activity.intent.getBooleanExtra("early", false)
         sample = activity.intent.getIntExtra("sample", -1)
         main = activity
     }

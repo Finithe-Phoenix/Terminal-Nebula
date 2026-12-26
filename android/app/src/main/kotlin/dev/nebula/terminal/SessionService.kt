@@ -91,10 +91,11 @@ internal class SessionService : Service() {
                 database.read()
             }
             val legacy = state.getInt("live", 0).coerceIn(0, MAX_TABS)
+            val loaded = SystemClock.elapsedRealtimeNanos()
             main.post {
                 if (disposed) return@post
                 (application as NebulaApplication).layoutReady(
-                    opening.early, serviceAt, opening.begin, opening.end)
+                    opening.early, serviceAt, opening.begin, opening.end, loaded)
                 saved = result.getOrDefault(emptyList())
                 layoutAvailable = result.isSuccess
                 if (!layoutAvailable) {
