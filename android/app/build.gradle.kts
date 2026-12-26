@@ -12,8 +12,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.4.9-startup"
+        versionCode = 19
+        versionName = "0.4.10-search"
     }
 
     packaging {

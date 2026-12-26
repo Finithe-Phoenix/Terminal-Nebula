@@ -194,6 +194,16 @@ impl Grid {
         self.origin_mode = self.saved_origin_mode;
     }
 
+    pub fn physical_row(&self, index: usize) -> Option<&crate::row::Row> {
+        if let Some(s) = &self.scrollback {
+            if index < s.rows.len() {
+                return s.rows.get(index);
+            }
+            return self.rows.get(index - s.rows.len());
+        }
+        self.rows.get(index)
+    }
+
     pub fn visible_rows(&self) -> impl Iterator<Item = &crate::row::Row> {
         self.scrollback
             .as_ref()

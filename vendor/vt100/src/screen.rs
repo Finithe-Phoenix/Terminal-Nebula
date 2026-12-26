@@ -157,6 +157,19 @@ impl Screen {
         self.grid().scrollback_len()
     }
 
+    /// Replaces `out` with one physical row, counting from the oldest
+    /// retained row through the live screen, independent of scroll offset.
+    /// Uses the same column clipping and plain text as [`Self::rows`].
+    /// Returns false and clears `out` for an out-of-range index.
+    pub fn read_physical_row(&self, index: usize, out: &mut String) -> bool {
+        out.clear();
+        let Some(row) = self.grid().physical_row(index) else {
+            return false;
+        };
+        row.write_contents(out, 0, self.size().1.get(), false);
+        true
+    }
+
     /// Returns the maximum capacity of the scrollback.
     #[must_use]
     pub fn scrollback_capacity(&self) -> usize {
@@ -668,6 +681,17 @@ impl Screen {
     #[must_use]
     pub fn cell(&self, row: u16, col: u16) -> Option<&crate::Cell> {
         self.grid().visible_cell(crate::grid::Pos { row, col })
+    }
+
+    /// Iterates over the visible columns of a single row without
+    /// resolving its scrollback position again for every cell.
+    pub fn cells_in_row(
+        &self,
+        row: u16,
+    ) -> impl Iterator<Item = (u16, &crate::Cell)> {
+        let source = self.grid().visible_row(row);
+        (0..self.size().1.get())
+            .map_while(move |col| Some((col, source?.get(col)?)))
     }
 
     /// Returns whether the text in row `row` should wrap to the next line.

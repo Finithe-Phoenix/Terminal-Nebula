@@ -25,7 +25,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
     private lateinit var app: Activity
     private val view get() = app.currentFocus as TerminalView
     private val results = StringBuilder()
-    private data class Timing(val ns: Long, val recorded: Int)
+    private data class Timing(val ns: Long, val preDrawNs: Long, val recorded: Int)
     private val series = linkedMapOf<String, MutableList<Timing>>()
 
     private fun ui(block: () -> Unit) = runner.runOnMainSync(block)
@@ -55,9 +55,11 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         val committed = CountDownLatch(1)
         var start = 0L
         var elapsed = 0L
+        var preDraw = 0L
         val listener = object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (app.currentFocus is TerminalView && match()) {
+                    preDraw = System.nanoTime() - start
                     val tree = app.window.decorView.viewTreeObserver
                     tree.removeOnPreDrawListener(this)
                     tree.registerFrameCommitCallback {
@@ -79,7 +81,8 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
         var count = 0
         ui { count = view.recordedRuns }
-        return Timing(elapsed, count)
+        check(preDraw in 1..elapsed)
+        return Timing(elapsed, preDraw, count)
     }
 
     private fun capture(): Bitmap {
@@ -249,6 +252,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
                 results.appendLine("$name n=32 median_ns=$median p95_ns=$p95 recorded_runs=" +
                     samples.sumOf { it.recorded })
                 results.appendLine(name + "_ns=" + samples.joinToString(",") { it.ns.toString() })
+                results.appendLine(name + "_predraw_ns=" + samples.joinToString(",") { it.preDrawNs.toString() })
             }
             check(series.getValue("echo_cached").sumOf { it.recorded } <
                 series.getValue("echo_direct").sumOf { it.recorded }) { "No reduction in recorded runs" }

@@ -88,6 +88,13 @@ pasó de 236 494 a 239 070 KiB. Es el proceso completo con sus asignaciones
 previas. Estos datos no aíslan el coste del archivo de texto en memoria
 ni determinan la latencia percibida en Android.
 
+## Lectura sin desplazar la pantalla
+
+El [ensayo de la primera búsqueda](search-linux/README.md) mide cuánto
+crece la memoria al buscar la primera fila tras una ráfaga de 100 000
+líneas. También mide búsquedas concurrentes en veinte PTY. Los datos
+anteriores siguen disponibles como referencia histórica.
+
 ## Lo que falta para cerrar H18
 
 Medir en una APK de rendimiento sin depurador. Registrar el tiempo desde

@@ -61,6 +61,37 @@ public final class HostBench {
         System.out.println(name + "_ns=" + Arrays.toString(ns));
     }
 
+    private static long pssKiB() throws java.io.IOException {
+        String entry = Files.readAllLines(Path.of("/proc/self/smaps_rollup")).stream()
+            .filter(row -> row.startsWith("Pss:")).findFirst().orElseThrow();
+        return Long.parseLong(entry.split("\\s+")[1]);
+    }
+
+    // Separate JVM per sample. Take both readings before decoding the search
+    // frame in Java so the first search can be compared across Rust builds.
+    private void searchMemory(String dir) throws java.io.IOException {
+        try {
+            start(dir);
+            expect("k=synthetic; echo start-$k; seq 1 100000; echo end-$k\r",
+                "45:100000\n46:end-synthetic\n47:nebula $ ");
+            pssKiB();
+            var before = pssKiB();
+            long start = System.nanoTime();
+            var frame = bridge.search("start-synthetic", true);
+            long elapsed = System.nanoTime() - start;
+            long after = pssKiB();
+            if (frame == null || !decode(frame).startsWith("0:start-synthetic\n1:1\n2:2\n") || offset < 99000)
+                throw new AssertionError("First search failed");
+            if (bridge.search("does-not-exist", false) != null)
+                throw new AssertionError("Unexpected match");
+            var next = bridge.step(EMPTY, ROWS, COLS, -1, -1);
+            if (next == null || !decode(next).startsWith("0:1\n1:2\n"))
+                throw new AssertionError("Miss changed viewport");
+            System.out.printf("before_kib=%d after_kib=%d delta_kib=%d search_ns=%d%n",
+                before, after, after - before, elapsed);
+        } finally { bridge.close(); }
+    }
+
     private static void simultaneous(String dir) throws Exception {
         final int count = 20;
         var pool = Executors.newFixedThreadPool(count);
@@ -68,10 +99,9 @@ public final class HostBench {
         var barrier = new CyclicBarrier(count, () -> {
             if (ProcessHandle.current().children().count() != count) throw new AssertionError("Expected 20 PTYs");
             try {
-                var status = Files.readAllLines(Path.of("/proc/self/smaps_rollup"));
-                var pss = status.stream().filter(row -> row.startsWith("Pss:")).findFirst().orElseThrow();
-                System.out.println((stage.getAndIncrement() == 0 ? "twenty_idle" : "twenty_loaded") +
-                    "_jvm_pss_kib=" + pss.split("\\s+")[1]);
+                long pss = pssKiB();
+                System.out.println(List.of("twenty_idle", "twenty_loaded", "twenty_searched").get(stage.getAndIncrement()) +
+                    "_jvm_pss_kib=" + pss);
             } catch (java.io.IOException unavailable) {
                 System.out.println("Linux PSS unavailable");
             }
@@ -92,6 +122,13 @@ public final class HostBench {
                         if (screen == null || !shell.decode(screen).startsWith("0:18955\n") || shell.offset != 1000)
                             throw new AssertionError("Scrollback mismatch in tab " + tab);
                         barrier.await(30, TimeUnit.SECONDS);
+                        if (shell.bridge.search("unknown-absent", true) != null)
+                            throw new AssertionError("False match in tab " + tab);
+                        var match = shell.bridge.search("ready-" + tab + "-ok", true);
+                        if (match == null || !shell.decode(match).startsWith("0:ready-" + tab + "-ok\n")
+                                || shell.offset < 19000)
+                            throw new AssertionError("Missing independent match in tab " + tab);
+                        barrier.await(30, TimeUnit.SECONDS);
                         shell.expect("echo resumed-$TAB-ok\r","resumed-"+tab+"-ok");
                         if (shell.offset != 0) throw new AssertionError("Did not return to live output");
                     } finally {
@@ -106,7 +143,7 @@ public final class HostBench {
             pool.awaitTermination(20, TimeUnit.SECONDS);
         }
         if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("Remaining children");
-        System.out.println("concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 remaining_children=0");
+        System.out.println("concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 independent_searches=20 remaining_children=0");
     }
 
     private void benchmark(String dir) {
@@ -163,6 +200,10 @@ public final class HostBench {
             System.getProperty("os.name"), System.getProperty("os.arch"), ROWS, COLS);
         Path temp = Files.createTempDirectory("nebula-perf");
         try {
+            if (Arrays.equals(args, new String[]{"--search-memory"})) {
+                new HostBench().searchMemory(temp.toString());
+                return;
+            }
             new HostBench().benchmark(temp.toString());
             simultaneous(temp.toString());
         } finally { Files.delete(temp); }

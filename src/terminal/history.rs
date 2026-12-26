@@ -149,13 +149,16 @@ impl History {
     pub(super) fn scroll(parser: &mut Parser, delta: Option<i32>) -> bool {
         let (screen, history) = parser.screen_and_callbacks_mut();
         let old = history.offset(screen);
+        if old == 0 && delta.is_none() && history.selected.is_none() {
+            return false;
+        }
         let target = delta.map_or(0, |d| old.saturating_add_signed(d as isize));
         history.seek(screen, target);
         history.selected.take().is_some() || old != history.offset(screen)
     }
 
-    // Temporary viewport reads are restricted to the recent styled region.
-    // Search older pages in place, one physical row at a time, wrapping once.
+    // Only a hit may move the viewport. A miss must not expand 2,000
+    // compact vt100 rows into full-width arrays of styled cells.
     pub(super) fn find(parser: &mut Parser, query: &str, older: bool) -> bool {
         let (screen, history) = parser.screen_and_callbacks_mut();
         if !history.enabled
@@ -166,21 +169,19 @@ impl History {
         {
             return false;
         }
-        let (height, width) = screen.size();
-        let height = usize::from(height.get());
-        let previous = screen.scrollback();
-        let mut offset = screen.scrollback_len();
-        let back = history.len() + offset;
-        let count = back + height;
-        let mut recent = Vec::with_capacity(offset + height);
-        while offset > 0 {
-            screen.set_scrollback(offset);
-            recent.extend(screen.rows(0, width.get()).take(offset.min(height)));
-            offset = offset.saturating_sub(height);
-        }
-        screen.set_scrollback(0);
-        recent.extend(screen.rows(0, width.get()));
-        let start = match &history.selected {
+        let Some(distance) = history.locate(screen, query, older) else {
+            return false;
+        };
+        history.seek(screen, distance.max(0) as usize);
+        history.selected = Some((query.to_owned(), distance));
+        true
+    }
+
+    fn locate(&self, screen: &vt100::Screen, query: &str, older: bool) -> Option<isize> {
+        let back = self.len() + screen.scrollback_len();
+        let count = back + usize::from(screen.size().0.get());
+        let mut recent = String::new();
+        let start = match &self.selected {
             Some((last, d)) if last == query => {
                 let index = (back as isize - d) as usize;
                 if older { index + count - 1 } else { index + 1 }
@@ -195,19 +196,19 @@ impl History {
         };
         for n in 0..count {
             let i = if older { start + count - n } else { start + n } % count;
-            let text = if i < history.len() {
-                history.row(i)
+            let text = if i < self.len() {
+                self.row(i)
             } else {
-                &recent[i - history.len()]
+                if !screen.read_physical_row(i - self.len(), &mut recent) {
+                    return None;
+                }
+                recent.as_str()
             };
             if text.contains(query) {
-                history.seek(screen, back.saturating_sub(i));
-                history.selected = Some((query.to_owned(), back as isize - i as isize));
-                return true;
+                return Some(back as isize - i as isize);
             }
         }
-        screen.set_scrollback(previous);
-        false
+        None
     }
 }
 
@@ -291,6 +292,65 @@ mod tests {
         History::process(&mut p, b"Jnext\r\n");
         assert_eq!(p.callbacks().len(), 0);
         assert!(!History::find(&mut p, "old", true));
+    }
+
+    #[test]
+    fn physical_rows_match_every_viewport_without_moving_the_cursor() {
+        let mut p = sample(true);
+        // Include a wrap, a colored blank, an explicit trailing space, a
+        // wide glyph, a combining character, tab stops and overwritten text.
+        let data = "0123456789abcdef01234567ABC\r\n\x1b[41m\x1b[K\x1b[m\r\n\
+                    trailing \r\n猫Áe\u{301}\tX\r\nold\rnew\r\n";
+        History::process(&mut p, data.repeat(420).as_bytes());
+        for (rows, cols) in [(4, 24), (17, 8), (5, 320), (2, 11)] {
+            History::resize(&mut p, rows.try_into().unwrap(), cols.try_into().unwrap());
+            History::scroll(&mut p, Some(17));
+            let before = packet(&p);
+            let screen = p.screen();
+            let mut reference = screen.clone();
+            let mut text = String::new();
+            let last = screen.scrollback_len();
+            let mut offset = last;
+            loop {
+                reference.set_scrollback(offset);
+                for (n, visible) in reference.rows(0, cols).enumerate() {
+                    assert!(screen.read_physical_row(last - offset + n, &mut text));
+                    assert_eq!(text, visible);
+                }
+                for row in 0..rows {
+                    let mut cells = reference.cells_in_row(row);
+                    for col in 0..cols {
+                        assert_eq!(cells.next(), reference.cell(row, col).map(|c| (col, c)));
+                    }
+                    assert!(cells.next().is_none());
+                }
+                if offset == 0 {
+                    break;
+                }
+                offset = offset.saturating_sub(usize::from(rows));
+            }
+            assert!(!screen.read_physical_row(last + usize::from(rows), &mut text));
+            assert!(text.is_empty());
+            assert_eq!(before, packet(&p));
+        }
+    }
+
+    #[test]
+    fn misses_and_wraps_preserve_selection_and_live_input() {
+        let mut p = sample(true);
+        History::process(&mut p, b"0123456789abcdef01234567ABC\r\n");
+        History::process(&mut p, b"second\r\nlast\r\nnew\r\nlive");
+        assert!(!History::find(&mut p, "67ABC", true));
+        assert!(History::find(&mut p, "ABC", true));
+        let selected = packet(&p);
+        assert!(selected[28..].starts_with(b"ABC"));
+        for query in ["not here", "Abc", "\n", "", &"x".repeat(257)] {
+            assert!(!History::find(&mut p, query, false));
+            assert_eq!(packet(&p), selected);
+        }
+        History::scroll(&mut p, None);
+        History::process(&mut p, b"-ok");
+        assert!(p.screen().contents().ends_with("live-ok"));
     }
 
     #[test]

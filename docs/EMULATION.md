@@ -8,6 +8,13 @@ bytes fragmentados, acceder a celdas y atributos, limitar filas de historial y
 producir una instantánea VT desde el mismo estado. La integración JNI ya
 consumía esa cuadrícula.
 
+La [copia local de vt100](https://github.com/Finithe-Phoenix/Terminal-Nebula/blob/main/vendor/vt100/NEBULA.md)
+añade acceso de solo lectura por fila. El buscador reutiliza una sola
+cadena para leer las filas recientes con formato. Así evita desplazar
+la pantalla por todo el historial y reservar celdas vacías. Solo se
+mueve la vista al encontrar una coincidencia. El renderizador localiza
+cada fila visible una vez antes de recorrer sus columnas.
+
 Se evaluó también `alacritty_terminal 0.26.0` (Apache-2.0). Una crate de prueba
 con las funciones opcionales deshabilitadas y `pub use alacritty_terminal::Term;`
 pasó `cargo check --target aarch64-linux-android`. Esa comprobación cubre tipos y

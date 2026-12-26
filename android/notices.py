@@ -11,7 +11,7 @@ dest = Path("android/app/src/main/assets/rust-notices.txt")
 dest.parent.mkdir(exist_ok=True)
 with dest.open("w", encoding="utf-8") as out:
     for package in metadata["packages"]:
-        if not package["source"]:
+        if package["id"] == metadata["resolve"]["root"]:
             continue
         print(package["name"], package["version"], package["license"], file=out)
         print(package["repository"], file=out)

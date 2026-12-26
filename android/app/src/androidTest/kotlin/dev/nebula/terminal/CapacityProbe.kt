@@ -13,6 +13,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
 import android.widget.EditText
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Two separate instrumentation processes on a fresh, disposable emulator. */
 internal class CapacityProbe(private val runner: Instrumentation) {
@@ -97,6 +99,38 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         }
     }
 
+    private fun searchAll() {
+        val missing = CountDownLatch(tabs.size)
+        lateinit var frames: List<Frame?>
+        val heap = Debug.getNativeHeapAllocatedSize()
+        ui {
+            frames = tabs.map { it.frame }
+            for (shell in tabs) check(shell.find("absent-in-all-tabs", true) { missing.countDown() })
+        }
+        check(missing.await(15, TimeUnit.SECONDS)) { "Missing completion for a negative query" }
+        report.appendLine("misses=20 pss_after_miss_kib=" + Debug.getPss() +
+            " native_miss_delta_bytes=" + (Debug.getNativeHeapAllocatedSize() - heap))
+        ui {
+            tabs.forEachIndexed { i, shell ->
+                check(shell.frame === frames[i])
+                check(shell.find("mark-dev" + (i + 1) + "-ok", true) {})
+            }
+        }
+        ready("independent matches across all PTYs") {
+            tabs.withIndex().all { (i, shell) ->
+                val frame = shell.frame
+                frame != null && frame.highlighted && frame.offset > 800 &&
+                    frame.visible.startsWith("mark-dev" + (i + 1) + "-ok\n1\n2\n")
+            }
+        }
+        report.appendLine("independent_matches=20 pss_after_match_kib=" + Debug.getPss() +
+            " native_total_delta_bytes=" + (Debug.getNativeHeapAllocatedSize() - heap))
+        for (shell in tabs) check(shell.send(scroll = -100000))
+        ready("return after search") {
+            tabs.all { it.frame?.offset == 0 && it.frame!!.visible.contains("999\n1000") }
+        }
+    }
+
     private fun create() {
         check(MAX_TABS == 20)
         check(TabStore(context).use { it.read().isEmpty() })
@@ -129,16 +163,18 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         report.appendLine("independent_ptys=20 unique_pids=20 rejected_tab_21=true")
         // Limit simultaneous external tools so this is a test of 20 PTYs.
         for ((i, shell) in tabs.withIndex()) {
-            check(shell.send("seq 1 1000; echo done-\$T > loaded\r"))
+            check(shell.send("echo mark-\$T-ok; seq 1 1000; echo done-\$T > loaded\r"))
             waitFor("burst " + (i + 1)) {
                 val out = File(folder(i + 1), "loaded")
                 out.exists() && out.readText().trim() == "done-dev" + (i + 1)
             }
         }
         ready("all shells after burst") {
-            tabs.all { !it.finished && it.frame?.visible?.contains("998\n999\n1000") == true }
+            tabs.all { !it.finished && it.frame?.visible?.contains("998\n999\n1000") == true &&
+                it.frame!!.visible.trimEnd().endsWith("nebula $") }
         }
         report.appendLine("lines_per_shell=1000 pss_after_output_kib=" + Debug.getPss())
+        searchAll()
         for (shell in tabs) check(shell.send(scroll = 500))
         ready("scroll back by 500 in every PTY") {
             tabs.all { it.frame?.offset == 500 && it.frame!!.visible.contains("499\n500") }
@@ -237,6 +273,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         val pid = before.readText().trim().toInt()
         report.appendLine("poll_60ms_burst_ms=" + (SystemClock.elapsedRealtime() - start))
         report.appendLine("pss_burst_kib=" + Debug.getPss())
+        val native = Debug.getNativeHeapAllocatedSize()
         ui { key(KeyEvent.KEYCODE_G) }
         var field: EditText? = null
         waitFor("output dialog") {
@@ -257,6 +294,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         var distance = 0
         ui { distance = view.frame!!.offset }
         report.appendLine("offset=$distance pss_search_kib=" + Debug.getPss())
+        report.appendLine("native_search_delta_bytes=" + (Debug.getNativeHeapAllocatedSize() - native))
         runner.waitForIdleSync()
         SystemClock.sleep(600)
         val capture = checkNotNull(runner.uiAutomation.takeScreenshot())

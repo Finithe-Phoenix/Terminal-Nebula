@@ -398,10 +398,7 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
     }
     for row in prefix..rows.get() {
         let mut run = None;
-        for col in 0..cols.get() {
-            let Some(cell) = screen.cell(row - prefix, col) else {
-                continue;
-            };
+        for (col, cell) in screen.cells_in_row(row - prefix) {
             if cell.is_wide_continuation() {
                 continue;
             }
@@ -409,6 +406,10 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
             // program requesting that same RGB value keeps the exact color.
             let default_fg = cell.fgcolor() == vt100::Color::Default;
             let default_bg = cell.bgcolor() == vt100::Color::Default;
+            if !cell.has_contents() && default_bg && !cell.inverse() && !cell.underline() {
+                run = None;
+                continue;
+            }
             let fg = color(cell.fgcolor(), 0xe2e7f5);
             let bg = color(cell.bgcolor(), 0x0b0e1c);
             let (fg, bg) = if cell.inverse() { (bg, fg) } else { (fg, bg) };
@@ -419,10 +420,6 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
                 | u8::from(default_fg) << 4
                 | u8::from(default_bg) << 5
                 | u8::from(cell.inverse()) << 6;
-            if !cell.has_contents() && default_bg && !cell.inverse() && !cell.underline() {
-                run = None;
-                continue;
-            }
             let text = if cell.has_contents() {
                 cell.contents()
             } else {

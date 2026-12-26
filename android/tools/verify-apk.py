@@ -9,6 +9,8 @@ from zipfile import ZipFile
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
     assert apk.testzip() is None
     assert b"age 0.13.0 MIT OR Apache-2.0" in apk.read("assets/rust-notices.txt")
+    rust = apk.read("assets/rust-notices.txt")
+    assert b"vt100 0.18.1 MIT" in rust and b"Copyright (c) 2016 Jesse Luehrs" in rust
     notices = apk.read("assets/ssh-notices.txt")
     assert notices.startswith(b"JSch 2.28.10")
     for name in (b"LICENSE.txt", b"LICENSE.JZlib.txt", b"LICENSE.jBCrypt.txt"):
