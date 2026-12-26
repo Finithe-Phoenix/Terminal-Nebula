@@ -176,6 +176,28 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload,protocol="first-frame-v1",samples=cycles,summary=stats3)))
     assert probe["review"](report, apk, "abc") == stats3
     print("First frame OK: overlap, empty and saved tabs, live shell and process restart")
+    render = probe["render_summary"]
+    metrics = dict(zip(probe["RENDER_FIELDS"], [0,1,2,3,4,5,6,7,30], strict=True))
+    frames = [dict(r, **metrics) if not r["hot"] else r for r in cycles]
+    stats4 = render(frames)
+    assert stats4["empty_cold"]["first_draw_marked"] == 30
+    assert stats4["saved_cold"]["frame_sync"]["p95_ms"] == 4e-6
+    assert "frame_sync" not in stats4["saved_hot"]
+    incomplete = frames.copy()
+    incomplete[0] = dict(incomplete[0],frame_first=0,frame_gpu_ns=-1)
+    partial = render(incomplete)["empty_cold"]
+    assert partial["first_draw_marked"] == 29
+    assert partial["frame_gpu"] == {"n":29,"median_ms":None,"p95_ms":None}
+    for i,key,value in [(0,"frame_total_ns",0), (1,"frame_gpu_ns",1), (0,"frame_dropped",1),
+                         (2,"frame_first",True), (0,"frame_sync_ns",-2)]:
+        invalid = frames.copy()
+        invalid[i] = dict(frames[i], **{key:value})
+        rejects(render, invalid)
+    rejects(render, cycles)
+    rejects(analyze, frames)
+    report.write_text(json.dumps(dict(payload,protocol="first-frame-v2",samples=frames,summary=stats4)))
+    assert probe["review"](report, apk, "abc") == stats4
+    print("Rendering OK: first window report, drops, unsupported metrics and cold-only fields")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 

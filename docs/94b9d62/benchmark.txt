@@ -1,0 +1,2 @@
+arm64-v8a: 51 ELF files, 16 KiB aligned, 49 matching tool hashes in both clients
+x86_64: 51 ELF files, 16 KiB aligned, 49 matching tool hashes in both clients

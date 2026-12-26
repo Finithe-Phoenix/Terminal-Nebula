@@ -1,0 +1,7 @@
+neb 0.1.0 (x86_64)
+PREPARADO · Abre otra pestaña y ejecuta sh equipo.sh revisar
+EQUIPO OK · Git, SQLite y estados 0, 0, 17
+EQUIPO OK · Git, SQLite y estados 0, 0, 17
+Se conservaron las tareas previas y se rechazó una segunda preparación.
+Se rechazó una marca duplicada en la carpeta de ensayo.
+SQLite OK: migration, ten concurrent writers, 500 tasks, 170 reads, private file

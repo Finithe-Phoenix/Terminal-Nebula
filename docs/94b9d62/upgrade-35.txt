@@ -1,0 +1,17 @@
+API 35 ABI x86_64
+stage=seed version=13
+schema=2 panes=2 selected=3 exited=17 private_excluded=true task_exit=17
+NEBULA_UPGRADE_OK seed
+Replacement installed. Same UID and both installed hashes verified.
+stage=restore version=31
+schema=3 integrity_ok=true panes=2 selected=3 private_excluded=true replayed=0
+git_head_same=true git_fsck=true workspace_same=true task_17_and_duration_same=true
+appearance_same=true hidden_file_same=true python_opt_out=true python_reenabled=true links=4
+NEBULA_UPGRADE_OK restore
+stage=unreadable version=31
+read_failure=true temporary_shell=true warning=true
+NEBULA_UPGRADE_OK unreadable
+stage=reopen version=31
+prior_layout_preserved=true manual_recovery=true
+NEBULA_UPGRADE_OK reopen
+NEBULA_UPDATE_COMPLETE

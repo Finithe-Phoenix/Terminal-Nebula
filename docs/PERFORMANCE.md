@@ -220,6 +220,19 @@ principal. `draw_cpu` cuenta CPU del hilo principal en ese intervalo.
 esperas de entrega. El tiempo de pared incluye bloqueos y desalojo del
 hilo. Un solapamiento alto por sí solo no identifica trabajo de GPU.
 
+En 0.4.23 el protocolo `first-frame-v2` añade las duraciones de
+`Window.OnFrameMetricsAvailableListener` al [ensayo de 0.4.22](94b9d62/README.md).
+Solo se escucha la primera notificación de cada ventana nueva, desde la
+APK de medición. Si Android indica notificaciones perdidas se rechaza la
+serie. El informe cuenta por separado cuántos cuadros tienen la marca
+`FIRST_DRAW_FRAME`. Sin esa marca, solo consta que se recibió el primer
+informe. Se guardan medida y disposición, dibujo, sincronización, emisión
+de órdenes gráficas, intercambio de búferes, tiempo de GPU y duración
+total según Android. No se suman las etapas, que pueden solaparse. Una
+duración no disponible (−1) reduce el número de muestras válidas de esa
+etapa y se omiten su mediana y p95 si hay menos de 30. Un cero informado
+por el emulador tampoco demuestra ausencia de trabajo en una GPU física.
+
 El reloj monotónico del dispositivo marca el instante anterior a
 `startActivity` en un proceso externo. El valor final procede de
 `registerFrameCommitCallback` para un cuadro con el prompt de la shell

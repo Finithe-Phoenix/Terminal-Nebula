@@ -1,0 +1,4 @@
+../3431c84/debug/app-debug.apk 2f75f14f9323f88e69d9fe2947e42fcef5d03ab897bd84f0ec1198fe9f6e998f
+base/app-debug.apk ca1c85cf4a457ac220462e578c54329e366f946d9dac2a594ce50381eef290fc
+debug/app-debug.apk ca1c85cf4a457ac220462e578c54329e366f946d9dac2a594ce50381eef290fc
+benchmark/app-benchmark.apk ca1c85cf4a457ac220462e578c54329e366f946d9dac2a594ce50381eef290fc

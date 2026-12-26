@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, pa
 use std::{
     ffi::OsString,
     fs::{self, File},
-    io::{self, Read},
+    io::{self, Read, Write},
     os::unix::{
         ffi::{OsStrExt, OsStringExt},
         fs::OpenOptionsExt,
@@ -15,6 +15,17 @@ use std::{
 };
 
 pub struct Store(Connection);
+
+#[derive(serde::Serialize)]
+struct TaskStatus<'a> {
+    name: &'a str,
+    cwd: Option<&'a str>,
+    // Linux permits paths that cannot be represented by a JSON string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cwd_bytes: Option<&'a [u8]>,
+    exit_code: Option<u8>,
+    elapsed_ms: Option<i64>,
+}
 
 fn sql(err: rusqlite::Error) -> io::Error {
     let kind = if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) {
@@ -165,26 +176,61 @@ impl Store {
         Ok(Self(db))
     }
 
-    pub fn list(&self) -> io::Result<()> {
+    pub fn list(&self, json: bool) -> io::Result<()> {
+        // Finish the SQLite read before writing to a potentially slow pipe.
+        // A failed validation must not leave a plausible partial report.
+        let snapshot = self.snapshot(json)?;
+        io::stdout().lock().write_all(&snapshot)
+    }
+
+    fn snapshot(&self, json: bool) -> io::Result<Vec<u8>> {
+        let mut out = Vec::new();
         let mut stmt = self
             .0
             .prepare("SELECT name,cwd,code,ms FROM tasks ORDER BY name")
             .map_err(sql)?;
         let mut rows = stmt.query([]).map_err(sql)?;
-        println!("SESIÓN\tSALIDA\tTIEMPO\tDIRECTORIO");
+        if json {
+            out.extend_from_slice(br#"{"schema":1,"tasks":["#);
+        } else {
+            writeln!(out, "SESIÓN\tSALIDA\tTIEMPO\tDIRECTORIO")?;
+        }
+        let mut count = 0;
         while let Some(row) = rows.next().map_err(sql)? {
             let name: String = row.get(0).map_err(sql)?;
             session_name(name.as_ref())?;
             let dir = directory(row.get(1).map_err(sql)?)?;
             let code: Option<u8> = row.get(2).map_err(sql)?;
             let ms: Option<i64> = row.get(3).map_err(sql)?;
-            match (code, ms) {
-                (Some(code), Some(ms)) => println!("{name}\t{code}\t{ms}ms\t{dir:?}"),
-                (None, None) => println!("{name}\t-\t-\t{dir:?}"),
-                _ => return Err(invalid()),
+            if count >= 1024 || code.is_some() != ms.is_some() || ms.is_some_and(|n| n < 0) {
+                return Err(invalid());
             }
+            if json {
+                if count > 0 {
+                    out.push(b',');
+                }
+                let cwd = dir.to_str();
+                serde_json::to_writer(
+                    &mut out,
+                    &TaskStatus {
+                        name: &name,
+                        cwd,
+                        cwd_bytes: cwd.is_none().then_some(dir.as_os_str().as_bytes()),
+                        exit_code: code,
+                        elapsed_ms: ms,
+                    },
+                )?;
+            } else if let (Some(code), Some(ms)) = (code, ms) {
+                writeln!(out, "{name}\t{code}\t{ms}ms\t{dir:?}")?;
+            } else {
+                writeln!(out, "{name}\t-\t-\t{dir:?}")?;
+            }
+            count += 1;
         }
-        Ok(())
+        if json {
+            out.extend_from_slice(b"]}\n");
+        }
+        Ok(out)
     }
 
     pub fn read(&self, name: &str) -> io::Result<PathBuf> {

@@ -10,7 +10,9 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.view.FrameMetrics
 import android.view.ViewTreeObserver
+import android.view.Window
 
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
@@ -63,6 +65,7 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
         val id = sample + if (hot) 1 else 0
         val resumedAt = SystemClock.elapsedRealtimeNanos()
         val root = activity.window.decorView
+        if (!hot) observeRendering(activity.window, id)
         val beforeStart = startedAt
         var firstPass = 0L
         var seen = 0L
@@ -108,6 +111,27 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener(focus)
         root.viewTreeObserver.addOnPreDrawListener(listener)
+    }
+
+    // Copy durations immediately. Android recycles the FrameMetrics object.
+    // Listen only to the first report of a new main window in the startup test.
+    private fun observeRendering(window: Window, id: Int) {
+        val listener = object : Window.OnFrameMetricsAvailableListener {
+            private var sent = false
+            override fun onFrameMetricsAvailable(w: Window, frame: FrameMetrics, dropped: Int) {
+                if (sent) return
+                sent = true
+                val metrics = intArrayOf(
+                    FrameMetrics.FIRST_DRAW_FRAME, FrameMetrics.LAYOUT_MEASURE_DURATION,
+                    FrameMetrics.DRAW_DURATION, FrameMetrics.SYNC_DURATION,
+                    FrameMetrics.COMMAND_ISSUE_DURATION, FrameMetrics.SWAP_BUFFERS_DURATION,
+                    FrameMetrics.GPU_DURATION, FrameMetrics.TOTAL_DURATION
+                ).joinToString(" ") { frame.getMetric(it).toString() }
+                w.removeOnFrameMetricsAvailableListener(this)
+                Log.i("NebLaunch", "render $id $dropped $metrics")
+            }
+        }
+        window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper()))
     }
 
     // In this APK only, time the first traversal, not just the later frame

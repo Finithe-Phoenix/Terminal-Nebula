@@ -284,6 +284,14 @@ def offline_tools():
     subprocess.run([sys.executable, "android/tools/check-doctor.py", str(report_path),
                     "--mode", "quick", "--arch", "x86_64"], check=True, timeout=10)
     save("doctor")
+    # Load the reviewed fixture only on disposable emulators. Execute the
+    # commands through the focused terminal, never through an exported Intent.
+    script = Path("examples/equipo.sh").read_bytes()
+    subprocess.run(["adb", "shell", "-T", "run-as", package, "sh", "-c",
+                    shlex.quote("set -C; cat > files/equipo.sh")],
+                   input=script, check=True, timeout=15)
+    assert adb("exec-out", "run-as", package, "cat", "files/equipo.sh") == script
+    command("sh equipo.sh preparar", "PREPARADO")
     type_line("mkdir offline && cd offline")
     type_line("git init -b main")
     type_line("git config user.name Nebula")
@@ -511,6 +519,20 @@ def panels():
         raise AssertionError("Freeform task unavailable on this emulator")
 
 
+def check_team(destination):
+    if os.getenv("GITHUB_ACTIONS") != "true":
+        return
+    assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
+    type_line('sh "$HOME/equipo.sh" revisar && echo equipo-$?')
+    wait("EQUIPO OK")
+    wait("equipo-0")
+    assert adb("exec-out", "run-as", package, "cat",
+               "files/nebula-lab-0423/salida/veces.txt") == b"una\n"
+    with (evidence / "offline.txt").open("a") as report:
+        print(f"NEBULA_TEAM_OK {destination} JSON schema 1 Git SQLite 0 0 17", file=report)
+    type_line("clear")
+
+
 wait_for_terminal_focus()
 if "--idle" in sys.argv:
     import json
@@ -552,6 +574,7 @@ if "--tablet" in sys.argv:
     tap("Nueva pestaña", "content-desc")
     wait("sh  2", "text")
     wait(r"nebula \$")
+    check_team("tablet-tab-2")
     type_line("uname -sm")
     wait("Linux x86_64")
     type_line("mkdir -p backend && cd backend")
@@ -624,6 +647,7 @@ if "--tools-only" in sys.argv:
         type_line("echo COUNT-$(wc -l < tally)")
         wait(r"COUNT- *1\b")
         save("reboot")
+        check_team("phone-reboot")
     type_line("exit 17")
     wait("Salida 17", "text")
     if os.getenv("GITHUB_ACTIONS") == "true":
@@ -673,6 +697,7 @@ wait(r"[$#]")
 type_line("echo $((7*9))")
 wait(r"\b63\b")
 second = pid()
+check_team("phone-tab-2")
 tap("sh  1")
 type_line("cat result")
 wait("ANDROID")

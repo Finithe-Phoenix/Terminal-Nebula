@@ -1,0 +1,17 @@
+OK neb tool verify
+OK neb tool search py
+OK neb tool version git
+OK neb tool remove git
+OK neb doctor disabled.jsonl
+OK neb tool install git
+OK git --version
+OK python3 -V
+OK neb doctor ci.jsonl
+Saved check.py using the Rust editor
+OK python3 check.py | tr a-z A-Z
+OK python -c 'import sqlite3,json,math; print(math.factorial(8))'
+OK python3 -c 'assert sum([1,2])==3' && echo unit-$?
+OK git add check.py && git commit -m inicio
+OK git log --oneline -1
+OK echo back-$(git show HEAD:check.py | python3)
+Android bundle cloned on Linux, fsck clean, script identical, commit 0c742c98418cab1d9385b398129a319054e9275a inicio

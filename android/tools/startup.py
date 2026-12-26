@@ -178,6 +178,38 @@ def cycle_summary(rows):
     return output
 
 
+RENDER_FIELDS = ("frame_dropped", "frame_first", "frame_layout_ns", "frame_draw_ns",
+                 "frame_sync_ns", "frame_issue_ns", "frame_swap_ns", "frame_gpu_ns", "frame_total_ns")
+
+
+def render_summary(rows):
+    # Keep the original first-frame-v1 validator and archived reports intact.
+    lifecycle = []
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError("Invalid launch record")
+        if i % 2:
+            lifecycle.append(row)
+            continue
+        if any(type(row.get(k)) is not int for k in RENDER_FIELDS):
+            raise ValueError("Missing or invalid render data")
+        if row["frame_dropped"] != 0 or row["frame_first"] not in (0, 1):
+            raise ValueError("Dropped frame reports or invalid first-draw marker")
+        if row["frame_total_ns"] <= 0 or any(row[k] < -1 for k in RENDER_FIELDS[2:]):
+            raise ValueError("Invalid frame duration")
+        lifecycle.append({k:v for k,v in row.items() if k not in RENDER_FIELDS})
+    stats = cycle_summary(lifecycle)
+    for saved, name in [(False, "empty_cold"), (True, "saved_cold")]:
+        cold = [r for r in rows if r["saved"] == saved and not r["hot"]]
+        stats[name]["first_draw_marked"] = sum(r["frame_first"] for r in cold)
+        for k in RENDER_FIELDS[2:]:
+            measured = [r[k] for r in cold if r[k] >= 0]
+            # -1 is not zero elapsed time. Only publish comparable full cells.
+            stats[name][k[:-3]] = (distribution(measured) if len(measured) == 30
+                                   else {"n":len(measured), "median_ms":None, "p95_ms":None})
+    return stats
+
+
 def launch(sample):
     adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample))
     start = log(rf"^start {sample} (\d+)$")
@@ -187,6 +219,9 @@ def launch(sample):
         layout = log(rf"^layout {sample} (empty|saved|unexpected)" + r" (\d+)" * 5 + "$")
         draw = [*log(rf"^draw {sample} (\d+) (\d+) (\d+)$"), log(rf"^first {sample} (\d+)$")]
     row = cycle_timing(sample, start, ready, layout, draw)
+    if not row["hot"]:
+        metrics = log(rf"^render {sample}" + r" (-?\d+)" * len(RENDER_FIELDS) + "$")
+        row.update(zip(RENDER_FIELDS, map(int, metrics), strict=True))
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
     focus = adb("shell", "dumpsys", "window", "windows")
@@ -323,7 +358,7 @@ def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
     analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
                "layout-open-v1": layout_summary, "layout-open-v2": storage_summary,
-               "first-frame-v1": cycle_summary}.get(record.get("protocol"))
+               "first-frame-v1": cycle_summary, "first-frame-v2": render_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -343,7 +378,7 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="first-frame-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="first-frame-v2", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
@@ -360,7 +395,7 @@ def run():
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = cycle_summary(records)
+    result["summary"] = render_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

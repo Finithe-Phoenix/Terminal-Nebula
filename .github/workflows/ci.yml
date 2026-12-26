@@ -28,6 +28,7 @@ jobs:
       - run: python3 tests/notices.py
       - run: python3 tests/doctor.py
       - run: python3 tests/input.py
+      - run: python3 tests/task_json.py
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py
@@ -221,6 +222,7 @@ jobs:
           {
             python3 tests/doctor.py
             python3 tests/input.py
+            python3 tests/task_json.py
             python3 tests/parallel_tasks.py
             python3 tests/interactive.py
             python3 tests/editor.py

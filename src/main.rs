@@ -18,11 +18,11 @@ use std::{
 };
 
 #[cfg(feature = "apk-tools")]
-const HELP: &str = "neb new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
+const HELP: &str = "neb new NOMBRE | list [--json] | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]";
 
 #[cfg(not(feature = "apk-tools"))]
 const HELP: &str =
-    "neb shell [NOMBRE] | new NOMBRE | list | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]
+    "neb shell [NOMBRE] | new NOMBRE | list [--json] | cd NOMBRE RUTA | run NOMBRE PROGRAMA [ARG...]
 neb session list
 neb session new|info|attach|detach|stop|capture NOMBRE
 neb session rename NOMBRE NUEVO
@@ -70,6 +70,7 @@ fn run() -> io::Result<i32> {
         ("session", _) => return live::dispatch(&args[1..], &root()?.join("live")),
         #[cfg(not(feature = "apk-tools"))]
         ("shell", 2) => {}
+        ("list", 2) if args[1] == "--json" => {}
         ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
     }
@@ -83,7 +84,7 @@ fn run() -> io::Result<i32> {
     fs::create_dir_all(&store)?;
     let db = tasks::Store::open(&store)?;
     if action == "list" {
-        db.list()?;
+        db.list(args.len() == 2)?;
         return Ok(0);
     }
     let name = session_name(&args[1])?;
