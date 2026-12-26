@@ -1,6 +1,6 @@
 # Del editor a la recuperación y la actualización
 
-[Resultado de la primera prueba en Android 15](ac233d0/README.md)
+[Recorrido de seis pasos en Android 15](24dce76/README.md) · [Primera prueba local](ac233d0/README.md)
 
 El trabajo `android-journey` de [Nebula CI](../.github/workflows/ci.yml)
 ejecuta la [secuencia de aceptación](../ROADMAP.md) en dos fases.

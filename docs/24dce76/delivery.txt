@@ -1,0 +1,16 @@
+Terminal input: echo 'assert sum([20,22]) == 42' >> check.py
+Terminal input: git -c user.name=CI -c user.email=ci@example.invalid commit -am second
+Terminal input: echo commits-$(git rev-list --count HEAD)
+Terminal input: git show HEAD:check.py > unit.py && cmp check.py unit.py && python3 unit.py && echo rev-$?
+Initial probe rejected unknown host before authentication. Fingerprint matches ssh-keygen.
+Terminal input: cd && neb workspace save Equipo repo clock
+Export verified through Android DocumentsUI, encrypted archive 2146 bytes.
+Terminal input: echo restored-${PWD#$HOME/}
+Terminal input: cmp check.py received.py && python3 received.py && echo restored-test-$?
+Terminal input: echo restored-${PWD#$HOME/}
+restored two panes, eight file hashes, Green, Python OK
+Terminal input: echo updated-${PWD#$HOME/}
+Terminal input: cmp check.py received.py && python3 received.py && echo updated-test-$?
+Terminal input: echo updated-${PWD#$HOME/}
+updated two panes, eight file hashes, Green, Python OK
+NEBULA_DELIVERY_OK

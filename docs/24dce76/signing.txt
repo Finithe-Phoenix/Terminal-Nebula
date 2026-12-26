@@ -1,0 +1,3 @@
+../8cf55d1/debug/app-debug.apk dab711f368017bada20080867792a945e5e5e982ecadaaef258ccec3f467c051
+prior/app-debug.apk a908a49919cfaaf6fda36e153416428d6388d149b51a989a3854a1f02bdfc5dd
+debug/app-debug.apk a908a49919cfaaf6fda36e153416428d6388d149b51a989a3854a1f02bdfc5dd

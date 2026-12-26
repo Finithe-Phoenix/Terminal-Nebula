@@ -21,10 +21,14 @@ def number(value):
     return value
 
 
+ROUNDS = {"quick": 3, "10m": 11, "8h": 481}
+
+
 def validate(raw, mode, os_name, arch):
     require(len(raw) <= 65536 and raw.endswith(b"\n"))
     rows = [json.loads(line.decode("utf-8"), object_pairs_hook=fields) for line in raw.splitlines()]
-    count = 481 if mode == "8h" else 3
+    require(mode in ROUNDS)
+    count = ROUNDS[mode]
     require(len(rows) == count + 2)
     header = rows[0]
     require(header == dict(schema=1, mode=mode, os=os_name, arch=arch, rounds=count))
@@ -35,7 +39,7 @@ def validate(raw, mode, os_name, arch):
     for i, row in enumerate(rows[1:-1]):
         require(type(row) is dict and set(row) == {"round", "start_ms", "ms"})
         require(number(row["round"]) == i + 1)
-        target = i * 60000 if mode == "8h" else 0
+        target = i * 60000 if mode != "quick" else 0
         start = number(row["start_ms"])
         length = number(row["ms"])
         require(max(last, target) <= start and start + length <= target + 15000)
@@ -51,7 +55,7 @@ def validate(raw, mode, os_name, arch):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report", type=Path)
-    cli.add_argument("--mode", choices=["quick", "8h"], required=True)
+    cli.add_argument("--mode", choices=ROUNDS, required=True)
     cli.add_argument("--os", choices=["linux", "android"], default="android")
     cli.add_argument("--arch", choices=["aarch64", "x86_64"], default="aarch64")
     args = cli.parse_args()

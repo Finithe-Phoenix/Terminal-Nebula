@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl";
+pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --10m INFORME.jsonl | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl";
 const PERIOD: Duration = Duration::from_secs(60);
 const MAX_DELAY: Duration = Duration::from_secs(15);
 
@@ -172,8 +172,40 @@ fn boot_time() -> io::Result<Duration> {
     Ok(nix::time::ClockId::CLOCK_BOOTTIME.now()?.into())
 }
 
-fn schedule(round: u32, long: bool) -> Duration {
-    if long { PERIOD * round } else { Duration::ZERO }
+// A relative sleep based on CLOCK_MONOTONIC would keep waiting for the
+// suspended interval after resume. BOOTTIME is not an alarm and never wakes
+// the device. Interrupted waits must keep the original absolute deadline.
+fn wait_until(deadline: Duration) -> io::Result<()> {
+    use nix::time::{ClockId, ClockNanosleepFlags, clock_nanosleep};
+    let target = nix::sys::time::TimeSpec::from_duration(deadline);
+    loop {
+        match clock_nanosleep(
+            ClockId::CLOCK_BOOTTIME,
+            ClockNanosleepFlags::TIMER_ABSTIME,
+            &target,
+        ) {
+            Ok(_) => return Ok(()),
+            Err(nix::errno::Errno::EINTR) => continue,
+            Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Quick,
+    TenMinutes,
+    EightHours,
+}
+
+impl Mode {
+    fn settings(self) -> (&'static str, u32, Duration) {
+        match self {
+            Self::Quick => ("quick", 3, Duration::ZERO),
+            Self::TenMinutes => ("10m", 11, PERIOD),
+            Self::EightHours => ("8h", 481, PERIOD),
+        }
+    }
 }
 
 pub fn run(args: &[OsString]) -> io::Result<i32> {
@@ -182,22 +214,22 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
             "abre una pestaña normal para el diagnóstico",
         ));
     }
-    let (long, mut report) = match args {
+    let (test, mut report) = match args {
         [flag, panel, name] if flag == "--input" => {
             let Some(slot @ ("1" | "2" | "3" | "4")) = panel.to_str() else {
                 return Err(io::Error::other(HELP));
             };
             return crate::input::run(slot.as_bytes()[0] - b'0', name);
         }
-        [] => (false, None),
-        [name] => (false, Some(new_report(name)?)),
-        [flag, name] if flag == "--8h" => (true, Some(new_report(name)?)),
+        [] => (Mode::Quick, None),
+        [name] => (Mode::Quick, Some(new_report(name)?)),
+        [flag, name] if flag == "--10m" => (Mode::TenMinutes, Some(new_report(name)?)),
+        [flag, name] if flag == "--8h" => (Mode::EightHours, Some(new_report(name)?)),
         _ => return Err(io::Error::other(HELP)),
     };
-    let rounds = if long { 481 } else { 3 };
+    let (mode, rounds, period) = test.settings();
     let arch = env::consts::ARCH;
     let os = env::consts::OS;
-    let mode = if long { "8h" } else { "quick" };
     record(
         &mut report,
         json!({"schema":1,"mode":mode,"arch":arch,"os":os,"rounds":rounds}),
@@ -207,11 +239,17 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
     let start = boot_time()?;
     let since_start = || -> io::Result<Duration> { Ok(boot_time()?.saturating_sub(start)) };
     for round in 0..rounds {
-        let target = schedule(round, long);
-        thread::sleep(target.saturating_sub(since_start()?));
+        let target = period * round;
+        let wait = if target.is_zero() {
+            Ok(())
+        } else {
+            wait_until(start + target)
+        };
         let before = since_start()?;
         let mut stage = "schedule";
-        let mut result = if before > target + MAX_DELAY {
+        let mut result = if let Err(error) = wait {
+            Err(error)
+        } else if before > target + MAX_DELAY {
             Err(io::Error::other("retraso superior a 15 s"))
         } else {
             cycle(&mut stage, round)
@@ -245,8 +283,21 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
 }
 
 #[test]
-fn eight_hours_are_spaced_in_real_time() {
-    assert_eq!(schedule(0, true), Duration::ZERO);
-    assert_eq!(schedule(480, true), Duration::from_secs(8 * 3600));
-    assert_eq!(schedule(2, false), Duration::ZERO);
+fn timed_runs_share_a_cadence_but_never_a_completion_time() {
+    for (test, seconds) in [
+        (Mode::Quick, 0),
+        (Mode::TenMinutes, 600),
+        (Mode::EightHours, 28800),
+    ] {
+        let (_, count, period) = test.settings();
+        assert_eq!(period * (count - 1), Duration::from_secs(seconds));
+    }
+}
+
+#[test]
+fn waits_until_the_boot_time_deadline() {
+    let deadline = boot_time().unwrap() + Duration::from_millis(20);
+    wait_until(deadline).unwrap();
+    assert!(boot_time().unwrap() >= deadline);
+    wait_until(deadline).unwrap();
 }

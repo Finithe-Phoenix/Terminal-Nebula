@@ -40,6 +40,49 @@ variables, números de serie ni datos de proyectos. Conserva el informe en
 privado hasta revisarlo. El modo privado rechaza el diagnóstico. Al igual
 que cualquier orden, su invocación puede quedar en una pestaña con historial.
 
+## Ensayo de diez minutos
+
+Desde 0.4.25 puedes comprobar el comportamiento del equipo con la
+misma cadencia de la jornada larga. En una pestaña normal ejecuta
+
+~~~sh
+cd "$HOME"
+neb doctor --10m sesion.jsonl
+~~~
+
+Se esperan 11 ciclos desde el minuto 0 hasta el minuto 10. La prueba
+termina con `Doctor OK · 10m`. Para inspeccionar el archivo en un ordenador
+usa `python3 android/tools/check-doctor.py sesion.jsonl --mode 10m`. El
+verificador distingue las tres duraciones. El diagnóstico de diez minutos
+sirve para detectar problemas antes del ensayo de ocho horas.
+
+Los dos ensayos programados calculan cada plazo desde el inicio con
+`CLOCK_BOOTTIME`. Antes se usaba una espera relativa que podía prolongarse
+después de una suspensión aunque el dispositivo ya estuviera despierto.
+Ahora se espera hasta la hora absoluta de cada ciclo con el mismo reloj
+que se usa para comprobarla. Nebula no despierta el dispositivo ni solicita
+permisos de alarma. Un ciclo que exceda su plazo deja el informe incompleto.
+
+En Actions los trabajos `android-session` y `android-session-10` usan cuatro
+paneles en Android 15 y 10 x86_64. La primera shell ejecuta el diagnóstico.
+Al terminar los ciclos 1, 4 y 7 se cierra la interfaz, se comprueba el
+servicio en primer plano y se espera al ciclo siguiente. Se mide el tiempo
+de arranque del proceso además del PID para detectar una reutilización
+del número. Al volver se comprueban variables locales independientes,
+el índice de Git, un cálculo con Python y una tarea con salida 17 en las
+otras tres shells. La prueba termina comprobando los cuatro destinos del
+teclado. El PSS se muestrea en ocho puntos del proceso de la aplicación.
+Estas muestras no incluyen el consumo conjunto de todas las herramientas.
+
+Descarga `emulator-session` y `emulator-session-29` junto con `nebula-terminal`
+de la misma revisión. Con las carpetas extraídas y el repositorio en esa
+revisión, verifica los resultados con
+
+~~~sh
+python3 android/session_check.py emulator-session nebula-terminal/app-debug.apk "$(git rev-parse HEAD)" 35
+python3 android/session_check.py emulator-session-29 nebula-terminal/app-debug.apk "$(git rev-parse HEAD)" 29
+~~~
+
 ## Ensayo de ocho horas
 
 En un teléfono o tableta ARM64 de pruebas con carga suficiente, abre el

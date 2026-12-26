@@ -1,0 +1,22 @@
+Terminal input: mkdir clock && cd clock && echo one >> once
+Terminal input: echo start0-$$-${PWD##*/}
+Terminal input: i=0; while [ ! -f stop ] && [ $i -lt 300 ]; do i=$((i+1)); echo $i >> ticks; sleep 1; done; echo end-$$
+Terminal input: mkdir repo && cd repo
+Terminal input: echo start1-$$-${PWD##*/}
+Terminal input: neb edit check.py
+Terminal input: assert 6 * 7 == 42
+Terminal input: echo live1-$$-${PWD##*/}
+Terminal input: touch ../clock/stop
+Terminal input: echo live0-$$-${PWD##*/}
+Terminal input: neb new build
+Terminal input: neb run build sh -c 'echo one >> once; exit 17'
+Terminal input: neb list --json > tasks.json && echo list-$?
+Terminal input: echo NebulaPrivateInput; echo outputnebula | tr a-z A-Z && sh -c 'exit 19'
+Terminal input: echo cold0-$$-${PWD##*/}
+Terminal input: echo cold1-$$-${PWD##*/}
+Terminal input: echo cold0-$$-${PWD##*/}
+Terminal input: echo cold1-$$-${PWD##*/}
+Terminal input: git init -q -b main && git add check.py
+Terminal input: git -c user.name=CI -c user.email=ci@example.invalid commit -m offline
+Terminal input: git show HEAD:check.py > unit.py && cmp check.py unit.py && python3 unit.py && echo test-$?
+NEBULA_JOURNEY_OK

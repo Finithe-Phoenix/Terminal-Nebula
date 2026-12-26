@@ -533,6 +533,10 @@ def check_team(destination):
 
 
 wait_for_terminal_focus()
+if "--session-check" in sys.argv:
+    import session_check
+    session_check.run(sys.modules[__name__])
+    sys.exit()
 if "--delivery" in sys.argv:
     import delivery
     delivery.run(sys.modules[__name__])

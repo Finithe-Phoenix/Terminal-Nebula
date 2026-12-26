@@ -39,7 +39,7 @@ if [[ ${NEBULA_UPGRADE:-} == true ]]; then
   grep -q NEBULA_UPDATE_COMPLETE evidence/upgrade.txt
   exit 0
 fi
-if [[ ${NEBULA_IDLE:-} == true || ${NEBULA_JOURNEY:-} == true ]]; then
+if [[ ${NEBULA_IDLE:-} == true || ${NEBULA_JOURNEY:-} == true || ${NEBULA_SESSION:-} == true ]]; then
   [[ ${GITHUB_ACTIONS:-} == true && $variant == debug ]]
   [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
   [[ -z $(adb shell pm list packages "$app" | grep -Fx "package:$app" || true) ]]
@@ -48,6 +48,17 @@ if [[ ${NEBULA_IDLE:-} == true || ${NEBULA_JOURNEY:-} == true ]]; then
   if (( api >= 33 )); then adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS; fi
   adb shell settings put system screen_off_timeout 1800000
   adb shell settings put secure show_ime_with_hard_keyboard 0
+  if [[ ${NEBULA_SESSION:-} == true ]]; then
+    [[ -z ${PYTHONOPTIMIZE:-} ]]
+    adb shell wm density 160
+    adb shell wm size 1200x840
+    sleep 5
+    adb shell am start -W -n "$app/dev.nebula.terminal.MainActivity"
+    python3 android/terminal-test.py --session-check | tee evidence/session.txt
+    grep -q NEBULA_SESSION_OK evidence/session.txt
+    python3 android/session_check.py evidence "$dir/debug/app-debug.apk" "$GITHUB_SHA" "$api"
+    exit 0
+  fi
   if [[ ${NEBULA_JOURNEY:-} == true ]]; then
     [[ "$api" == 35 && -z ${PYTHONOPTIMIZE:-} ]]
     adb shell cmd connectivity airplane-mode enable

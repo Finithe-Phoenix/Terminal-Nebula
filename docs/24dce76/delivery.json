@@ -1,0 +1,78 @@
+{
+  "protocol": "android-delivery-v1",
+  "journey": "bd89b96ce91d7b0796f54cb927632af353a5ecece6ec2c7b00b15ee8d1160489",
+  "installed": [
+    "3323b316da49d9c1db9efa6f58df2070dd77da8ea6584a4d0bab73994c6a179e",
+    "6597ed8c9de38c3d8edc8c86efd323484b26a9ff3f12e707dc71bbfe51367518",
+    "3323b316da49d9c1db9efa6f58df2070dd77da8ea6584a4d0bab73994c6a179e"
+  ],
+  "opened": [
+    {
+      "stage": "restored",
+      "folders": [
+        "repo",
+        "clock"
+      ],
+      "palette": "GREEN",
+      "active_ssh": false,
+      "python_exit": 0
+    },
+    {
+      "stage": "updated",
+      "folders": [
+        "repo",
+        "clock"
+      ],
+      "palette": "GREEN",
+      "active_ssh": false,
+      "python_exit": 0
+    }
+  ],
+  "files": {
+    "source": {
+      "repo/check.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/received.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/unit.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/stop": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "clock/tasks.json": "32a72479a54609ecb7fbcdd0cfb3e7150f2df597c14414db8d962775bfe7d45f",
+      "clock/ticks": "041e1932db240f30bfd8e0d963ab9faebc36714308bcb76eed2db9eb09f5acdb"
+    },
+    "restored": {
+      "repo/check.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/received.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/unit.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/stop": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "clock/tasks.json": "32a72479a54609ecb7fbcdd0cfb3e7150f2df597c14414db8d962775bfe7d45f",
+      "clock/ticks": "041e1932db240f30bfd8e0d963ab9faebc36714308bcb76eed2db9eb09f5acdb"
+    },
+    "updated": {
+      "repo/check.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/received.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/unit.py": "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+      "repo/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/once": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+      "clock/stop": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "clock/tasks.json": "32a72479a54609ecb7fbcdd0cfb3e7150f2df597c14414db8d962775bfe7d45f",
+      "clock/ticks": "041e1932db240f30bfd8e0d963ab9faebc36714308bcb76eed2db9eb09f5acdb"
+    }
+  },
+  "git_commits": 2,
+  "transfer": [
+    "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+    "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4",
+    "e045cef885c1ff2c3fe843da31562d074b3db13c1ad6e646e6c568de9bd2bde4"
+  ],
+  "network": "connected",
+  "ssh": "matched",
+  "archive": {
+    "bytes": 2146,
+    "sha256": "8fbf21234094ca2334e63284941c63334de9fd0b7879631e14213462c181e75c",
+    "survived": true
+  },
+  "clean_install": true,
+  "uid_preserved": true
+}
