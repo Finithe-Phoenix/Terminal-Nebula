@@ -1,6 +1,6 @@
 # Terminal Nebula
 
-[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Acceso SSH y SFTP](docs/SSH.md) · [Prueba de conexión](docs/7b05f83/README.md) · [Explorador de archivos](docs/FILES.md) · [Pruebas de archivos](docs/c9400d8/README.md) · [Git y Python sin conexión](docs/OFFLINE.md) · [Pruebas de desarrollo local](docs/22399f2/README.md) · [Proyectos de equipo](docs/WORKSPACES.md) · [Pruebas de proyectos](docs/84efbca/README.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Copias cifradas](docs/BACKUPS.md) · [Pruebas de reinstalación](docs/9fdf234/README.md) · [Acceso SSH y SFTP](docs/SSH.md) · [Prueba de conexión](docs/7b05f83/README.md) · [Explorador de archivos](docs/FILES.md) · [Pruebas de archivos](docs/c9400d8/README.md) · [Git y Python sin conexión](docs/OFFLINE.md) · [Pruebas de desarrollo local](docs/22399f2/README.md) · [Proyectos de equipo](docs/WORKSPACES.md) · [Pruebas de proyectos](docs/84efbca/README.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
@@ -25,6 +25,8 @@ El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista loca
 Prueba `neb tool verify`, `git --version` y `python3 -V`. Abre `neb edit check.py`, escribe `print("Hola")` y pulsa **Esc** seguido de **W**. Ejecuta `python3 check.py`. La [guía de desarrollo sin conexión](docs/OFFLINE.md) incluye el primer commit y la exportación de un repositorio a Linux.
 
 Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. [Herramientas de la APK](docs/TOOLS.md).
+
+Antes de reinstalar, usa **Paneles → Proyectos → Copias cifradas**. [Verifica la restauración](docs/BACKUPS.md) y conserva Git y los archivos ocultos por separado.
 
 Abre **Archivos** desde el menú o pulsa **Ctrl + Mayús + F**. Puedes editar texto, importar documentos y [exportar un repositorio Git sin cable](docs/FILES.md).
 

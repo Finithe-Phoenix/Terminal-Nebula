@@ -1,0 +1,4 @@
+Android API 29, x86_64
+Imported the Android 15 encrypted document on a different Android 10 emulator.
+Restored identical data SHA-256 e80d1cd74ece52cfb410c8a42fffb0013a8e89e89f81db5f071d705ef7ac9f51, appearance and draft only, no active SSH credentials.
+Opened all three restored panes. NEBULA_BACKUP_OK

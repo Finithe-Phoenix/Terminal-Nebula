@@ -68,8 +68,8 @@ git -C proyecto log --oneline -1
 La configuración de los paneles se comparte por separado desde
 [Proyectos](WORKSPACES.md). Prepara las carpetas indicadas antes de
 importar el TOML. Para conservar un proyecto al desinstalar, comprueba
-la copia fuera del almacenamiento privado. Un bundle no reemplaza la
-copia completa prevista en H17.
+la copia fuera del almacenamiento privado. Guarda por separado el bundle y la
+[copia cifrada de archivos y paneles](BACKUPS.md).
 
 ## Ensayo de entrega entre dos integrantes del equipo
 

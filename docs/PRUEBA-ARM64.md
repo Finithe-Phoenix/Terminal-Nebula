@@ -42,6 +42,7 @@ por dispositivo.
 | Proveedor | Exportar un bundle a Descargas y a un proveedor externo, importarlo en otra carpeta y verificarlo con Git. Retirar acceso y cancelar otra transferencia | Pendiente |
 | SSH | Seguir la [guía SSH](SSH.md). Verificar la huella en otro canal, registrar la clave pública, comprobar entrada y giro, interrumpir la red y reconectar manualmente | Pendiente |
 | SFTP | Subir y descargar un archivo de prueba, comparar las huellas y comprobar el rechazo de un destino existente. Retirar la autorización del servidor y borrar el perfil | Pendiente |
+| Copia y recuperación | Con datos de prueba, completar la [guía de copias](BACKUPS.md) en dos dispositivos. Registrar memoria, tiempo y sumas. Rechazar una contraseña incorrecta y comprobar el conflicto de nombre. Conservar la instalación original | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

@@ -61,6 +61,13 @@ Este permiso también permite acceso a la red desde los programas
 locales. No se pide acceso general al almacenamiento compartido. El
 acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
+## Conservar los proyectos antes de reinstalar
+
+En **Paneles → Proyectos → Copias cifradas** guarda un documento externo
+y [ensaya la restauración](BACKUPS.md). La carpeta de trabajo y los
+paneles se recuperan bajo un nombre nuevo. Los archivos ocultos y el
+historial de Git se deben conservar por separado.
+
 ## Abrir y compartir archivos
 
 Desde una pestaña normal elige **Archivos** o usa **Ctrl + Mayús + F**.

@@ -9,7 +9,7 @@
 | Elegir Desde cero | Una shell nueva en HOME | Archivos y tareas con nombre. Se reemplaza la disposición anterior |
 | Elegir Salir en el aviso | Ninguno | La decisión queda pendiente para la próxima apertura |
 | Detener sesiones voluntariamente | Ninguno | Se limpia la disposición. Las tareas con nombre se conservan |
-| Borrar datos o desinstalar | Ninguno | Se pierde el almacenamiento privado. H17 añadirá las copias externas |
+| Borrar datos o desinstalar | Ninguno | Se pierde el almacenamiento privado. Puedes restaurar una [copia cifrada externa](BACKUPS.md) que hayas creado antes |
 
 **Restaurar** crea una shell interactiva limpia por cada pestaña interrumpida.
 Las shells que ya habían terminado aparecen en el aviso con su resultado,

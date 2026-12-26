@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
     assert apk.testzip() is None
+    assert b"age 0.13.0 MIT OR Apache-2.0" in apk.read("assets/rust-notices.txt")
     notices = apk.read("assets/ssh-notices.txt")
     assert notices.startswith(b"JSch 2.28.10")
     for name in (b"LICENSE.txt", b"LICENSE.JZlib.txt", b"LICENSE.jBCrypt.txt"):
@@ -32,6 +33,9 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
             assert machine in headers, name
             align = [int(row.split()[-1], 16) for row in headers.splitlines() if row.strip().startswith("LOAD ")]
             assert align and min(align) >= 16384, (abi, name, align)
+            if name == "libneb_core.so":
+                symbols = subprocess.check_output(["readelf", "--dyn-syms", "-W", elf], text=True)
+                assert "Java_dev_nebula_terminal_NativeBridge_backup" in symbols, abi
             if name in ("libneb_cli.so", "libneb_python.so", "libneb_git.so"):
                 assert "/system/bin/linker64" in headers, name
         print(f"{abi}: {len(files)} ELF files, 16 KiB aligned, {len(files)-2} matching tool hashes in both clients")

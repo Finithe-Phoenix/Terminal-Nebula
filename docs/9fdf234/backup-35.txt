@@ -1,0 +1,8 @@
+Android API 35, x86_64
+Export verified through Android DocumentsUI, encrypted archive 1051070 bytes.
+Preview listed two files, three panes, Green theme, one SSH draft. Hidden files and token omitted.
+Uninstalled and reinstalled the debug APK. External document survived and private project was absent.
+Wrong passphrase rejected before restoration.
+Restored identical data SHA-256 e80d1cd74ece52cfb410c8a42fffb0013a8e89e89f81db5f071d705ef7ac9f51, appearance and draft only, no active SSH credentials.
+Duplicate destination rejected, later local edit preserved.
+Opened all three restored panes. NEBULA_BACKUP_OK
