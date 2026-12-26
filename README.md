@@ -7,7 +7,7 @@ Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 - **Android 10+** — [Nebula](docs/ANDROID.md) abre una shell nativa por pestaña en el directorio privado de la app. Usa el intérprete y las utilidades del sistema, sin root ni Termux.
 - **Linux** — La CLI `neb` ofrece una shell interactiva y guarda el estado de sesiones con nombre. Usa Rust estable (1.89 o posterior).
 
-[Prueba de 20 terminales en Android](docs/2d298a8/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
+[Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
 
 ## Probar en Android
 

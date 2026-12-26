@@ -36,7 +36,16 @@ def record(s):
 
 
 def nodes():
-    adb("shell", "uiautomator dump /sdcard/nb.xml")
+    try:
+        adb("shell", "uiautomator dump /sdcard/nb.xml")
+    except subprocess.CalledProcessError as failure:
+        if failure.returncode != 137:
+            raise
+        # The emulator killed the read-only UI inspector. Retry the dump
+        # once, never the operation (save, restore, install or uninstall).
+        record("UI inspector killed (137), requesting one fresh tree.")
+        time.sleep(1)
+        adb("shell", "uiautomator dump /sdcard/nb.xml")
     return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/nb.xml")).iter("node"))
 
 

@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p evidence
-trap 'adb exec-out screencap -p > evidence/final.png; adb logcat -b crash -d > evidence/crash.log; adb logcat -d | grep -E "avc: denied|nebula.terminal" > evidence/runtime.log || true' EXIT
+capture_result() {
+  local status=$?
+  set +e
+  adb exec-out screencap -p > evidence/final.png
+  adb logcat -b crash -d > evidence/crash.log
+  adb logcat -d | grep -E "avc: denied|nebula.terminal" > evidence/runtime.log
+  if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
+    # Do not accept a successful script if Android logged an ANR for the app.
+    local anr="evidence/anr-$(cat evidence/api.txt).txt"
+    adb logcat -b events -d -s am_anr:I | grep -F "dev.nebula.terminal.debug," > "$anr"
+    if [[ -s "$anr" ]]; then
+      echo "Android reported an application ANR" >&2
+      status=1
+    fi
+  fi
+  exit "$status"
+}
+trap capture_result EXIT
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
 if [[ ${NEBULA_BACKUP:-} == true ]]; then

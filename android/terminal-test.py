@@ -41,6 +41,29 @@ def tap(value, field="text"):
     adb("shell", "input", "tap", str((x + x2)//2), str((y + y2)//2))
 
 
+def wait_for_terminal_focus():
+    # The accessibility tree can contain the prompt before Android routes
+    # input to our window. Never send the first command into another window.
+    start = time.monotonic()
+    with (evidence / "startup-focus.txt").open("w") as report:
+        while time.monotonic() - start < 20:
+            nodes = dump()
+            prompt = any(
+                node.get("package") == package and node.get("focused") == "true"
+                and "nebula $" in node.get("content-desc", "") for node in nodes
+            )
+            state = adb("shell", "dumpsys", "window").decode(errors="replace")
+            focused = [line for line in state.splitlines() if "mCurrentFocus=" in line]
+            window = any(component in line for line in focused)
+            elapsed = time.monotonic() - start
+            print(f"probe_s={elapsed:.2f} prompt_focused={prompt} window_focused={window}",
+                  file=report, flush=True)
+            if prompt and window:
+                return
+            time.sleep(.25)
+    raise AssertionError("No focused terminal at startup. See startup-focus.txt")
+
+
 def type_line(command):
     print("Terminal input:", command, flush=True)
     adb("shell", "input text " + shlex.quote(command.replace(" ", "%s")))
@@ -477,7 +500,7 @@ def panels():
         raise AssertionError("Freeform task unavailable on this emulator")
 
 
-wait(r"[$#]")
+wait_for_terminal_focus()
 offline_tools()
 if "--tablet" in sys.argv:
     first = pid()
