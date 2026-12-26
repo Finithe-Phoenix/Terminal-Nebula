@@ -1,6 +1,6 @@
 # Terminal Nebula
 
-[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Explorador de archivos](docs/FILES.md) · [Pruebas de archivos](docs/c9400d8/README.md) · [Git y Python sin conexión](docs/OFFLINE.md) · [Pruebas de desarrollo local](docs/22399f2/README.md) · [Proyectos de equipo](docs/WORKSPACES.md) · [Pruebas de proyectos](docs/84efbca/README.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
+[Plan de entrega 1.0 y seguimiento de hitos](ROADMAP.md) · [Acceso SSH y SFTP](docs/SSH.md) · [Prueba de conexión](docs/7b05f83/README.md) · [Explorador de archivos](docs/FILES.md) · [Pruebas de archivos](docs/c9400d8/README.md) · [Git y Python sin conexión](docs/OFFLINE.md) · [Pruebas de desarrollo local](docs/22399f2/README.md) · [Proyectos de equipo](docs/WORKSPACES.md) · [Pruebas de proyectos](docs/84efbca/README.md) · [Cuatro paneles en Android](docs/f47bac7/README.md) · [Teléfono, tableta y TalkBack](docs/c5993c5/README.md) · [Estado de comandos y privacidad](docs/0ad14e8/README.md) · [Recuperación en Android 10 y 15](docs/cd4cdef/README.md) · [Sesiones y tareas](docs/463079d/README.md) · [Prueba física ARM64](docs/PRUEBA-ARM64.md)
 
 Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
@@ -27,6 +27,8 @@ Prueba `neb tool verify`, `git --version` y `python3 -V`. Abre `neb edit check.p
 Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. [Herramientas de la APK](docs/TOOLS.md).
 
 Abre **Archivos** desde el menú o pulsa **Ctrl + Mayús + F**. Puedes editar texto, importar documentos y [exportar un repositorio Git sin cable](docs/FILES.md).
+
+Abre **⋮ → SSH y SFTP** para conectarte a un equipo de pruebas. [Comprueba la huella y registra tu clave pública](docs/SSH.md) antes de iniciar la terminal remota. El permiso de Internet se extiende también a las herramientas locales.
 
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
 

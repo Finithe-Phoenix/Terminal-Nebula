@@ -98,6 +98,9 @@ jobs:
             job: android-ssh
             evidence: emulator-ssh
           - api: 29
+            job: android-ssh-10
+            evidence: emulator-ssh-29
+          - api: 29
             job: android-10
             evidence: emulator-evidence-29
     steps:
@@ -114,14 +117,14 @@ jobs:
           path: android/app/build/outputs/apk/androidTest/debug
       - run: cd android/app/build/outputs/apk/debug && sha256sum -c app-debug.apk.sha256
       - name: Check local OpenSSH fixture
-        if: matrix.job == 'android-ssh'
+        if: startsWith(matrix.job, 'android-ssh')
         run: |
           test -x /usr/sbin/sshd && test -x /usr/lib/openssh/sftp-server
       - name: Enable KVM on the ephemeral runner
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          NEBULA_SSH: ${{ matrix.job == 'android-ssh' }}
+          NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}
           NEBULA_TABLET: ${{ matrix.job == 'android-tablet' }}
         with:
           api-level: ${{ matrix.api }}

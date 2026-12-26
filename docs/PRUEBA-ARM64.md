@@ -40,6 +40,8 @@ por dispositivo.
 | Catálogo | Retirar y reactivar Python, abrir otra pestaña y comprobar que se conserva el repositorio | Pendiente |
 | Archivos | Editar un nombre Unicode, provocar un conflicto desde otra pestaña y usar Copia. Comprobar ambas versiones y probar rotación mientras se edita | Pendiente |
 | Proveedor | Exportar un bundle a Descargas y a un proveedor externo, importarlo en otra carpeta y verificarlo con Git. Retirar acceso y cancelar otra transferencia | Pendiente |
+| SSH | Seguir la [guía SSH](SSH.md). Verificar la huella en otro canal, registrar la clave pública, comprobar entrada y giro, interrumpir la red y reconectar manualmente | Pendiente |
+| SFTP | Subir y descargar un archivo de prueba, comparar las huellas y comprobar el rechazo de un destino existente. Retirar la autorización del servidor y borrar el perfil | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

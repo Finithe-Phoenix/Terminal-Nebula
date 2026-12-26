@@ -163,7 +163,10 @@ def run(root, state, fp, user):
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
     adb("shell", "wm density 160")
     adb("shell", "wm size 960x1220")
-    adb("shell", "pm grant " + package + " android.permission.POST_NOTIFICATIONS")
+    api = int(adb("shell", "getprop ro.build.version.sdk"))
+    record(f"Android API {api} · x86_64")
+    if api >= 33:
+        adb("shell", "pm grant " + package + " android.permission.POST_NOTIFICATIONS")
     time.sleep(3)
     adb("shell", "am start -W -n " + package + "/dev.nebula.terminal.MainActivity")
     wait(r"nebula \$", "content-desc")

@@ -8,6 +8,10 @@ from zipfile import ZipFile
 
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
     assert apk.testzip() is None
+    notices = apk.read("assets/ssh-notices.txt")
+    assert notices.startswith(b"JSch 2.28.10")
+    for name in (b"LICENSE.txt", b"LICENSE.JZlib.txt", b"LICENSE.jBCrypt.txt"):
+        assert b"META-INF/" + name in notices
     assert "assets/py314/encodings/__init__.py" in apk.namelist()
     src = apk.read("assets/tool-sources/git-2.56.1.tar.xz")
     assert hashlib.sha256(src).hexdigest() == "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"

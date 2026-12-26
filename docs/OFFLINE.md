@@ -108,8 +108,9 @@ y el [modelo de distribución](TOOLS.md).
 | Rust y Cargo | Linux y GitHub Actions | La compilación del núcleo y de la CLI ocurre fuera del dispositivo |
 | Node.js | Equipo de desarrollo o CI | Sin distribución en esta APK |
 
-La app no solicita permiso de Internet. Git no puede sincronizar con un
-servidor desde este piloto. Las dependencias del proyecto deben estar
+El permiso de Internet para [SSH y SFTP](SSH.md) alcanza también a la
+shell y a los scripts. El Git incluido carece de transporte HTTP y no
+utiliza los perfiles SSH. Para el trabajo sin red las dependencias deben estar
 disponibles localmente. Ejecutar un script comparte los permisos y los
 datos privados de la app con las demás pestañas. Trabaja solo con código
 de confianza. El modo privado evita el registro de Nebula y no evita que

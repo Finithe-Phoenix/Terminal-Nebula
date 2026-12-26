@@ -1,6 +1,6 @@
 # Nebula para Android · Terminal nativa
 
-Cada pestaña ejecuta `/system/bin/sh -i` sobre una pseudoterminal de Rust con
+Cada pestaña local ejecuta `/system/bin/sh -i` sobre una pseudoterminal de Rust con
 el usuario y permisos de la aplicación. Las operaciones sobre archivos y los
 procesos son reales. El dispositivo no necesita Termux, root ni red para abrir
 la consola. Requisitos iniciales de Android 10+ en ARM64 o x86_64.
@@ -56,7 +56,9 @@ Android proporciona una variante de Linux con sus propias utilidades y
 biblioteca Bionic. La APK incluye Git local, CPython y el editor en Rust.
 Consulta la [guía de desarrollo sin conexión](OFFLINE.md) para crear el
 primer repositorio y la matriz de compatibilidad. La
-aplicación no solicita acceso a Internet o almacenamiento compartido. El
+aplicación solicita acceso a Internet para [SSH y SFTP](SSH.md).
+Este permiso también permite acceso a la red desde los programas
+locales. No se pide acceso general al almacenamiento compartido. El
 acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
 ## Abrir y compartir archivos
@@ -132,7 +134,7 @@ mientras la pantalla esté conectada.
   también muestra los servicios activos en el administrador de tareas.
 - Desde Android 14, Nebula declara el tipo de servicio
   [specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use)
-  para terminales locales iniciadas por el usuario. La distribución por Google
+  para terminales locales y SSH iniciadas por el usuario. La distribución por Google
   Play requiere justificar el uso y pasar revisión.
 - El gestor es privado de la app. No hay acceso de otras apps, arranque
   automático al reiniciar ni bloqueo de suspensión. El ahorro de energía,
@@ -214,7 +216,7 @@ android/emulator-test.sh
 El APK se genera en `android/app/build/outputs/apk/debug/app-debug.apk`.
 Las bibliotecas compiladas son archivos generados. Ejecuta de nuevo el script
 nativo después de cada cambio de Rust. La primera compilación descarga las
-fuentes y paquetes oficiales de Git y Python y verifica sus sumas SHA-256.
+fuentes y paquetes de Git, Python y JSch y verifica sus sumas SHA-256.
 Puedes usar NEBULA_DOWNLOADS con la ruta absoluta a una caché local.
 
 ## Límites para los siguientes hitos
