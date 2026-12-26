@@ -211,7 +211,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
     private fun prompt() = view.frame?.visible?.trimEnd()?.endsWith("nebula $") == true
 
     private fun draw(cache: Boolean) = measure("redraw", { true }) {
-        view.cacheRows = cache
+        view.cache = if (cache) TerminalView.Cache.HISTORY else TerminalView.Cache.DIRECT
         view.invalidate()
     }
 
@@ -252,6 +252,73 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
             }
             if (i >= 4) series.getOrPut(name) { mutableListOf() }.add(timing)
         }
+    }
+
+    private fun scrollHistory() {
+        ui {
+            check(shell().send("seq 1 100000; printf '\\033[1;32mSCROLL_OK\\033[0m café\\n'\r"))
+        }
+        ready("numbered history for scroll") {
+            prompt() && view.frame!!.visible.contains("100000\nSCROLL_OK café\n")
+        }
+        settle()
+        var top = 0
+        lateinit var terminal: TerminalView
+        ui {
+            terminal = view
+            top = view.frame!!.visible.substringBefore('\n').toInt()
+            check(top == 100003 - view.rows)
+        }
+        fun seek(target: Int): Timing {
+            var delta = 0
+            ui { delta = target - view.frame!!.offset }
+            check(delta != 0)
+            return measure("scroll to $target", {
+                view.frame!!.offset == target && view.frame!!.visible.startsWith((top - target).toString() + "\n")
+            }) { view.scroll(delta) }
+        }
+        // Compare the moved display lists, before a redraw can replace them,
+        // with a full recording at exactly the same offset.
+        var recorded = 0
+        var full = 0
+        for (target in listOf(1, 0, 2001, 1999, 90001, 89998)) {
+            val base = when (target) {
+                2001 -> 1998
+                90001 -> 90000
+                else -> null
+            }
+            if (base != null) seek(base)
+            draw(true)
+            draw(true)
+            val moved = seek(target)
+            recorded += moved.recorded
+            val cached = capture()
+            full += draw(false).recorded
+            val direct = capture()
+            try {
+                check(cached.sameAs(direct)) { "Translated rows differ at $target" }
+            } finally {
+                cached.recycle()
+                direct.recycle()
+            }
+        }
+        check(recorded < full)
+        results.appendLine("scroll_pixels=6 moved_runs=$recorded full_runs=$full")
+        seek(1968)
+        val probe = ScrollProbe(runner, app, terminal, top)
+        for ((index, mode) in listOf(TerminalView.Cache.SCREEN, TerminalView.Cache.HISTORY,
+                TerminalView.Cache.HISTORY, TerminalView.Cache.SCREEN).withIndex()) {
+            repeat(2) {
+                measure("prime scroll", { true }) {
+                    view.cache = mode
+                    view.invalidate()
+                }
+            }
+            probe.pass(index, if (index % 2 == 0) 1 else -1, results)
+        }
+        seek(0)
+        ui { check(prompt() && view.frame!!.visible.contains("100000\nSCROLL_OK café\n")) }
+        results.appendLine("NEBULA_SCROLL_OK")
     }
 
     private fun liveStats() {
@@ -305,6 +372,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
             }
             check(series.getValue("echo_cached").sumOf { it.recorded } <
                 series.getValue("echo_direct").sumOf { it.recorded }) { "No reduction in recorded runs" }
+            scrollHistory()
             liveStats()
             return results.appendLine("NEBULA_PERF_OK").toString()
         } finally {

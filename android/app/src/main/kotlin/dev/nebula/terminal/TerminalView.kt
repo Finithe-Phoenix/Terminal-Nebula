@@ -97,10 +97,15 @@ internal class TerminalView(context: Context) : View(context) {
 
     // The hardware renderer owns the glyph atlas. Reuse display lists for
     // unchanged groups of four rows, keeping the cursor independent.
-    private class Block(val node: RenderNode, var runs: List<Frame.Run>)
+    private class Block(val node: RenderNode) {
+        var runs: List<Frame.Run> = emptyList()
+        var offset = 0
+        var used = false
+    }
     private val blocks = HashMap<Int, Block>()
     private var cold = true
-    var cacheRows = true
+    enum class Cache { DIRECT, SCREEN, HISTORY }
+    var cache = Cache.HISTORY
         set(value) {
             if (field == value) return
             field = value
@@ -121,42 +126,48 @@ internal class TerminalView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    private fun drawBlocks(canvas: Canvas, runs: List<Frame.Run>) {
+    private fun drawBlocks(canvas: Canvas, runs: List<Frame.Run>, offset: Int) {
+        // A row moves down one cell when scrolling one line into history.
+        // The key locates a candidate only. Output and resize can change the
+        // contents at that offset, so every run must still match.
         var first = 0
-        var previous = -1
         while (first < runs.size) {
-            val group = runs[first].row / 4
-            // Drop cached text when rows become blank.
-            for (i in previous + 1 until group) blocks.remove(i)?.node?.discardDisplayList()
-            previous = group
+            val group = Math.floorDiv(runs[first].row - offset, 4)
+            val limit = (group + 1) * 4 + offset
             var end = first + 1
-            while (end < runs.size && runs[end].row / 4 == group) end++
+            while (end < runs.size && runs[end].row < limit) end++
             val block = blocks.getOrPut(group) {
                 val node = RenderNode("Terminal rows")
                 node.setPosition(0, 0, width, height)
                 node.setClipToBounds(false)
-                Block(node, emptyList())
+                Block(node)
             }
+            block.used = true
             val old = block.runs
+            val shift = offset - block.offset
             var same = block.node.hasDisplayList() && old.size == end - first
             if (same) for (i in old.indices) {
-                if (old[i] != runs[first + i]) { same = false; break }
+                if (!old[i].matches(runs[first + i], shift)) { same = false; break }
             }
             if (!same) {
                 val recording = block.node.beginRecording()
                 try { drawRuns(recording, runs, first, end) }
                 finally { block.node.endRecording() }
+                block.offset = offset
                 // Do not keep the rest of a superseded frame through a subList.
                 block.runs = runs.subList(first, end).toList()
             }
+            block.node.translationY = (offset - block.offset) * ch
             canvas.drawRenderNode(block.node)
             first = end
         }
-        val entries = blocks.entries.iterator()
+        // Only retain nonempty blocks of the current viewport, even on jumps
+        // across the entire archive or a clear that removes every run.
+        val entries = blocks.values.iterator()
         while (entries.hasNext()) {
-            val entry = entries.next()
-            if (entry.key > previous) {
-                entry.value.node.discardDisplayList()
+            val block = entries.next()
+            if (block.used) block.used = false else {
+                block.node.discardDisplayList()
                 entries.remove()
             }
         }
@@ -168,10 +179,10 @@ internal class TerminalView(context: Context) : View(context) {
         val palette = appearance.palette
         val runs = screen.runs
         // A newly bound tab should show its first frame without building a cache.
-        if (cold || privateTab || !canvas.isHardwareAccelerated || !cacheRows) {
+        if (cold || privateTab || !canvas.isHardwareAccelerated || cache == Cache.DIRECT) {
             drawRuns(canvas, runs, 0, runs.size)
             cold = false
-        } else drawBlocks(canvas, runs)
+        } else drawBlocks(canvas, runs, if (cache == Cache.HISTORY) screen.offset else 0)
         if (screen.highlighted) {
             val y = screen.row * ch
             block.color = (palette.accent and 0x00ffffff) or 0x44000000

@@ -11,7 +11,11 @@ import kotlin.concurrent.thread
 
 internal class Frame(bytes: ByteArray) {
     data class Run(val row: Int, val col: Int, val width: Int, val fg: Int, val bg: Int,
-                   val style: Int, val text: String)
+                   val style: Int, val text: String) {
+        fun matches(other: Run, shift: Int): Boolean =
+            row + shift == other.row && col == other.col && width == other.width &&
+                fg == other.fg && bg == other.bg && style == other.style && text == other.text
+    }
 
     private fun ByteBuffer.u16() = short.toInt() and 65535
     // Attached only during an instrumented run. Coalesced frames must keep

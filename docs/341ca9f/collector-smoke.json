@@ -1,0 +1,39 @@
+{
+  "scenario": "smoke",
+  "commit_reported": "341ca9f483d275ab5e959a858b9dddcc0276a3c6",
+  "version": "0.4.12-latency",
+  "abi": "x86_64",
+  "emulator_reported": true,
+  "refresh_hz_reported": null,
+  "ticks_per_second": 100,
+  "android": "15",
+  "model": "sdk_gphone64_x86_64",
+  "soc": "ranchu",
+  "samples": [
+    {
+      "seconds": 0.0512,
+      "cpu_ticks": 95,
+      "pss_kib": 47640,
+      "powered": true,
+      "battery_c": 25.0,
+      "percent": 100,
+      "remaining_uah": 10000
+    },
+    {
+      "seconds": 5.056,
+      "cpu_ticks": 119,
+      "pss_kib": 46711,
+      "powered": true,
+      "battery_c": 25.0,
+      "percent": 100,
+      "remaining_uah": 10000
+    }
+  ],
+  "summary": {
+    "elapsed_s": 5.005,
+    "process_cpu_percent_one_core": 4.7954,
+    "process_peak_pss_kib": 47640,
+    "process_last_pss_kib": 46711,
+    "device_discharge_uah": null
+  }
+}

@@ -1,0 +1,12 @@
+NEBULA_LAYOUT_V3_OK
+pss_one_kib=46047
+pss_20_kib=49246
+independent_ptys=20 unique_pids=20 rejected_tab_21=true
+lines_per_shell=1000 pss_after_output_kib=54180
+misses=20 pss_after_miss_kib=54256 native_miss_delta_bytes=1472
+independent_matches=20 pss_after_match_kib=55749 native_total_delta_bytes=1514768
+simulated_trim_count=20 trimmed_capacity_bytes=14502048
+pss_before_trim_kib=64961 pss_after_trim_kib=64961 native_trim_delta_bytes=-14806912
+scroll_500_verified=20 pss_scrolled_kib=65045
+picker_name=true picker_id=true detached_writes=20 same_pid_and_variable=20
+NEBULA_CAPACITY_OK

@@ -1,0 +1,4 @@
+NEBULA_LAYOUT_V3_OK
+restored_folders=20 fresh_shells=20 selected=7 preserved_title=true replayed_commands=0
+pss_restored_kib=56498
+NEBULA_RESTORE_20_OK

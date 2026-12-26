@@ -98,6 +98,7 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
       done
       exit 1
     fi
+    grep -q NEBULA_SCROLL_OK evidence/performance.txt
     python3 android/tools/latency.py evidence/performance.txt "$variant" "$GITHUB_SHA" \
       "$dir/$variant/app-$variant.apk" > evidence/latency.json
     if [[ $variant == benchmark ]]; then exit 0; fi

@@ -1,6 +1,7 @@
 """Validate the per-frame measurements from PerformanceProbe without ADB."""
 import hashlib
 import json
+import math
 import re
 import statistics
 import sys
@@ -14,6 +15,49 @@ def stats(times):
     if len(times) != N or min(times) < 0:
         raise ValueError("Incomplete series or inverted frame times")
     return {"median_ms": statistics.median(times) / 1e6, "p95_ms": sorted(times)[30] / 1e6}
+
+
+def scroll_summary(one, hz):
+    one("NEBULA_SCROLL_OK")
+    moved, full = map(int, one(r"scroll_pixels=6 moved_runs=(\d+) full_runs=(\d+)"))
+    if not 0 <= moved < full:
+        raise ValueError("No display list reuse")
+    result = {"matching_images": 6, "moved_runs": moved, "full_runs": full}
+    for mode, passes in (("screen", (0, 3)), ("history", (1, 2))):
+        durations = []
+        late = missing = skipped = merged = 0
+        for index in passes:
+            prefix = f"scroll_{index}_"
+            offsets = list(map(int, one(prefix + r"offsets=([0-9,]+)").split(",")))
+            ticks = list(map(int, one(prefix + r"ticks=([0-9,]+)").split(",")))
+            end = int(one(prefix + r"end=(\d+)"))
+            if len(ticks) != 64 or ticks[0] <= 0 or ticks[-1] > end:
+                raise ValueError("Invalid animation interval")
+            step = 1 if index % 2 == 0 else -1
+            start = 2000 - 32 * step
+            if offsets[-1] != start + 64 * step or any(
+                    (b - a) * step <= 0 for a, b in zip([start] + offsets, offsets)):
+                raise ValueError("Invalid scroll position or direction")
+            merged += len(ticks) - len(offsets)
+            for a, b in zip(ticks, ticks[1:]):
+                if b <= a:
+                    raise ValueError("Animation time did not advance")
+                skipped += max(0, round((b - a) * hz / 1e9) - 1)
+            frames = one(prefix + r"frames=([0-9/,]+)").split(",")
+            for frame in frames:
+                vsync, duration, deadline, dropped = map(int, frame.split("/"))
+                if not ticks[0] <= vsync <= end or min(duration, deadline) <= 0 or dropped < 0:
+                    raise ValueError("Invalid Android frame metrics")
+                durations.append(duration)
+                late += duration > deadline
+                missing += dropped
+        if len(durations) < 30:
+            raise ValueError("Insufficient frame metrics")
+        result[mode] = dict(steps=128, merged=merged, skipped_tick_estimate=skipped,
+                            frames=len(durations), late_frames=late, lost_reports=missing,
+                            median_ms=statistics.median(durations) / 1e6,
+                            p95_ms=sorted(durations)[math.ceil(.95 * len(durations)) - 1] / 1e6)
+    return result
 
 
 def summary(report, variant):
@@ -58,7 +102,11 @@ def summary(report, variant):
         else:
             parts.update(wait_predraw=delta(dispatch, pre))
         rows[name] = parts
-    return dict(variant=variant, refresh_hz=float(hz), grid=grid, samples_per_series=N, metrics=rows)
+    result = dict(variant=variant, refresh_hz=float(hz), grid=grid, samples_per_series=N, metrics=rows)
+    # Retain support for archived runs predating the scroll test.
+    if "scroll_" in report or "NEBULA_SCROLL_OK" in report:
+        result["scroll"] = scroll_summary(one, float(hz))
+    return result
 
 
 if __name__ == "__main__":

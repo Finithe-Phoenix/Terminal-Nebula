@@ -240,6 +240,45 @@ y sus casos de error sin dispositivo se usa `python3 tests/latency.py`.
 La instrumentación de tiempo de cuadros solo se activa desde el paquete
 de prueba. El piloto interactivo se distribuye sin ese paquete.
 
+Los [primeros resultados por etapa](341ca9f/README.md) separan el tiempo
+de la shell, la espera en la interfaz y el dibujo en Android 15.
+
+## Desplazamiento continuo
+
+El desplazamiento mantiene juntas las mismas cuatro filas a medida que
+cambia su posición en pantalla. La clave de cada grupo se calcula con la
+fila visible menos el desplazamiento. Se comparan texto, columna, anchura,
+colores, estilo y nueva posición antes de mover su lista de dibujo.
+Cuando una fila cambia o un grupo entra parcialmente en la vista, se
+vuelve a registrar el grupo. Los que salen de la ventana se descartan.
+La memoria de dibujo sigue limitada al área visible de cada panel.
+
+Los trabajos de rendimiento de Android ejecutan `seq 1 100000` y comparan
+píxel por píxel seis posiciones después de desplazarse en ambos sentidos.
+Se cubren la marca de color, el cursor, el límite de 2 000 filas con formato
+y los desplazamientos de más de 65 535 filas. Se cuenta cuántos segmentos
+se registran al mover las filas y al dibujar de nuevo la pantalla completa.
+
+El ensayo de fluidez alterna la caché fija por pantalla (`screen`) con
+la caché ligada al historial (`history`). Cada modo pasa una vez de la
+posición 1 968 a la 2 032 y otra en sentido inverso, en orden ABBA.
+Se pide una fila por llamada de animación de `Choreographer` y se verifica
+el primer número de la vista en cada posición observada antes de dibujar.
+La prueba termina cuando se envía el cuadro en la posición esperada.
+
+| Campo en `latency.json` → `scroll` | Significado |
+|---|---|
+| `steps`, `merged` | Solicitudes enviadas y posiciones intermedias que nunca llegaron al predibujo |
+| `skipped_tick_estimate` | Intervalos de refresco sin llamada de animación, estimados a partir de las marcas de tiempo y los Hz declarados por Android |
+| `frames`, `late_frames` | Cuadros de la ventana con telemetría y cuántos superaron el plazo de Android según `FrameMetrics` |
+| `lost_reports` | Informes que Android indica que se perdieron al entregar las métricas |
+| `median_ms`, `p95_ms` | Tiempo total de los cuadros de la ventana durante las pasadas, incluido el resto de la interfaz |
+
+Estas cifras miden etapas distintas y no se suman. Las pérdidas de informes
+pueden sesgar los tiempos. El plazo de Android y las llamadas de animación
+no determinan cuántos cuadros vio el usuario en pantalla. Faltan las trazas
+de presentación y las pruebas en un panel físico a 60 y 120 Hz si lo admite.
+
 ## Memoria, CPU y batería por ADB
 
 El [recolector de solo lectura](../android/tools/device-metrics.py) usa

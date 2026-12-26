@@ -36,3 +36,34 @@ for old, new in [
         continue
     raise AssertionError(old)
 print("Latency OK: both builds, stage ordering, missing and duplicate samples, p95")
+
+lines.append("scroll_pixels=6 moved_runs=28 full_runs=180")
+for index in range(4):
+    prefix = f"scroll_{index}_"
+    step = 1 if index % 2 == 0 else -1
+    offsets = [2000 + (i - 32) * step for i in range(1, 65) if i != 4]
+    ticks = [16_666_667 * (i + 1 + (i > 20)) for i in range(64)]
+    frames = [f"{tick}/{17000000 if i % 4 == 0 else 5000000}/16666667/{int(i == 12)}"
+              for i, tick in enumerate(ticks)]
+    lines.extend([prefix + "offsets=" + ",".join(map(str, offsets)),
+                  prefix + "ticks=" + ",".join(map(str, ticks)),
+                  prefix + "frames=" + ",".join(frames), prefix + "end=" + str(ticks[-1])])
+lines.append("NEBULA_SCROLL_OK")
+report = "\n".join(lines)
+data = summary(report, "benchmark")["scroll"]
+for mode in ("screen", "history"):
+    assert data[mode] == dict(steps=128, merged=2, skipped_tick_estimate=2, frames=128,
+                              late_frames=32, lost_reports=2, median_ms=5, p95_ms=17)
+for old, new in [
+    ("NEBULA_SCROLL_OK", ""), ("scroll_pixels=6", "scroll_pixels=5"), ("moved_runs=28", "moved_runs=181"),
+    ("offsets=1969", "offsets=1967"), ("2032\n", "2031\n"), ("ticks=16666667,", "ticks="),
+    ("ticks=16666667,", "ticks=66666667,"), ("/16666667/", "/0/"), ("frames=16666667", "frames=1"),
+    ("scroll_1_frames", "scroll_0_frames"), ("scroll_3_end=", "scroll_3_end=1\nignored=")
+]:
+    assert old in report
+    try:
+        summary(report.replace(old, new), "benchmark")
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("Scroll OK: direction, offsets, ticks, deadlines, reports, pixel checks and cache reuse")
