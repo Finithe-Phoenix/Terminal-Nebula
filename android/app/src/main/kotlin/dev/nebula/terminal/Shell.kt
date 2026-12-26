@@ -19,6 +19,8 @@ internal class Frame(bytes: ByteArray) {
     val col: Int
     val modes: Int
     val offset: Int
+    var matchText = ""
+    val highlighted get() = modes and 32 != 0
 
     init {
         val header = ByteBuffer.wrap(bytes)
@@ -26,7 +28,7 @@ internal class Frame(bytes: ByteArray) {
         row = header.u16()
         col = header.u16()
         modes = header.get().toInt()
-        offset = header.u16()
+        offset = header.u16() + ((modes and 16) shl 12)
     }
 
     // A hidden shell needs the header for status, not thousands of strings.
@@ -104,6 +106,16 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     private var height = rows
     private var width = cols
     private var delta = 0
+    private class Search(val query: String, val older: Boolean, val missing: () -> Unit)
+    private var pending: Search? = null
+    val query get() = frame?.matchText.orEmpty()
+    val searchable get() = remote == null && mode != TabMode.PRIVATE && !finished
+
+    fun find(text: String, older: Boolean, missing: () -> Unit): Boolean = synchronized(lock) {
+        if (!searchable || stopped || pending != null) return false
+        pending = Search(text, older, missing)
+        send()
+    }
     private var stopped = false
     var last: CommandResult? = null
         private set
@@ -120,7 +132,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             if (keys.size() + bytes.size > 32768) return false
             if (rows > 0 && cols > 0) { height = rows; width = cols }
             keys.write(bytes)
-            delta += scroll
+            delta = (delta.toLong() + scroll).coerceIn(-100000L, 100000L).toInt()
             stopped = close
             if (!signalled) {
                 Os.write(pipe[1].fileDescriptor, byteArrayOf(1), 0, 1)
@@ -130,6 +142,20 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
         }
 
     init {
+        var activeQuery = ""
+        fun publish(next: Frame) {
+            if (!next.highlighted) activeQuery = ""
+            next.matchText = activeQuery
+            if (viewed) next.runs
+            if (next.modes and 8 != 0) output.set(true)
+            // Keep only the newest screen, including searches during bursts.
+            if (latest.getAndSet(next) == null) {
+                main.post {
+                    frame = latest.getAndSet(null)
+                    update(this)
+                }
+            }
+        }
         thread(name = "nebula-pty-$id") {
             try {
                 val bridge = NativeBridge()
@@ -148,6 +174,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         val h: Int
                         val w: Int
                         val scroll: Int
+                        val request: Search?
                         synchronized(lock) {
                             if (stopped) return@thread
                             if (signalled) {
@@ -158,10 +185,20 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             w = width
                             scroll = delta
                             delta = 0
+                            request = pending
+                            pending = null
                             input = keys.toByteArray()
                             keys.reset()
                         }
                         ssh?.resize(h, w)
+                        if (request != null && input.isEmpty()) {
+                            val result = bridge.search(request.query, request.older)?.let(::Frame)
+                            if (result == null) main.post { request.missing() }
+                            else {
+                                activeQuery = request.query
+                                publish(result)
+                            }
+                        }
                         val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
                         val events = mutableListOf<CommandResult>()
                         while (true) {
@@ -192,15 +229,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         }
                         if (packet == null) continue
                         val next = Frame(packet)
-                        if (viewed) next.runs
-                        if (next.modes and 8 != 0) output.set(true)
-                        // Only keep the newest screen during large bursts of output.
-                        if (latest.getAndSet(next) == null) {
-                            main.post {
-                                frame = latest.getAndSet(null)
-                                update(this)
-                            }
-                        }
+                        publish(next)
                         if (next.exit >= 0) break
                     }
                 } finally {

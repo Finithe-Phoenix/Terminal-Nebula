@@ -56,7 +56,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
     }
 
     private fun search(view: View): EditText? {
-        if (view is EditText && view.hint == "Nombre o número de pestaña") return view
+        if (view is EditText && view.hint in listOf("Nombre o número de pestaña", "Texto exacto en la salida")) return view
         if (view is ViewGroup) for (i in 0 until view.childCount) {
             search(view.getChildAt(i))?.let { return it }
         }
@@ -219,8 +219,74 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         report.appendLine("NEBULA_RESTORE_20_OK")
     }
 
+    private fun history() {
+        launch()
+        ready("fresh prompt") { view.frame!!.visible.contains("nebula $") }
+        report.appendLine("pss_prompt_kib=" + Debug.getPss())
+        lateinit var shell: Shell
+        val before = File(context.filesDir, "history-before")
+        val after = File(context.filesDir, "history-after")
+        val start = SystemClock.elapsedRealtime()
+        ui {
+            shell = current
+            check(shell.searchable)
+            check(shell.send("echo \$\$ > history-before; echo inicio-\$\$; seq 1 100000; echo fin-\$\$\r"))
+        }
+        ready("100k lines and prompt") { view.frame!!.visible.contains("100000\nfin-") &&
+            view.frame!!.visible.contains("nebula $") }
+        val pid = before.readText().trim().toInt()
+        report.appendLine("poll_60ms_burst_ms=" + (SystemClock.elapsedRealtime() - start))
+        report.appendLine("pss_burst_kib=" + Debug.getPss())
+        ui { key(KeyEvent.KEYCODE_G) }
+        var field: EditText? = null
+        waitFor("output dialog") {
+            ui { field = WindowInspector.getGlobalWindowViews().mapNotNull(::search)
+                .firstOrNull { it.isShown && it.hasWindowFocus() } }
+            field != null
+        }
+        val searchStart = SystemClock.elapsedRealtime()
+        ui {
+            field!!.setText("inicio-$pid")
+            field!!.onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        }
+        ready("highlight above row 65535") {
+            view.frame!!.highlighted && view.frame!!.offset > 99000 &&
+                view.frame!!.visible.startsWith("inicio-$pid\n1\n2\n")
+        }
+        report.appendLine("poll_60ms_dialog_to_match_ms=" + (SystemClock.elapsedRealtime() - searchStart))
+        var distance = 0
+        ui { distance = view.frame!!.offset }
+        report.appendLine("offset=$distance pss_search_kib=" + Debug.getPss())
+        runner.waitForIdleSync()
+        SystemClock.sleep(600)
+        val capture = checkNotNull(runner.uiAutomation.takeScreenshot())
+        File(context.cacheDir, "match.png").outputStream().use {
+            check(capture.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        capture.recycle()
+        ui { view.scroll(-500) }
+        ready("500 rows forward") {
+            view.frame!!.offset == distance - 500 && view.frame!!.visible.startsWith("500\n501\n")
+        }
+        ui { app.finish() }
+        waitFor("detached history") { app.isDestroyed }
+        launch()
+        ready("reattach to same shell") { current === shell && view.frame!!.visible.startsWith("500\n501\n") }
+        ui {
+            val nodes = ArrayList<View>()
+            app.window.decorView.findViewsWithText(nodes, "Toca aquí para volver", View.FIND_VIEWS_WITH_TEXT)
+            check(nodes.single().performClick())
+        }
+        ready("live again") { view.frame!!.offset == 0 && view.frame!!.visible.contains("fin-$pid") }
+        check(shell.send("echo \$\$ > history-after\r"))
+        waitFor("same PID") { after.exists() && after.readText().trim() == pid.toString() }
+        report.appendLine("scroll=500 reattached=true status_return=true same_pid=true")
+        report.appendLine("NEBULA_LONG_HISTORY_OK")
+    }
+
     fun run(phase: String): String {
         when (phase) {
+            "history" -> history()
             "create" -> create()
             "restore" -> restore()
             else -> error("Unknown phase")

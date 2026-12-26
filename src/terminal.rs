@@ -21,12 +21,13 @@ use std::{
 };
 
 const BUFFER_LIMIT: usize = 128 * 1024;
-const HISTORY: usize = 2000;
+mod history;
+use history::{History, RECENT};
 
 pub struct Terminal {
     master: OwnedFd,
     child: Option<Child>,
-    parser: vt100::Parser,
+    parser: history::Parser,
     input: VecDeque<u8>,
     exit: Option<i32>,
     commands: Option<Commands>,
@@ -131,10 +132,11 @@ impl Terminal {
             None
         };
         let (master, child) = spawn_pty(cmd, ws, None, SigSet::empty())?;
-        let parser = vt100::Parser::new(
+        let parser = vt100::Parser::new_with_callbacks(
             ws.ws_row.try_into().unwrap(),
             ws.ws_col.try_into().unwrap(),
-            HISTORY,
+            RECENT,
+            History::new(mode != 2),
         );
         Ok(Self {
             master,
@@ -157,10 +159,11 @@ impl Terminal {
             commands: None,
             exit: None,
             input: VecDeque::new(),
-            parser: vt100::Parser::new(
+            parser: vt100::Parser::new_with_callbacks(
                 ws.ws_row.try_into().unwrap(),
                 ws.ws_col.try_into().unwrap(),
-                HISTORY,
+                RECENT,
+                History::new(false),
             ),
         })
     }
@@ -200,18 +203,11 @@ impl Terminal {
                     libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ, &ws)
                 })?;
             }
-            self.parser.set_size(dims.0, dims.1);
+            History::resize(&mut self.parser, dims.0, dims.1);
             changed = true;
         }
         if !keys.is_empty() || scroll != 0 {
-            let offset = self.parser.screen().scrollback();
-            let pos = if !keys.is_empty() {
-                0
-            } else {
-                offset.saturating_add_signed(scroll as isize)
-            };
-            self.parser.screen_mut().set_scrollback(pos);
-            changed |= offset != self.parser.screen().scrollback();
+            changed |= History::scroll(&mut self.parser, keys.is_empty().then_some(scroll));
         }
         if keys.len() + self.input.len() > BUFFER_LIMIT {
             return Err(io::Error::other("Demasiada entrada pendiente"));
@@ -301,12 +297,20 @@ impl Terminal {
             changed = true;
         }
         Ok((changed || output).then(|| {
-            let mut packet = frame(self.parser.screen(), self.exit);
+            let mut packet = self.packet();
             // Mode bit 3 distinguishes PTY output from resize/scroll redraws.
             packet[8] |= u8::from(output) << 3;
             packet
         }))
     }
+    fn packet(&self) -> Vec<u8> {
+        encode(self.parser.screen(), self.parser.callbacks(), self.exit)
+    }
+
+    pub fn search(&mut self, query: &str, older: bool) -> Option<Vec<u8>> {
+        History::find(&mut self.parser, query, older).then(|| self.packet())
+    }
+
     fn drain_output(&mut self) -> io::Result<bool> {
         // Bound each turn so input is processed even under continuous output.
         let mut buf = [0; 16384];
@@ -322,7 +326,7 @@ impl Terminal {
                 Ok(0) | Err(Errno::EIO | Errno::EAGAIN) => break,
                 Err(Errno::EINTR) => continue,
                 Ok(n) => {
-                    self.parser.process(&buf[..n]);
+                    History::process(&mut self.parser, &buf[..n]);
                     changed = true;
                 }
                 Err(e) => return Err(e.into()),
@@ -345,23 +349,57 @@ impl Drop for Terminal {
 
 // Big-endian frame: exit, cursor row/col, mode flags, scroll offset, then
 // positioned runs [row, col, width, foreground, background, flags, utf8 size, bytes].
+#[cfg(test)]
 fn frame(screen: &vt100::Screen, exit: Option<i32>) -> Vec<u8> {
+    encode(screen, &History::default(), exit)
+}
+
+fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u8> {
+    use unicode_width::UnicodeWidthChar;
+    let offset = history.offset(screen);
+    let highlight = history.highlight();
     let mut out = Vec::with_capacity(4096);
     let (r, c) = screen.cursor_position();
     out.extend(exit.unwrap_or(-1).to_be_bytes());
-    out.extend(r.to_be_bytes());
+    out.extend(highlight.unwrap_or(r).to_be_bytes());
     out.extend(c.to_be_bytes());
     out.push(
-        u8::from(screen.hide_cursor() || screen.scrollback() > 0 || exit.is_some())
+        u8::from(screen.hide_cursor() || highlight.is_some() || offset > 0 || exit.is_some())
             | u8::from(screen.application_cursor()) << 1
-            | u8::from(screen.bracketed_paste()) << 2,
+            | u8::from(screen.bracketed_paste()) << 2
+            | (((offset >> 16) as u8) << 4)
+            | u8::from(highlight.is_some()) << 5,
     );
-    out.extend((screen.scrollback() as u16).to_be_bytes());
+    out.extend((offset as u16).to_be_bytes());
     let (rows, cols) = screen.size();
-    for row in 0..rows.get() {
+    let mut prefix = 0u16;
+    for text in history.prefix(rows.get()) {
+        let mut width = 0u16;
+        let mut end = 0;
+        for ch in text.chars() {
+            let next = width + ch.width().unwrap_or(0) as u16;
+            if next > cols.get() {
+                break;
+            }
+            width = next;
+            end += ch.len_utf8();
+        }
+        if width > 0 {
+            out.extend(prefix.to_be_bytes());
+            out.extend([0; 2]);
+            out.extend(width.to_be_bytes());
+            out.extend(0xe2e7f5u32.to_be_bytes());
+            out.extend(0x0b0e1cu32.to_be_bytes());
+            out.push(0x30);
+            out.extend((end as u16).to_be_bytes());
+            out.extend(&text.as_bytes()[..end]);
+        }
+        prefix += 1;
+    }
+    for row in prefix..rows.get() {
         let mut run = None;
         for col in 0..cols.get() {
-            let Some(cell) = screen.cell(row, col) else {
+            let Some(cell) = screen.cell(row - prefix, col) else {
                 continue;
             };
             if cell.is_wide_continuation() {

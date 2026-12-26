@@ -172,6 +172,11 @@ internal class TerminalView(context: Context) : View(context) {
             drawRuns(canvas, runs, 0, runs.size)
             cold = false
         } else drawBlocks(canvas, runs)
+        if (screen.highlighted) {
+            val y = screen.row * ch
+            block.color = (palette.accent and 0x00ffffff) or 0x44000000
+            canvas.drawRect(0f, y, width.toFloat(), y + ch, block)
+        }
         if (activeCursor && screen.modes and 1 == 0) {
             val x = screen.col.coerceAtMost(cols - 1) * cw
             val y = screen.row * ch

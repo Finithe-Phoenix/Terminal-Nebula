@@ -20,8 +20,9 @@ public final class HostBench {
         bytes += frame.length;
         var data = ByteBuffer.wrap(frame);
         if (data.getInt() != -1) throw new AssertionError("Shell terminated");
-        data.position(9);
-        offset = Short.toUnsignedInt(data.getShort());
+        data.position(8);
+        int high = (data.get() & 16) << 12;
+        offset = high + Short.toUnsignedInt(data.getShort());
         var out = new StringBuilder();
         while (data.hasRemaining()) {
             int row = Short.toUnsignedInt(data.getShort());
@@ -143,8 +144,16 @@ public final class HostBench {
             var history = bridge.step(EMPTY, ROWS, COLS, 100000, -1);
             if (history == null) throw new AssertionError("Missing scrollback frame");
             String top = decode(history);
-            if (offset < 2000 || !top.startsWith("0:"+(100000-45-offset)+"\n")) throw new AssertionError("Bad scroll offset "+offset);
+            if (offset != 100000 || !top.contains("46:1\n47:2\n")) throw new AssertionError("Bad scroll offset "+offset);
             System.out.printf("retained_scrollback=%d first_row=%s frames_including_warmup=%d frame_bytes_including_warmup=%d%n", offset, top.lines().findFirst().orElseThrow(), frames, bytes);
+            long[] search = new long[30];
+            for (int i = 0; i < search.length; i++) {
+                long t = System.nanoTime();
+                String row = decode(bridge.search("ok-28-done", true));
+                search[i] = System.nanoTime() - t;
+                if (!row.startsWith("0:ok-28-done\n") || offset < 99000) throw new AssertionError("Search failed "+offset);
+            }
+            report("search_100000_to_decoded", search);
         } finally { bridge.close(); }
     }
 

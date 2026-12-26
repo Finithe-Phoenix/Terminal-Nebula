@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private var service: SessionService? = null
     private var bound = false
+    private var outputSearch: AlertDialog? = null
     private var picker: AlertDialog? = null
     private var warning: AlertDialog? = null
     private var browser: CommandDialog? = null
@@ -311,6 +312,7 @@ class MainActivity : Activity() {
                 applyFullscreen()
             }
             !event.isCtrlPressed || event.isAltPressed -> return false
+            event.isShiftPressed && code == KeyEvent.KEYCODE_G -> if (event.repeatCount == 0) findOutput()
             event.isShiftPressed && code == KeyEvent.KEYCODE_F -> openFiles()
             event.isShiftPressed && code == KeyEvent.KEYCODE_O -> projects.list()
             event.isShiftPressed && code == KeyEvent.KEYCODE_K -> switchTab()
@@ -362,6 +364,7 @@ class MainActivity : Activity() {
         settings = null
         browser?.dismiss()
         browser = null
+        outputSearch?.dismiss()
         picker?.dismiss()
         picker = null
         warning?.dismiss()
@@ -515,6 +518,50 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cancelar", null).show()
     }
 
+    private fun findOutput() {
+        val shell = current ?: return
+        if (!shell.searchable) return note("Disponible en pestañas locales activas y no privadas")
+        val edit = EditText(this).apply {
+            setSingleLine()
+            hint = "Texto exacto en la salida"
+            isSaveEnabled = false
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setText(shell.query)
+            selectAll()
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Buscar en salida")
+            .setView(FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), dp(4)); addView(edit) })
+            .setNegativeButton("Cancelar", null).setNeutralButton("Siguiente", null)
+            .setPositiveButton("Anterior", null).create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        outputSearch = dialog
+        dialog.setOnDismissListener { if (outputSearch === dialog) outputSearch = null }
+        fun find(older: Boolean) {
+            val text = edit.text.toString()
+            if (text.isEmpty() || text.toByteArray().size > 256 || text.any { it.isISOControl() }) {
+                edit.error = "Usa de 1 a 256 bytes de texto en una sola línea"
+                return
+            }
+            dialog.dismiss()
+            if (current !== shell || !shell.find(text, older) {
+                    if (!isDestroyed && current === shell) note("Sin coincidencias en la salida disponible")
+                }) note("Búsqueda no disponible")
+        }
+        dialog.show()
+        edit.requestFocus()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { find(true) }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { find(false) }
+        edit.setOnEditorActionListener { _, action, event ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
+                find(true)
+                true
+            } else false
+        }
+    }
+
     private fun rename(shell: Shell) {
         val edit = EditText(this).apply {
             setSingleLine()
@@ -625,6 +672,7 @@ class MainActivity : Activity() {
             frame == null -> "Iniciando /system/bin/sh…"
             frame.exit >= 0 && result != null && result.signal > 0 -> "Salida ${frame.exit} · Señal ${result.signal}"
             frame.exit >= 0 -> "Salida ${frame.exit}  ·  Pulsa ＋ para otra shell"
+            frame.highlighted -> "Coincidencia  ↑ ${frame.offset}   ·   Toca aquí para volver"
             frame.offset > 0 -> "Historial  ↑ ${frame.offset}   ·   Toca aquí para volver"
             tab.remote != null -> "SSH · ${tab.remote.address} · privada"
             result != null -> result.detail
@@ -634,7 +682,7 @@ class MainActivity : Activity() {
         }
         if (status.text.toString() != message) status.text = message
         status.setOnClickListener {
-            if ((frame?.offset ?: 0) > 0) tab.send(scroll = -2000)
+            if (frame != null && (frame.offset > 0 || frame.highlighted)) tab.send(scroll = -100000)
             else if (result != null && tab.mode != TabMode.PRIVATE) {
                 AlertDialog.Builder(this).setTitle(result.detail)
                     .setMessage(result.directory.ifEmpty { "Carpeta desconocida" })
@@ -699,6 +747,9 @@ class MainActivity : Activity() {
             menu.add("SSH y SFTP").setOnMenuItemClickListener { ssh.list(); true }
             menu.add("Pegar").setOnMenuItemClickListener { confirmPaste(null); true }
             menu.add("Seleccionar salida").setOnMenuItemClickListener { selectOutput(); true }
+            if (current?.searchable == true) {
+                menu.add("Buscar en salida").setOnMenuItemClickListener { findOutput(); true }
+            }
             menu.add("Cerrar pestaña").setOnMenuItemClickListener {
                 val tab = current ?: return@setOnMenuItemClickListener true
                 AlertDialog.Builder(this@MainActivity).setTitle(if (tab.remote != null) "Cerrar SSH" else "Cerrar sh ${tab.id}")

@@ -73,6 +73,23 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_step(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_search(
+    env: JNIEnv,
+    _obj: JObject,
+    query: JString,
+    older: jni::sys::jboolean,
+) -> jbyteArray {
+    checked(env, |env| {
+        let query: String = env.get_string(&query)?.into();
+        let frame = TAB.with_borrow_mut(|slot| slot.as_mut()?.search(&query, older != 0));
+        match frame {
+            Some(bytes) => Ok(env.byte_array_from_slice(&bytes)?.into_raw()),
+            None => Ok(std::ptr::null_mut()),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_close(env: JNIEnv, _obj: JObject) {
     checked(env, |_| {
         TAB.set(None);
