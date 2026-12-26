@@ -196,6 +196,28 @@ def files_ui(bundle):
     type_line("git bundle verify copia/" + name + " && echo copy-$?")
     wait("copy-0")
     record("Git in the original terminal verified the reimported bundle")
+    # Exercise both SAF callbacks from the project-specific controller too.
+    if wide:
+        type_line("neb workspace save Muestra .")
+        wait("Guardado Muestra")
+        keyboard_down()
+        tap("Proyectos")
+        tap("Muestra")
+        tap("Exportar TOML")
+        tap(text_wait("(?i)^(save|guardar)$"))
+        wait(r"nebula \$")
+        time.sleep(1)
+        type_line("mv ~/.nebula/workspaces/Muestra.toml original.toml && echo moved-$?")
+        wait("moved-0")
+        keyboard_down()
+        tap("Proyectos")
+        tap("Importar TOML")
+        tap(text_wait(r"(?i)^Muestra\.toml$"))
+        wait(r"nebula \$")
+        time.sleep(1)
+        restored = adb("exec-out", "run-as", package, "cat", "files/.nebula/workspaces/Muestra.toml")
+        assert b'[[panes]]' in restored and restored == private("original.toml")
+        record("Project menu exported and reimported the same TOML through Android DocumentsUI")
 
 
 def offline_tools():

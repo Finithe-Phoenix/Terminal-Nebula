@@ -6,6 +6,7 @@ import android.app.Dialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -233,8 +234,12 @@ internal class Projects(
             val source = exportText ?: return note("Vuelve a seleccionar el proyecto")
             exportText = null
             work({
-                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                    it.write(source.toByteArray())
+                val doc = requireNotNull(app.contentResolver.openFileDescriptor(uri, "rw"))
+                ParcelFileDescriptor.AutoCloseOutputStream(doc).use { stream ->
+                    require(doc.statSize == 0L) { "Elige un documento nuevo y vacío" }
+                    stream.write(source.toByteArray())
+                    stream.flush()
+                    doc.fileDescriptor.sync()
                 }
             }) { note("Proyecto exportado") }
         }

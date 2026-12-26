@@ -474,10 +474,19 @@ class InputProbe : Instrumentation() {
         }
         check(running())
         val notices = targetContext.getSystemService(NotificationManager::class.java)
-        notices.activeNotifications.single().notification.actions.single().actionIntent.send()
+        stopWhenReady(notices)
         until("stop under TalkBack") {
             app.isFinishing && notices.activeNotifications.isEmpty() &&
                 TabStore(targetContext).use { it.read().isEmpty() }
+        }
+    }
+
+    private fun stopWhenReady(notices: NotificationManager) {
+        until("foreground notification with stop action") {
+            val actions = notices.activeNotifications.singleOrNull()?.notification?.actions
+            val stop = actions?.singleOrNull()?.actionIntent ?: return@until false
+            stop.send()
+            true
         }
     }
 
@@ -557,7 +566,7 @@ class InputProbe : Instrumentation() {
             until("new session opened") { TabStore(targetContext).use { it.read().size == 4 } }
             check(marker.readText() == "once\n")
             val notices = targetContext.getSystemService(NotificationManager::class.java)
-            notices.activeNotifications.single().notification.actions.single().actionIntent.send()
+            stopWhenReady(notices)
             until("workspace sessions stopped") {
                 app.isFinishing && notices.activeNotifications.isEmpty() &&
                     TabStore(targetContext).use { it.read().isEmpty() }

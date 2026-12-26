@@ -1,8 +1,6 @@
 package dev.nebula.terminal
 
 import android.app.Instrumentation
-import android.content.*
-import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import org.json.JSONObject
@@ -11,30 +9,6 @@ import java.io.File
 private val document = Uri.parse("content://dev.nebula.terminal.debug.test.document/item")
 private const val target = "dev.nebula.terminal.debug"
 private const val sample = "ejemplo · 日本 · 🦀"
-
-class TestDocumentGrant : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        if (intent.action == "grant") context.grantUriPermission(target, document, flags)
-        else context.revokeUriPermission(target, document, flags)
-    }
-}
-
-class TestDocumentProvider : ContentProvider() {
-    override fun onCreate() = true
-    override fun getType(uri: Uri) = "text/plain"
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        check(uri == document && mode == "r")
-        val file = File(requireNotNull(context).cacheDir, "fixture.txt")
-        file.writeText(sample)
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    }
-    override fun query(uri: Uri, fields: Array<out String>?, selection: String?,
-        args: Array<out String>?, sort: String?): Cursor? = null
-    override fun delete(uri: Uri, where: String?, args: Array<out String>?) = 0
-    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<out String>?) = 0
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-}
 
 internal fun Instrumentation.checkFiles() {
     val home = targetContext.filesDir.canonicalFile

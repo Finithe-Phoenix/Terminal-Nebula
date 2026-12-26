@@ -221,16 +221,27 @@ fn publish(
 }
 
 fn transfer(
-    mut src: impl Read,
+    src: &File,
     mut dst: impl Write,
     limit: u64,
     progress: &mut impl FnMut(u64, bool) -> io::Result<()>,
 ) -> io::Result<u64> {
+    use nix::poll::{PollFd, PollFlags, poll};
+    use std::os::fd::AsFd;
+    let mut ready = [PollFd::new(src.as_fd(), PollFlags::POLLIN)];
+    let mut input = src;
     let mut buf = vec![0; 64 * 1024];
     let mut total = 0;
     loop {
         progress(total, false)?;
-        let n = src.read(&mut buf)?;
+        // Some Android document providers return a pipe. Poll before reads
+        // so cancellation is observable even when the producer goes quiet.
+        match poll(&mut ready, 200u16) {
+            Ok(0) | Err(Errno::EINTR) => continue,
+            Err(e) => return Err(e.into()),
+            _ => (),
+        }
+        let n = input.read(&mut buf)?;
         if n == 0 {
             break;
         }
@@ -483,9 +494,22 @@ mod tests {
     fn cancel_revocation_and_competing_create_do_not_publish_partial_files() {
         let tmp = Temp::new();
         let dir = File::open(&tmp.0).unwrap();
+        let (reader, _writer) = nix::unistd::pipe().unwrap();
+        let mut ticks = 0;
+        let wait = transfer(&File::from(reader), io::sink(), MAX_COPY, &mut |_, _| {
+            ticks += 1;
+            if ticks == 2 {
+                Err(io::ErrorKind::Interrupted.into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(wait.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        let src = tmp.0.join("document");
+        fs::write(&src, vec![42; PREVIEW * 4]).unwrap();
         for failure in [io::ErrorKind::PermissionDenied, io::ErrorKind::Interrupted] {
             let result = publish(&dir, "output", "", |dst| {
-                transfer(&vec![42; PREVIEW * 4][..], dst, MAX_COPY, &mut |n, _| {
+                transfer(&File::open(&src)?, dst, MAX_COPY, &mut |n, _| {
                     if n >= PREVIEW as u64 {
                         Err(failure.into())
                     } else {
@@ -494,8 +518,9 @@ mod tests {
                 })
             });
             assert_eq!(result.unwrap_err().kind(), failure);
-            assert_eq!(fs::read_dir(&tmp.0).unwrap().count(), 0);
+            assert_eq!(fs::read_dir(&tmp.0).unwrap().count(), 1);
         }
+        fs::remove_file(src).unwrap();
         let target = tmp.0.join("output");
         assert!(
             publish(&dir, "output", "", |f| {
