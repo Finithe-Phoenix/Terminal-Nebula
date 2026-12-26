@@ -117,6 +117,9 @@ jobs:
         working-directory: upgrade-base
         run: |
           set -euo pipefail
+          # The baseline verifies the downloaded JAR against its own SHA-256.
+          mkdir -p android/build/downloads
+          cp "$GITHUB_WORKSPACE"/android/build/downloads/jsch-*.jar android/build/downloads/
           NEBULA_DOWNLOADS="$GITHUB_WORKSPACE/android/build/downloads" android/build-native.sh
           (cd android && ./gradlew :app:assembleDebug)
           old=android/app/build/outputs/apk/debug/app-debug.apk
