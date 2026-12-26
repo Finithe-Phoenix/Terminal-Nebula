@@ -24,7 +24,7 @@
 5. Crear un proyecto Git local, modificarlo y ejecutar una prueba. Con red, conectar a un servidor de pruebas, validar su identidad y comparar el contenido de un archivo enviado y recuperado por SFTP.
 6. Exportar una copia cifrada fuera de la app, restaurarla en una instalación limpia y verificar archivos y preferencias. Actualizar la candidata con la misma identidad de firma y repetir la apertura del proyecto.
 
-El trabajo [android-journey](docs/JOURNEY.md) encadena la parte local de los pasos 1 a 5 en una sola instalación emulada. [Primer resultado en Android 15](docs/ac233d0/README.md).
+El trabajo [android-journey](docs/JOURNEY.md) encadena los pasos 1 a 6 en el mismo emulador. Tras la [primera fase local](docs/ac233d0/README.md) se prueba la transferencia por SFTP, la copia cifrada y la actualización de dos APK de depuración con firma temporal. La aceptación de 1.0 requiere repetir la secuencia en ARM64 real con la candidata.
 
 Cada paso requiere resultado, versión, dispositivo y enlace a la evidencia. No registrar credenciales ni contenido personal en pruebas o informes.
 

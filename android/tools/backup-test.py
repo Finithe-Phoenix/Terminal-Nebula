@@ -10,6 +10,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from screen_capture import capture
+
 PKG = "dev.nebula.terminal.debug"
 APK = "android/app/build/outputs/apk/debug/app-debug.apk"
 BASE = Path("evidence")
@@ -36,17 +38,8 @@ def record(s):
 
 
 def nodes():
-    try:
-        adb("shell", "uiautomator dump /sdcard/nb.xml")
-    except subprocess.CalledProcessError as failure:
-        if failure.returncode != 137:
-            raise
-        # The emulator killed the read-only UI inspector. Retry the dump
-        # once, never the operation (save, restore, install or uninstall).
-        record("UI inspector killed (137), requesting one fresh tree.")
-        time.sleep(1)
-        adb("shell", "uiautomator dump /sdcard/nb.xml")
-    return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/nb.xml")).iter("node"))
+    # Never persist an accessibility snapshot of the password form.
+    return capture(adb, None)
 
 
 def wait(pattern, attr="text", index=0):
@@ -72,9 +65,10 @@ def tap(label, attr="text"):
 
 def password(value, index=0):
     click(wait(r"^android\.widget\.EditText$", "class", index))
-    # The synthetic passphrase stays in the disposable runner's private directory.
-    result = subprocess.run(["adb", "shell", "input", "text", value],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+    # Keep the test value out of host command lines and exception messages.
+    result = subprocess.run(["adb", "shell", "-T", 'read -r value && input text "$value"'],
+                            input=(value + "\n").encode(), stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=15)
     if result.returncode:
         raise RuntimeError("Unable to enter test passphrase")
 
@@ -144,6 +138,25 @@ def verify_transfer(path):
     assert actual == expected, "External document differs from the runner copy"
 
 
+def export(phrase):
+    tap("Definir contraseña")
+    password(phrase)
+    password(phrase, 1)
+    hide_ime()
+    tap("Elegir destino")
+    click(wait("(?i)^(save|guardar)$"))
+    wait("Copia verificada")
+    filenames = adb("shell", "ls -1 /sdcard/Download/").decode().splitlines()
+    name = next(n for n in filenames if re.fullmatch(r"Nebula-Equipo\.age(?:\.bin)?", n))
+    external = "/sdcard/Download/" + name
+    adb("pull", external, str(TRANSFER/"Nebula-Equipo.age"))
+    verify_transfer(external)
+    archive = (TRANSFER/"Nebula-Equipo.age").read_bytes()
+    assert archive.startswith(b"age-encryption.org/v1\n") and b"demo/test/blob" not in archive
+    record(f"Export verified through Android DocumentsUI, encrypted archive {len(archive)} bytes.")
+    return external, archive
+
+
 def create(phrase):
     TRANSFER.mkdir(mode=0o700)
     (TRANSFER/"pass").write_text(phrase)
@@ -177,21 +190,7 @@ def create(phrase):
     tree = nodes()
     assert not any(re.search(r"\.ssh|\.env|token.txt", n.get("text", "")) for n in tree)
     click(wait("(?i)^cerrar$"))
-    tap("Definir contraseña")
-    password(phrase)
-    password(phrase, 1)
-    hide_ime()
-    tap("Elegir destino")
-    click(wait("(?i)^(save|guardar)$"))
-    wait("Copia verificada")
-    filenames = adb("shell", "ls -1 /sdcard/Download/").decode().splitlines()
-    name = next(n for n in filenames if re.fullmatch(r"Nebula-Equipo\.age(?:\.bin)?", n))
-    external = "/sdcard/Download/" + name
-    adb("pull", external, str(TRANSFER/"Nebula-Equipo.age"))
-    verify_transfer(external)
-    archive = (TRANSFER/"Nebula-Equipo.age").read_bytes()
-    assert archive.startswith(b"age-encryption.org/v1\n") and b"demo/test/blob" not in archive
-    record(f"Export verified through Android DocumentsUI, encrypted archive {len(archive)} bytes.")
+    external, _ = export(phrase)
     record("Preview listed two files, three panes, Green theme, one SSH draft. Hidden files and token omitted.")
     # Uninstall only this run's freshly installed test APK on the disposable API 35 emulator.
     if os.environ.get("GITHUB_ACTIONS") != "true" or adb("shell", "getprop ro.kernel.qemu").strip() != b"1":

@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
+from screen_capture import capture
 
 package = "dev.nebula.terminal.debug"
 evidence = Path("evidence")
@@ -29,9 +29,8 @@ def adb(*args):
 
 
 def nodes():
-    adb("shell", "uiautomator dump /sdcard/neb-ssh.xml")
-    data = adb("exec-out", "cat", "/sdcard/neb-ssh.xml")
-    return list(ET.fromstring(data).iter("node"))
+    # A profile screen can contain an authorized_keys entry.
+    return capture(adb, None)
 
 
 def wait(pattern, attr="text", attempts=6):
@@ -159,6 +158,27 @@ Subsystem sftp /usr/lib/openssh/sftp-server
         adb("reverse", "--remove", "tcp:2222")
 
 
+def enroll(root, state, fp, user):
+    open_profiles()
+    tap("Nuevo perfil")
+    fill("Nombre del perfil", "Laboratorio")
+    fill("Servidor o IP", "127.0.0.1")
+    fill("Usuario", user)
+    fill("Puerto", "2222")
+    tap("Ver huella")
+    wait(re.escape(fp))
+    assert len(state["peers"]) == 1
+    screenshot("ssh-fingerprint")
+    tap("Confirmar huella")
+    tap("Clave pública")
+    pub = wait(r"^ecdsa-sha2-nistp256 [A-Za-z0-9+/=]+$").get("text")
+    (root/"authorized_keys").write_text(pub + "\n")
+    tap("Volver")
+    wait("Abrir terminal SSH")
+    screenshot("ssh-profile")
+    record("Initial probe rejected unknown host before authentication. Fingerprint matches ssh-keygen.")
+
+
 def run(root, state, fp, user):
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
     adb("shell", "wm density 160")
@@ -179,32 +199,15 @@ def run(root, state, fp, user):
             stable = stable + 1 if ready else 0
             if stable == 2:
                 break
-        except (subprocess.SubprocessError, ET.ParseError):
+        except (subprocess.SubprocessError, RuntimeError):
             stable = 0
         time.sleep(1)
     else:
         raise AssertionError("Launcher not ready before SSH test")
     adb("shell", "am start -W -n " + package + "/dev.nebula.terminal.MainActivity")
     wait(r"nebula \$", "content-desc")
-    open_profiles()
-    tap("Nuevo perfil")
-    fill("Nombre del perfil", "Laboratorio")
-    fill("Servidor o IP", "127.0.0.1")
-    fill("Usuario", user)
-    fill("Puerto", "2222")
-    tap("Ver huella")
-    wait(re.escape(fp))
-    assert len(state["peers"]) == 1
-    screenshot("ssh-fingerprint")
-    tap("Confirmar huella")
-    tap("Clave pública")
-    pub = wait(r"^ecdsa-sha2-nistp256 [A-Za-z0-9+/=]+$").get("text")
-    (root/"authorized_keys").write_text(pub + "\n")
+    enroll(root, state, fp, user)
     root = root / "data"
-    tap("Volver")
-    wait("Abrir terminal SSH")
-    screenshot("ssh-profile")
-    record("Initial probe rejected unknown host before authentication. Fingerprint matches ssh-keygen.")
     # Recreate the entire process before using the private Keystore handle.
     adb("shell", "am force-stop " + package)
     adb("shell", "am start -W -n " + package + "/dev.nebula.terminal.MainActivity")

@@ -533,6 +533,10 @@ def check_team(destination):
 
 
 wait_for_terminal_focus()
+if "--delivery" in sys.argv:
+    import delivery
+    delivery.run(sys.modules[__name__])
+    sys.exit()
 if "--journey" in sys.argv:
     import journey
     journey.run(sys.modules[__name__])

@@ -22,6 +22,7 @@ jobs:
       - run: python3 tests/device_metrics.py
       - run: python3 tests/idle.py
       - run: python3 tests/journey.py
+      - run: python3 tests/delivery.py
       - run: python3 tests/screen_capture.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
@@ -395,12 +396,12 @@ jobs:
           name: nebula-benchmark-test
           path: android/app/build/outputs/apk/androidTest/benchmark
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
-        if: startsWith(matrix.job, 'android-upgrade')
+        if: startsWith(matrix.job, 'android-upgrade') || matrix.job == 'android-journey'
         with:
           name: nebula-upgrade-base
           path: android/app/build/outputs/apk/prior
       - name: Check local OpenSSH fixture
-        if: startsWith(matrix.job, 'android-ssh')
+        if: startsWith(matrix.job, 'android-ssh') || matrix.job == 'android-journey'
         run: |
           test -x /usr/sbin/sshd && test -x /usr/lib/openssh/sftp-server
       - name: Enable KVM on the ephemeral runner

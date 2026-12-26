@@ -27,5 +27,6 @@ def capture(adb, output):
             print("Retrying Android screen capture:", type(error).__name__, flush=True)
             time.sleep(.4)
         else:
-            output.write_bytes(data)
+            if output is not None:
+                output.write_bytes(data)
             return nodes

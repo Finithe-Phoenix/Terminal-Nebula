@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONPATH="$PWD/android${PYTHONPATH:+:$PYTHONPATH}"
 mkdir -p evidence
 capture_result() {
   local status=$?
@@ -59,6 +60,9 @@ if [[ ${NEBULA_IDLE:-} == true || ${NEBULA_JOURNEY:-} == true ]]; then
     python3 android/terminal-test.py --journey | tee evidence/journey.txt
     grep -q NEBULA_JOURNEY_OK evidence/journey.txt
     python3 android/journey.py evidence/journey.json "$dir/debug/app-debug.apk" "$GITHUB_SHA"
+    python3 android/terminal-test.py --delivery | tee evidence/delivery.txt
+    grep -q NEBULA_DELIVERY_OK evidence/delivery.txt
+    python3 android/delivery.py evidence "$dir/debug/app-debug.apk" "$dir/prior/app-debug.apk" "$GITHUB_SHA"
     exit 0
   fi
   adb shell am start -W -n "$app/dev.nebula.terminal.MainActivity"
