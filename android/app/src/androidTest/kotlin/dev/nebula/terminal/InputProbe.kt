@@ -14,9 +14,11 @@ import java.io.File
 
 /** Runs only in the test APK. Exercise real IME callbacks without a debug command receiver. */
 class InputProbe : Instrumentation() {
+    private var files = false
     private var projects = false
     private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
+        files = arguments?.getString("files") == "true"
         projects = arguments?.getString("projects") == "true"
         talkBack = arguments?.getString("talkback") == "true"
         super.onCreate(arguments)
@@ -567,8 +569,8 @@ class InputProbe : Instrumentation() {
     }
 
     override fun onStart() {
-        val outcome = runCatching { if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
+        val outcome = runCatching { if (files) checkFiles() else if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

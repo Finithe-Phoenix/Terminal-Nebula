@@ -101,6 +101,103 @@ def save(label):
     (evidence / f"{label}.xml").write_bytes((evidence / "screen.xml").read_bytes())
 
 
+def files_ui(bundle):
+    # Runs only inside offline_tools on the three ephemeral Actions emulators.
+    wide = "--tablet" in sys.argv
+    report = []
+
+    def record(value):
+        print(value, flush=True)
+        report.append(value)
+        (evidence / "files.txt").write_text("\n".join(report) + "\n")
+
+    def text_wait(pattern):
+        return wait(pattern, "text").get("text")
+
+    def keyboard_down():
+        if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+            adb("shell", "input keyevent BACK")
+            time.sleep(.6)
+
+    def leave_detail():
+        if not wide:
+            tap("‹  Lista")
+
+    def select_bundle():
+        tap("Importar")
+        entry = text_wait(r"(?i)^repo\.bundle(\.bin)?$")
+        tap(entry)
+        text_wait("Importar copia")
+        tap(text_wait("(?i)^aceptar$"))
+
+    def private(name):
+        return adb("exec-out", "run-as", package, "cat", "files/offline/" + name)
+
+    keyboard_down()
+    if not wide:
+        tap("Opciones", "content-desc")
+    tap("Archivos")
+    text_wait("^~/offline$")
+    tap("check.py")
+    text_wait(r'print\("neb"')
+    save("files-preview")
+    tap("Editar")
+    wait("Editor de texto")
+    adb("shell", "input text " + shlex.quote("#review"))
+    keyboard_down()
+    tap("Guardar")
+    text_wait("Guardado · check.py")
+    assert private("check.py") == b'print("neb" + "ula")\n#review'
+    tap("Editar")
+    wait("Editor de texto")
+    adb("shell", "input text extra")
+    keyboard_down()
+    tap("Cancelar")
+    tap(text_wait("(?i)^descartar$"))
+    assert private("check.py") == b'print("neb" + "ula")\n#review'
+    record("UTF-8 preview, saved a local edit and discarded a second edit")
+    leave_detail()
+    tap("repo.bundle")
+    text_wait("Binario o texto no UTF-8")
+    save("files-binary")
+    tap("Exportar")
+    button = text_wait("(?i)^(save|guardar)$")
+    save("files-picker")
+    tap(button)
+    text_wait("Exportado ·")
+    record("Android document picker exported the Git bundle")
+    leave_detail()
+    tap("Nuevo")
+    tap("Carpeta")
+    text_wait("Nueva carpeta")
+    adb("shell", "input text copia")
+    tap(text_wait("(?i)^aceptar$"))
+    tap("copia")
+    text_wait("^~/offline/copia$")
+    select_bundle()
+    result = text_wait("Importado ·")
+    name = result.split(" · ")[1]
+    assert re.fullmatch(r"repo\.bundle(\.bin)?", name), name
+    assert private("copia/" + name) == bundle
+    save("files-import")
+    record(f"Android picker imported {len(bundle)} bytes identical to original bundle")
+    select_bundle()
+    text_wait("Ya existe")
+    assert private("copia/" + name) == bundle
+    record("Duplicate import rejected, original unchanged")
+    tap("Importar")
+    text_wait(r"(?i)^repo\.bundle(\.bin)?$")
+    adb("shell", "input keyevent BACK")
+    text_wait("Selección cancelada")
+    assert private("copia/" + name) == bundle
+    record("Document selection cancelled, original unchanged")
+    tap("‹  Terminal")
+    wait(r"nebula \$")
+    type_line("git bundle verify copia/" + name + " && echo copy-$?")
+    wait("copy-0")
+    record("Git in the original terminal verified the reimported bundle")
+
+
 def offline_tools():
     # Never change the user's tool selection or create a repository on real hardware.
     if os.getenv("GITHUB_ACTIONS") != "true":
@@ -165,6 +262,7 @@ def offline_tools():
         log = subprocess.check_output(["git", "-C", copy, "log", "-1", "--format=%H %s"]).decode().strip()
         assert re.fullmatch("[0-9a-f]{40} inicio", log)
         record("Android bundle cloned on Linux, fsck clean, script identical, commit " + log)
+        files_ui(bundle.read_bytes())
     type_line("cd ..")
     type_line("clear")
 

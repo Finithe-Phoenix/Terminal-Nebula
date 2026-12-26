@@ -174,3 +174,53 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_openPane(
         Ok(())
     })
 }
+
+// SAFETY: the private Kotlin caller keeps the ParcelFileDescriptor alive for
+// this synchronous call. Only the duplicate is owned by the Rust transfer.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_files(
+    env: JNIEnv,
+    _obj: JObject,
+    root: JString,
+    request: JString,
+    fd: i32,
+    callback: JObject,
+) -> jni::sys::jstring {
+    use jni::objects::JValue;
+    use std::os::fd::BorrowedFd;
+    checked(env, |env| {
+        let root: String = env.get_string(&root)?.into();
+        let input: String = env.get_string(&request)?.into();
+        let request = serde_json::from_str(&input)?;
+        let external = if fd >= 0 {
+            // SAFETY: caller holds the descriptor across the call, as above.
+            Some(std::fs::File::from(
+                unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?,
+            ))
+        } else {
+            None
+        };
+        let value = crate::files::run(
+            std::path::Path::new(&root),
+            request,
+            external,
+            |total, done| {
+                let ok = env
+                    .call_method(
+                        &callback,
+                        "onBytes",
+                        "(JZ)Z",
+                        &[JValue::Long(total as i64), JValue::Bool(done as u8)],
+                    )
+                    .and_then(|v| v.z())
+                    .map_err(io::Error::other)?;
+                if ok {
+                    Ok(())
+                } else {
+                    Err(io::Error::other("Copia cancelada o documento inaccesible"))
+                }
+            },
+        )?;
+        Ok(env.new_string(value.to_string())?.into_raw())
+    })
+}

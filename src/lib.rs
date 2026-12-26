@@ -15,6 +15,7 @@ use std::{
 };
 
 mod diagnostic;
+mod files;
 pub mod tools;
 pub mod workspace;
 

@@ -210,6 +210,9 @@ class MainActivity : Activity() {
         if (resources.configuration.screenWidthDp >= 720) {
             top.addView(key("Proyectos") { projects.list() }.apply { setTextColor(violet) })
         }
+        if (resources.configuration.screenWidthDp >= 900) {
+            top.addView(key("Archivos") { openFiles() }.apply { setTextColor(violet) })
+        }
         top.addView(key("Registro") { showCommands() }.apply {
             setTextColor(mint)
             textSize = 13f
@@ -298,6 +301,7 @@ class MainActivity : Activity() {
                 applyFullscreen()
             }
             !event.isCtrlPressed || event.isAltPressed -> return false
+            event.isShiftPressed && code == KeyEvent.KEYCODE_F -> openFiles()
             event.isShiftPressed && code == KeyEvent.KEYCODE_O -> projects.list()
             event.isShiftPressed && code == KeyEvent.KEYCODE_P -> panelMenu()
             event.isShiftPressed && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
@@ -640,8 +644,23 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(text) }).setPositiveButton("Cerrar", null).show()
     }
 
+    private fun openFiles() {
+        val tab = current ?: return
+        if (tab.mode == TabMode.PRIVATE) {
+            note("Abre Archivos desde una pestaña normal")
+            return
+        }
+        val home = filesDir.canonicalPath
+        val folder = tab.directory.takeIf { it.startsWith("$home/") }
+            ?.removePrefix("$home/").orEmpty()
+        startActivity(Intent(this, FilesActivity::class.java).putExtra("folder", folder))
+    }
+
     private fun menu(anchor: View) {
         PopupMenu(this, anchor).apply {
+            if (resources.configuration.screenWidthDp < 900) {
+                menu.add("Archivos").setOnMenuItemClickListener { openFiles(); true }
+            }
             menu.add("Pegar").setOnMenuItemClickListener { confirmPaste(null); true }
             menu.add("Seleccionar salida").setOnMenuItemClickListener { selectOutput(); true }
             menu.add("Cerrar pestaña").setOnMenuItemClickListener {

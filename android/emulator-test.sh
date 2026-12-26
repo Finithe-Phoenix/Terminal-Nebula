@@ -49,6 +49,11 @@ if [[ ${GITHUB_ACTIONS:-} == true && ${NEBULA_TABLET:-} == true && $(adb shell g
   adb shell settings put secure accessibility_enabled 0
   grep -q NEBULA_TALKBACK_FOCUS_OK evidence/talkback.txt
 fi
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  adb shell am force-stop dev.nebula.terminal.debug
+  adb shell am instrument -w -e files true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/files-test.txt
+  grep -q "NEBULA_FILES_OK" evidence/files-test.txt
+fi
 adb shell am force-stop dev.nebula.terminal.debug
 adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
 if [[ ${NEBULA_TABLET:-} == true ]]; then
