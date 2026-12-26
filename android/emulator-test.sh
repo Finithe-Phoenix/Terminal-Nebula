@@ -10,7 +10,7 @@ capture_result() {
   if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
     # Do not accept a successful script if Android logged an ANR for the app.
     local anr="evidence/anr-$(cat evidence/api.txt).txt"
-    adb logcat -b events -d -s am_anr:I | grep -F "dev.nebula.terminal.debug," > "$anr"
+    adb logcat -b events -d -s am_anr:I | grep -E 'dev\.nebula\.terminal\.(debug|benchmark),' > "$anr"
     if [[ -s "$anr" ]]; then
       echo "Android reported an application ANR" >&2
       status=1
@@ -44,6 +44,12 @@ if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
   adb shell pm grant dev.nebula.terminal.debug android.permission.POST_NOTIFICATIONS
 fi
 if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
+  if [[ ${NEBULA_STARTUP:-} == true ]]; then
+    (cd android/app/build/outputs/apk/benchmark && sha256sum -c app-benchmark.apk.sha256)
+    python3 android/tools/startup.py | tee evidence/startup.txt
+    grep -q NEBULA_STARTUP_OK evidence/startup.txt
+    exit 0
+  fi
   if [[ ${NEBULA_CAPACITY:-} == true || ${NEBULA_HISTORY:-} == true ]]; then
     adb shell settings put secure show_ime_with_hard_keyboard 0
     adb shell wm density 160

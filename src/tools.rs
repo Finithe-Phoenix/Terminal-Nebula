@@ -36,7 +36,34 @@ static TOOLS: [Tool; 2] = [
         commands: &["python3", "python"],
     },
 ];
-static VERIFIED: [OnceLock<bool>; 2] = [OnceLock::new(), OnceLock::new()];
+// The package directory is immutable during this process. Preflight and
+// the first PTY share the same result even if both start simultaneously.
+#[derive(Default)]
+struct Verified(OnceLock<(PathBuf, [bool; TOOLS.len()])>);
+
+impl Verified {
+    fn check(&self, lib: &Path, manifest: &str) -> [bool; TOOLS.len()] {
+        let (directory, results) = self.0.get_or_init(|| {
+            (
+                lib.to_owned(),
+                std::array::from_fn(|i| TOOLS[i].verify(lib, manifest).is_ok()),
+            )
+        });
+        if directory == lib {
+            *results
+        } else {
+            [false; TOOLS.len()]
+        }
+    }
+}
+
+static VERIFIED: Verified = Verified(OnceLock::new());
+
+pub(crate) fn preflight(lib: &Path) {
+    if let Some(manifest) = DIGESTS {
+        VERIFIED.check(lib, manifest);
+    }
+}
 
 fn bin_dir(home: &Path) -> io::Result<PathBuf> {
     let bin = home.join(".nebula-bin");
@@ -160,8 +187,8 @@ pub(crate) fn tool_path(home: &Path, lib: &Path) -> io::Result<PathBuf> {
     let _lock = lock(&bin)?;
     link(&bin, "neb", &lib.join("libneb_cli.so"))?;
     if let Some(manifest) = DIGESTS {
-        for (t, cache) in TOOLS.iter().zip(VERIFIED.iter()) {
-            if *cache.get_or_init(|| t.verify(lib, manifest).is_ok()) {
+        for (t, valid) in TOOLS.iter().zip(VERIFIED.check(lib, manifest)) {
+            if valid {
                 let _ = t.reconcile(&bin, lib);
             } else {
                 let _ = t.hide_links(&bin);
@@ -234,6 +261,25 @@ pub fn dispatch(args: &[OsString]) -> io::Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preflight_does_not_publish_links_or_trust_another_directory() {
+        let dir = env::temp_dir().join(format!("neb-preflight-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let cache = Verified::default();
+        let digest = format!("{:x}", Sha256::digest(b"ok"));
+        let manifest = format!("{digest} libneb_git.so\n{digest} libneb_python.so");
+        fs::write(dir.join(TOOLS[0].exe), "ok").unwrap();
+        fs::write(dir.join(TOOLS[1].exe), "corrupt").unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..20 {
+                scope.spawn(|| assert_eq!(cache.check(&dir, &manifest), [true, false]));
+            }
+        });
+        assert_eq!(cache.check(&dir.join("other"), &manifest), [false, false]);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn reject_corruption_recover_interrupted_change_preserve_user_files() {
         let dir = env::temp_dir().join(format!("neb-catalog-{}", std::process::id()));

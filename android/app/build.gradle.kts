@@ -12,8 +12,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.4.8-history"
+        versionCode = 18
+        versionName = "0.4.9-startup"
     }
 
     packaging {
@@ -25,6 +25,12 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

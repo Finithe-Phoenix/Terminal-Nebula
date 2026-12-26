@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <activity android:name="dev.nebula.terminal.LaunchDriver"
+            android:permission="android.permission.DUMP" android:exported="true" />
         <!-- Test APK only. The shell can toggle access to one synthetic document. -->
         <provider android:name="dev.nebula.terminal.TestDocumentProvider"
             android:authorities="dev.nebula.terminal.debug.test.document"

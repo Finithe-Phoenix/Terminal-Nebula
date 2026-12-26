@@ -27,6 +27,19 @@ fn checked<T: Default>(
 // SAFETY: symbols and argument types match the NativeBridge methods. All
 // references remain local to this invocation and no Rust pointers cross JNI.
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_preflight(
+    env: JNIEnv,
+    _obj: JObject,
+    libraries: JString,
+) {
+    checked(env, |env| {
+        let path: String = env.get_string(&libraries)?.into();
+        crate::tools::preflight(std::path::Path::new(&path));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_open(
     env: JNIEnv,
     _obj: JObject,

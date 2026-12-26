@@ -36,6 +36,7 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
             if name == "libneb_core.so":
                 symbols = subprocess.check_output(["readelf", "--dyn-syms", "-W", elf], text=True)
                 assert "Java_dev_nebula_terminal_NativeBridge_backup" in symbols, abi
+                assert "Java_dev_nebula_terminal_NativeBridge_preflight" in symbols, abi
             if name in ("libneb_cli.so", "libneb_python.so", "libneb_git.so"):
                 assert "/system/bin/linker64" in headers, name
         print(f"{abi}: {len(files)} ELF files, 16 KiB aligned, {len(files)-2} matching tool hashes in both clients")
