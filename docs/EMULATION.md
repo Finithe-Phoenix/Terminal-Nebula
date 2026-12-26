@@ -94,3 +94,45 @@ historial y la reconstrucción de la pantalla en otro emulador tras redimensiona
 El test JNI en Linux ejecuta Vim mediante `vi` sobre la PTY, modifica un archivo,
 cambia el tamaño de 32×110 a 18×54, comprueba el texto de la pantalla, guarda,
 vuelve a la shell y verifica los bytes del archivo. La APK no incluye Vim.
+
+## Entrada con un lector detenido
+
+Cada sesión Android tiene dos colas en memoria. La interfaz admite hasta
+32 KiB pendientes por terminal. Rust admite 128 KiB adicionales antes del
+PTY o del socket. El diálogo de pegado mantiene el límite de 32 000 bytes
+antes de agregar los marcadores de pegado. Las cuotas se miden en bytes
+UTF-8, no en número de caracteres.
+
+En 0.4.26, un lector detenido podía provocar una excepción de JNI en la
+quinta entrega de 32 000 bytes y terminar la sesión. Desde 0.4.27 el hilo
+propietario conserva el lote entero hasta que haya espacio en Rust. El sondeo
+sigue atendiendo salida, desplazamiento, cambios de tamaño y cierre. Solo
+el hilo de esa sesión puede ocupar el espacio disponible. JNI comprueba
+el tamaño antes de copiar el arreglo y conserva cualquier excepción Java
+ya pendiente.
+
+Si aparece «Entrada rechazada», el envío rechazado no se añadió a la cola.
+Espera a que el programa vuelva a leer. Comprueba lo que ya recibió antes de
+reintentar el envío rechazado. Para archivos grandes usa **Archivos** o SFTP.
+Desconectar la interfaz conserva la cola de una sesión viva. Cerrar la
+sesión o perder el proceso descarta lo pendiente. Una desconexión SSH no
+autoriza retransmitir comandos. Los límites de línea del programa o del
+controlador de terminal también pueden recortar texto.
+
+### Verificación
+
+- La prueba de socket de Rust satura la conexión local, verifica que la
+  salida y el cambio de tamaño funcionan y compara los bytes tras reanudar.
+- La prueba JNI de Linux usa una shell real y Python en modo crudo. Rechaza
+  un arreglo de 128 KiB más un byte y verifica 256 000 bytes en ocho lotes.
+- En los emuladores Android, los trabajos de historial detienen la lectura,
+  desconectan y vuelven a abrir la interfaz con la cola llena. Reintentan el
+  lote rechazado, comparan los ocho lotes con acentos y marcadores y exigen
+  el mismo PID al ejecutar la siguiente orden. El resultado se registra
+  como NEBULA_INPUT_PRESSURE_OK en history.txt.
+
+~~~sh
+cargo test --locked --lib remote_stall
+cargo build --release --locked
+bash tests/jni.sh
+~~~

@@ -180,6 +180,12 @@ impl Terminal {
         path.into_os_string().into_string().ok()
     }
 
+    // Only the owner of this terminal can enqueue bytes. The available
+    // space cannot decrease between a query and that owner's next step.
+    pub fn input_room(&self) -> usize {
+        BUFFER_LIMIT - self.input.len()
+    }
+
     // A pipe wakes the blocking poll when the Activity sends keys, resizes,
     // scrolls or closes. The worker owns both pipe ends until this call returns.
     pub fn step(
@@ -190,6 +196,12 @@ impl Terminal {
         scroll: i32,
         wake: i32,
     ) -> io::Result<Option<Vec<u8>>> {
+        if keys.len() > self.input_room() {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "Demasiada entrada pendiente",
+            ));
+        }
         let ws = size(rows, cols);
         let dims = (
             NonZeroU16::new(ws.ws_row).unwrap(),
@@ -208,9 +220,6 @@ impl Terminal {
         }
         if !keys.is_empty() || scroll != 0 {
             changed |= History::scroll(&mut self.parser, keys.is_empty().then_some(scroll));
-        }
-        if keys.len() + self.input.len() > BUFFER_LIMIT {
-            return Err(io::Error::other("Demasiada entrada pendiente"));
         }
         self.input.extend(keys);
         let mut fds = [
@@ -652,6 +661,51 @@ mod remote_tests {
                 assert_eq!(&packet[..4], &(-1i32).to_be_bytes());
             }
         }
+    }
+
+    #[test]
+    fn remote_stall_preserves_pending_input_and_serves_output() {
+        let (local, mut peer) = UnixStream::pair().unwrap();
+        local.set_nonblocking(true).unwrap();
+        let mut t = Terminal::remote(local.into(), 24, 80).unwrap();
+        let mut filler = 0;
+        loop {
+            match write(&t.master, &[0; 8192]) {
+                Ok(n) if n > 0 => filler += n,
+                Err(Errno::EAGAIN) => break,
+                other => panic!("unexpected write: {other:?}"),
+            }
+        }
+        let bytes: Vec<u8> = (0..BUFFER_LIMIT).map(|i| (i % 251) as u8).collect();
+        peer.write_all(b"still live").unwrap();
+        let packet = t.step(&bytes, 24, 80, 0, -1).unwrap().unwrap();
+        assert!(packet.windows(10).any(|part| part == b"still live"));
+        assert_eq!(t.input_room(), 0);
+        assert_eq!(
+            t.step(b"extra", 40, 132, 0, -1).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(t.parser.screen().size().1.get(), 80);
+        assert!(t.step(b"", 40, 132, 0, -1).unwrap().is_some());
+        assert_eq!(t.parser.screen().size().1.get(), 132);
+        peer.read_exact(&mut vec![0; filler]).unwrap();
+        let reader = std::thread::spawn(move || {
+            peer.set_read_timeout(Some(std::time::Duration::from_secs(4)))
+                .unwrap();
+            let mut actual = vec![0; BUFFER_LIMIT + 1];
+            peer.read_exact(&mut actual).unwrap();
+            actual
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+        while t.input_room() < BUFFER_LIMIT {
+            assert!(std::time::Instant::now() < deadline);
+            t.step(b"", 40, 132, 0, -1).unwrap();
+        }
+        t.step(b"!", 40, 132, 0, -1).unwrap();
+        let actual = reader.join().unwrap();
+        assert_eq!(&actual[..BUFFER_LIMIT], &bytes);
+        assert_eq!(actual[BUFFER_LIMIT], b'!');
+        assert_eq!(t.input_room(), BUFFER_LIMIT);
     }
 
     #[test]

@@ -384,6 +384,72 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         waitFor("same PID") { after.exists() && after.readText().trim() == pid.toString() }
         report.appendLine("scroll=500 reattached=true status_return=true same_pid=true")
         report.appendLine("NEBULA_LONG_HISTORY_OK")
+        inputPressure(shell, pid)
+    }
+
+    // The reader waits for a file outside of the PTY, so resuming never
+    // depends on getting one more keystroke through an already full queue.
+    private fun inputPressure(shell: Shell, pid: Int) {
+        val script = File(context.filesDir, "queue-reader.py")
+        val gate = File(context.filesDir, "queue-resume")
+        val result = File(context.filesDir, "queue-result")
+        val after = File(context.filesDir, "queue-after")
+        val batches = List(8) { i ->
+            val mark = ('a' + i).toString()
+            "\u001b[200~" + mark + "ñ".repeat(15993) + mark + "\u001b[201~"
+        }
+        val expected = batches.joinToString("").toByteArray()
+        check(expected.size == 256000)
+        check(listOf(script, gate, result, after).none { it.exists() })
+        script.writeText("""
+            import os, sys, time, tty, termios
+            old = tty.setraw(0)
+            try:
+                print("QUEUE_PAUSED", flush=True)
+                limit = time.monotonic() + 60
+                while not os.path.exists("queue-resume"):
+                    if time.monotonic() >= limit: raise TimeoutError
+                    time.sleep(.02)
+                data = sys.stdin.buffer.read(256000)
+                with open("queue-result", "wb") as target:
+                    target.write(data)
+            finally:
+                termios.tcsetattr(0, termios.TCSANOW, old)
+            print("QUEUE_DONE")
+        """.trimIndent())
+        try {
+            check(shell.send("python3 queue-reader.py\r"))
+            ready("reader blocked") { view.frame!!.visible.contains("QUEUE_PAUSED") }
+            check(!shell.send("ñ".repeat(17000)))
+            for (i in 0..4) waitFor("accept batch $i") { shell.send(batches[i]) }
+            // The kernel's PTY capacity can vary. Find the first
+            // rejected batch and only retry that whole batch.
+            var next = 5
+            while (next < batches.size) {
+                SystemClock.sleep(350)
+                if (!shell.send(batches[next])) break
+                next++
+            }
+            check(next < batches.size) { "Reader did not stall" }
+            check(shell.send(scroll = 1))
+            ui { check(!shell.finished); app.finish() }
+            waitFor("detached with pending input") { app.isDestroyed }
+            launch()
+            ready("reconnect with full queue") {
+                current === shell && !shell.finished && view.frame!!.visible.contains("QUEUE_PAUSED")
+            }
+            check(!shell.send(batches[next]))
+            check(gate.createNewFile())
+            for (i in next..7) waitFor("retry batch $i") { shell.send(batches[i]) }
+            ready("reader drained") { view.frame!!.visible.contains("QUEUE_DONE") }
+            check(result.readBytes().contentEquals(expected))
+            check(shell.send("echo \$\$ > queue-after\r"))
+            waitFor("responsive after saturation") { after.exists() && after.readText().trim() == pid.toString() }
+            report.appendLine("NEBULA_INPUT_PRESSURE_OK bytes=256000 batches=8 utf8=true exact=true " +
+                "queued_batches=$next rejected_before_and_after_reattach=true same_pid=true")
+        } finally {
+            listOf(script, gate, result, after).forEach { it.delete() }
+        }
     }
 
     fun run(phase: String): String {

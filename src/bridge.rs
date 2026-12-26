@@ -20,7 +20,11 @@ fn checked<T: Default>(
         Ok(Err(err)) => err.to_string(),
         Err(_) => "Error interno del terminal".into(),
     };
-    let _ = env.throw_new("java/io/IOException", message);
+    // Preserve a pending Java exception (e.g. allocation or callback
+    // failure). JNI forbids throwing a second one in that state.
+    if matches!(env.exception_check(), Ok(false)) {
+        let _ = env.throw_new("java/io/IOException", message);
+    }
     T::default()
 }
 
@@ -61,6 +65,22 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_open(
     })
 }
 
+fn input_room() -> io::Result<usize> {
+    TAB.with_borrow(|slot| {
+        slot.as_ref()
+            .map(Terminal::input_room)
+            .ok_or_else(|| io::Error::other("Sin terminal"))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_inputRoom(
+    env: JNIEnv,
+    _obj: JObject,
+) -> jni::sys::jint {
+    checked(env, |_| Ok(input_room()? as i32))
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_step(
     env: JNIEnv,
@@ -72,6 +92,12 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_step(
     wake: i32,
 ) -> jbyteArray {
     checked(env, |env| {
+        // Bound the allocation before copying, even for non-UI callers.
+        if env.get_array_length(&keys)? as usize > input_room()? {
+            return Err(
+                io::Error::new(io::ErrorKind::WouldBlock, "Demasiada entrada pendiente").into(),
+            );
+        }
         let data = env.convert_byte_array(&keys)?;
         let frame = TAB.with_borrow_mut(|slot| {
             slot.as_mut()

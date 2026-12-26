@@ -1,0 +1,24 @@
+NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK
+NEBULA_KEYS_REPORT
+{"arch":"x86_64","mode":"keys","os":"android","schema":1,"slot":1}
+{"step":"slot"}
+{"step":"f1"}
+{"step":"shift_f5"}
+{"step":"ctrl_home"}
+{"step":"insert"}
+{"step":"alt_delete"}
+{"step":"ctrl_space"}
+{"step":"f12"}
+{"step":"touch_f11"}
+{"complete":true}
+NEBULA_KEYS_END
+NEBULA_INPUT_REPORT
+{"arch":"x86_64","mode":"input","os":"android","schema":1,"slot":1}
+{"step":"utf8"}
+{"step":"tab"}
+{"step":"left"}
+{"step":"ctrl"}
+{"step":"paste"}
+{"after":[16,29],"before":[19,36],"step":"resize"}
+{"complete":true}
+NEBULA_INPUT_END

@@ -722,7 +722,9 @@ class MainActivity : Activity() {
     }
 
     private fun send(text: String) {
-        if (current?.send(text) != true) note("La sesión terminó o la entrada está llena")
+        val target = current
+        if (target == null || target.finished) note("La sesión terminó")
+        else if (!target.send(text)) note("Entrada rechazada. Espera a que el programa lea o reduce el texto.")
     }
 
     private fun confirmPaste(provided: String?) {

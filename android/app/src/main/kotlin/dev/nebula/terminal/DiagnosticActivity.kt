@@ -24,6 +24,7 @@ internal class NativeBridge {
     external fun event(): String?
     external fun compact(): Long
     external fun search(query: String, older: Boolean): ByteArray?
+    external fun inputRoom(): Int
     external fun step(input: ByteArray, rows: Int, cols: Int, scroll: Int, wake: Int): ByteArray?
     external fun directory(): String?
     external fun close()

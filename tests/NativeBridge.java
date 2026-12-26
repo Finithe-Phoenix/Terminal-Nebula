@@ -12,6 +12,7 @@ public class NativeBridge {
     }
     private native String directory();
     native long compact();
+    native int inputRoom();
     native byte[] search(String query, boolean older);
     native byte[] step(byte[] keys, int rows, int cols, int scroll, int wake);
     native void close();
@@ -70,6 +71,67 @@ public class NativeBridge {
             close();
             Files.deleteIfExists(dir.resolve("demo/result"));
             Files.deleteIfExists(dir.resolve("demo"));
+        }
+    }
+
+    private void inputPressure(Path dir) throws Exception {
+        Path script = dir.resolve("reader.py");
+        Path gate = dir.resolve("resume");
+        Path result = dir.resolve("received");
+        Files.writeString(script, """
+            import pathlib, sys, time, tty, termios
+            saved = termios.tcgetattr(0)
+            try:
+                tty.setraw(0)
+                print("PAUSED", flush=True)
+                deadline = time.monotonic() + 15
+                while not pathlib.Path('resume').exists():
+                    if time.monotonic() > deadline: raise TimeoutError
+                    time.sleep(.01)
+                data = sys.stdin.buffer.read(256000)
+                pathlib.Path('received').write_bytes(data)
+            finally:
+                termios.tcsetattr(0, termios.TCSANOW, saved)
+            print("DRAINED")
+            """);
+        open(dir.toString(), "", dir.toString(), 32, 110);
+        try {
+            expect("", "nebula $");
+            final int limit = 128 * 1024;
+            if (inputRoom() != limit) throw new AssertionError("fresh capacity");
+            try {
+                step(new byte[limit + 1], 32, 110, 0, -1);
+                throw new AssertionError("oversized JNI array accepted");
+            } catch (Exception e) {
+                if (!(e instanceof java.io.IOException) || inputRoom() != limit) throw e;
+            }
+            expect("python3 reader.py\r", "PAUSED");
+            byte[] data = new byte[256000];
+            for (int i = 0; i < data.length; i++) data[i] = (byte) ('A' + i % 23);
+            long deadline = System.nanoTime() + 10_000_000_000L;
+            int pausedAt = 0;
+            for (int offset = 0; offset < data.length; offset += 32000) {
+                while (inputRoom() < 32000) {
+                    if (System.nanoTime() > deadline) throw new AssertionError("pending input");
+                    if (pausedAt == 0) {
+                        pausedAt = offset;
+                        Files.createFile(gate);
+                    }
+                    step(new byte[0], 32, 110, 0, -1);
+                }
+                step(java.util.Arrays.copyOfRange(data, offset, offset+32000), 32, 110, 0, -1);
+            }
+            expect("", "DRAINED");
+            if (pausedAt == 0 || inputRoom() != limit || !java.util.Arrays.equals(data, Files.readAllBytes(result)))
+                throw new AssertionError("lost, duplicated or reordered bytes");
+            expect("echo recovered-$((7*6))\r", "recovered-42");
+            System.out.println("JNI queue OK: 256000 bytes, paused at " + pausedAt +
+                ", order and content exact, shell responsive, oversized array rejected");
+        } finally {
+            close();
+            Files.deleteIfExists(script);
+            Files.deleteIfExists(gate);
+            Files.deleteIfExists(result);
         }
     }
 
@@ -192,6 +254,7 @@ public class NativeBridge {
             for (int cycle = 0; cycle < 3; cycle++) bridge.interactive(dir);
             long after = descriptors();
             if (after != baseline) throw new AssertionError("fd count " + baseline + " -> " + after);
+            bridge.inputPressure(dir);
             bridge.editor(dir);
             concurrentTabs(dir);
             burst(dir);

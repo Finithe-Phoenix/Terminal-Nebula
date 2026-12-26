@@ -1,0 +1,81 @@
+{
+  "keyboard": {
+    "phone": {
+      "keys": {
+        "keys": 9
+      },
+      "input": {
+        "before": [
+          19,
+          36
+        ],
+        "after": [
+          16,
+          29
+        ]
+      },
+      "focus": "NEBULA_PROJECT_FOCUS samples=11 max_ms=138"
+    },
+    "tablet": {
+      "keys": {
+        "keys": 9
+      },
+      "input": {
+        "before": [
+          21,
+          106
+        ],
+        "after": [
+          19,
+          97
+        ]
+      },
+      "focus": "NEBULA_PROJECT_FOCUS samples=12 max_ms=55"
+    }
+  },
+  "29": {
+    "cycles": 11,
+    "doctor_ms": 600137,
+    "max_cycle_ms": 215,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 37534,
+    "detached_seconds": [
+      57.38,
+      54.38,
+      57.39
+    ],
+    "pids": [
+      4730,
+      5760,
+      5761,
+      5759
+    ]
+  },
+  "35": {
+    "cycles": 11,
+    "doctor_ms": 600136,
+    "max_cycle_ms": 293,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 50176,
+    "detached_seconds": [
+      54.55,
+      57.54,
+      54.46
+    ],
+    "pids": [
+      2785,
+      3305,
+      3307,
+      3311
+    ]
+  },
+  "linux": {
+    "arch": "x86_64",
+    "mode": "10m",
+    "os": "linux",
+    "rounds": 11,
+    "schema": 1,
+    "elapsed_ms": 600064,
+    "max_cycle_ms": 137
+  }
+}

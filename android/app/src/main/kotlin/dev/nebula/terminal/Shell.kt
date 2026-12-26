@@ -78,6 +78,9 @@ internal class Frame(bytes: ByteArray) {
     }
 }
 
+private const val KEY_LIMIT = 32 * 1024
+private val NO_KEYS = ByteArray(0)
+
 /** One owner per PTY. Wake a blocked poll only on an empty-to-ready transition. */
 internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
                      initialDir: String, val mode: TabMode, report: (Shell, CommandResult) -> Unit,
@@ -155,8 +158,10 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     fun send(text: String = "", scroll: Int = 0, rows: Int = 0, cols: Int = 0, close: Boolean = false): Boolean =
         synchronized(lock) {
             if (stopped) return false
-            val bytes = text.toByteArray()
-            if (keys.size() + bytes.size > 32768) return false
+            val room = KEY_LIMIT - keys.size()
+            if (text.length > room) return false
+            val bytes = if (text.isEmpty()) NO_KEYS else text.toByteArray()
+            if (bytes.size > room) return false
             if (rows > 0 && cols > 0) { height = rows; width = cols }
             keys.write(bytes)
             delta = (delta.toLong() + scroll).coerceIn(-100000L, 100000L).toInt()
@@ -197,7 +202,12 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                     else bridge.openPane(home, libraries, pane.toString(), rows, cols)
                     var nextProbe = 0L
                     var dirty = true
+                    // Only this worker writes to the native FIFO. Subtract
+                    // handed-off bytes and refresh the conservative lower
+                    // bound only when another full batch may not fit.
+                    var room = bridge.inputRoom()
                     while (true) {
+                        if (room < KEY_LIMIT) room = bridge.inputRoom()
                         val input: ByteArray
                         val h: Int
                         val w: Int
@@ -216,8 +226,14 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             delta = 0
                             request = pending
                             pending = null
-                            input = keys.toByteArray()
-                            keys.reset()
+                            // Keep the entire batch (including paste markers)
+                            // until it fits. Empty steps still drain the PTY
+                            // and handle resize, close, scroll and trim.
+                            if (keys.size() in 1..room) {
+                                input = keys.toByteArray()
+                                keys.reset()
+                                room -= input.size
+                            } else input = NO_KEYS
                             trim = trimPending
                             trimPending = false
                         }

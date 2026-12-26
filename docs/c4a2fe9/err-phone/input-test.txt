@@ -1,0 +1,7 @@
+java.lang.IllegalStateException: Timeout: IME target ready
+	at dev.nebula.terminal.InputProbe.until(InputProbe.kt:42)
+	at dev.nebula.terminal.InputProbe.ui(InputProbe.kt:177)
+	at dev.nebula.terminal.InputProbe.checkAppearance(InputProbe.kt:239)
+	at dev.nebula.terminal.InputProbe.runChecks(InputProbe.kt:624)
+	at dev.nebula.terminal.InputProbe.onStart(InputProbe.kt:865)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2594)

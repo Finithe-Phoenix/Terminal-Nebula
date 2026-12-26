@@ -1,0 +1,1 @@
+OK, JVM encoder, 352 sequences, 22 keys, 8 modifier combinations, 2 cursor modes
