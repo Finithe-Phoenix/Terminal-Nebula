@@ -48,6 +48,10 @@ internal class SessionService : Service() {
     private var restoring = false
     private var disposed = false
     private var storageWarning = false
+    // Do not replace a layout we could not read, even if SQLite becomes
+    // writable later in this service's lifetime. Retry on a fresh start.
+    var layoutAvailable = false
+        private set
     var ready = false
         private set
     var onProject: ((String) -> Unit)? = null
@@ -80,8 +84,12 @@ internal class SessionService : Service() {
             main.post {
                 if (disposed) return@post
                 saved = result.getOrDefault(emptyList())
-                if (result.isFailure) warnStorage()
-                interrupted = if (saved.isEmpty()) legacy else resumable.size
+                layoutAvailable = result.isSuccess
+                if (!layoutAvailable) {
+                    Toast.makeText(this, "No se pudieron leer las pestañas guardadas. " +
+                        "Las nuevas serán temporales hasta reiniciar Nebula.", Toast.LENGTH_LONG).show()
+                }
+                interrupted = if (layoutAvailable && saved.isEmpty()) legacy else resumable.size
                 ready = true
                 onReady?.invoke()
             }
@@ -112,7 +120,7 @@ internal class SessionService : Service() {
 
     /** Snapshot only metadata. Never queue a transaction for each terminal frame. */
     fun snapshot() {
-        if (!ready || disposed || restoring || interrupted > 0) return
+        if (!layoutAvailable || !ready || disposed || restoring || interrupted > 0) return
         val publicIds = panels.ids.filter { id -> tabs.any { it.id == id && it.mode != TabMode.PRIVATE } }
         val data = tabs.filter { it.mode != TabMode.PRIVATE }.map { shell ->
             val (rows, cols) = shell.dimensions

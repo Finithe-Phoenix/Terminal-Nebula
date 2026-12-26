@@ -22,6 +22,7 @@ jobs:
       - run: python3 tests/device_metrics.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
+      - run: python3 tests/update.py
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py
@@ -104,6 +105,31 @@ jobs:
           name: nebula-benchmark-test
           path: android/app/build/outputs/apk/androidTest/benchmark/app-benchmark-androidTest.apk
           if-no-files-found: error
+      # Rebuild the last six-tab storage schema with the same temporary
+      # Android debug certificate. No keystore leaves this runner.
+      - uses: actions/checkout@v6
+        with:
+          ref: 9fdf234c1d499966a98c2e78ea74408b45bb109a
+          path: upgrade-base
+          persist-credentials: false
+      - name: Build version 13 and verify the update pair
+        working-directory: upgrade-base
+        run: |
+          set -euo pipefail
+          NEBULA_DOWNLOADS="$GITHUB_WORKSPACE/android/build/downloads" android/build-native.sh
+          (cd android && ./gradlew :app:assembleDebug)
+          old=android/app/build/outputs/apk/debug/app-debug.apk
+          python3 android/tools/verify-apk.py "$old"
+          python3 "$GITHUB_WORKSPACE/android/tools/check-update.py" "$old" \
+            "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk" \
+            | tee "$(dirname "$old")/compatibility.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nebula-upgrade-base
+          path: |
+            upgrade-base/android/app/build/outputs/apk/debug/app-debug.apk
+            upgrade-base/android/app/build/outputs/apk/debug/compatibility.json
+          if-no-files-found: error
   emulator:
     name: ${{ matrix.job }}
     needs: android-build
@@ -141,6 +167,12 @@ jobs:
             job: android-latency
             evidence: emulator-latency
           - api: 35
+            job: android-upgrade
+            evidence: emulator-upgrade
+          - api: 29
+            job: android-upgrade-10
+            evidence: emulator-upgrade-29
+          - api: 35
             job: android-backup
             evidence: emulator-backup
           - api: 35
@@ -175,6 +207,11 @@ jobs:
         with:
           name: nebula-benchmark-test
           path: android/app/build/outputs/apk/androidTest/benchmark
+      - uses: actions/download-artifact@v6
+        if: startsWith(matrix.job, 'android-upgrade')
+        with:
+          name: nebula-upgrade-base
+          path: android/app/build/outputs/apk/prior
       - name: Check local OpenSSH fixture
         if: startsWith(matrix.job, 'android-ssh')
         run: |
@@ -183,6 +220,7 @@ jobs:
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
+          NEBULA_UPGRADE: ${{ startsWith(matrix.job, 'android-upgrade') }}
           NEBULA_BACKUP: ${{ matrix.job == 'android-backup' }}
           NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}
           NEBULA_HISTORY: ${{ startsWith(matrix.job, 'android-history') }}

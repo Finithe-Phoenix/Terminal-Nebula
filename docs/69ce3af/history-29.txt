@@ -1,0 +1,11 @@
+NEBULA_LAYOUT_V3_OK
+pss_prompt_kib=45763
+poll_60ms_burst_ms=1264
+pss_burst_kib=40643
+poll_60ms_dialog_to_match_ms=216
+offset=99972 pss_search_kib=44721
+native_search_delta_bytes=875048
+simulated_trim_count=1 trimmed_capacity_bytes=271385
+pss_before_trim_kib=44717 pss_after_trim_kib=44719 native_trim_delta_bytes=-235520
+scroll=500 reattached=true status_return=true same_pid=true
+NEBULA_LONG_HISTORY_OK

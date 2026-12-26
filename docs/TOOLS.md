@@ -58,7 +58,7 @@ un código de versión compatible. Antes de actualizar, verifica una copia
 externa del proyecto y termina las tareas. Ante un fallo después de
 instalar, la vía prevista de recuperación es una APK del mismo propietario
 con código superior, herramientas anteriores y esquema de datos compatible.
-El ensayo de recuperación y la firma estable pertenecen a H19 y H20.
+La [guía de actualización](UPDATES.md) explica las pruebas entre pilotos y los requisitos pendientes de H19 y H20.
 Las firmas de depuración pueden cambiar entre ejecuciones de CI.
 Desinstalar borra los archivos privados.
 

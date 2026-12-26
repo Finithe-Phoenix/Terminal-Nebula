@@ -30,8 +30,13 @@ dir=android/app/build/outputs/apk
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   (cd "$dir/$variant" && sha256sum -c "app-$variant.apk.sha256")
 fi
-adb install -r "$dir/$variant/app-$variant.apk"
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
+if [[ ${NEBULA_UPGRADE:-} == true ]]; then
+  python3 android/tools/upgrade-test.py | tee evidence/upgrade.txt
+  grep -q NEBULA_UPDATE_COMPLETE evidence/upgrade.txt
+  exit 0
+fi
+adb install -r "$dir/$variant/app-$variant.apk"
 if [[ ${NEBULA_BACKUP:-} == true ]]; then
   python3 android/tools/backup-test.py
   grep -q NEBULA_BACKUP_OK "evidence/backup-$(cat evidence/api.txt).txt"

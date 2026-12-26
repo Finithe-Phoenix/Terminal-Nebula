@@ -686,7 +686,8 @@ class MainActivity : Activity() {
             tab.mode == TabMode.RECORDED -> "Historial activo · se guardan los comandos"
             else -> "sh   ·   ${terminal.cols}×${terminal.rows}   ·   ${Build.SUPPORTED_ABIS.first()}   ·   UTF-8"
         }
-        if (status.text.toString() != message) status.text = message
+        val text = if (service?.layoutAvailable == false) "Temporal · $message" else message
+        if (status.text.toString() != text) status.text = text
         status.setOnClickListener {
             if (frame != null && (frame.offset > 0 || frame.highlighted)) tab.send(scroll = -100000)
             else if (result != null && tab.mode != TabMode.PRIVATE) {

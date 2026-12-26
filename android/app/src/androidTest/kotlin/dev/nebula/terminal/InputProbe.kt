@@ -14,12 +14,14 @@ import java.io.File
 
 /** Runs only in the test APK. Exercise real IME callbacks without a debug command receiver. */
 class InputProbe : Instrumentation() {
+    private var upgrade: String? = null
     private var capacity: String? = null
     private var performance = false
     private var files = false
     private var projects = false
     private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
+        upgrade = arguments?.getString("upgrade")
         capacity = arguments?.getString("capacity")
         performance = arguments?.getString("performance") == "true"
         files = arguments?.getString("files") == "true"
@@ -611,6 +613,12 @@ class InputProbe : Instrumentation() {
     }
 
     override fun onStart() {
+        upgrade?.let { phase ->
+            val result = runCatching { UpgradeProbe(this).run(phase) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", result.getOrElse { it.stackTraceToString() }) })
+            return
+        }
         capacity?.let { phase ->
             val result = runCatching {
                 checkStorage()

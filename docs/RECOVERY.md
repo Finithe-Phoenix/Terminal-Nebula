@@ -19,6 +19,11 @@ Una carpeta ausente, fuera del área de trabajo o sin permisos se sustituye por
 `$HOME`. La reanudación automática de editores, transferencias, variables o
 procesos después de un reinicio queda fuera de este mecanismo.
 
+Si aparece **Temporal**, el servicio no logró leer la disposición anterior.
+Las pestañas nuevas se mantienen en memoria y el servicio deja de escribir
+en esa base hasta reiniciarse. Consulta la [guía de actualización](UPDATES.md)
+para conservar los proyectos y comprobar la versión.
+
 ## Estado local de la aplicación
 
 El servicio mantiene en memoria los procesos y la conexión con la interfaz.

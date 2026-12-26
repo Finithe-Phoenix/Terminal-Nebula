@@ -1,0 +1,8 @@
+Android API 29 · x86_64
+Initial probe rejected unknown host before authentication. Fingerprint matches ssh-keygen.
+Keystore profile reused after process restart. SFTP upload 1049600 bytes, SHA-256 fa4d9cc5824418e96e6cc79a8f9bc6be27bfc55843e3e3fbf5955eea8ffa8023.
+Downloaded bytes identical. Remote duplicate rejected.
+Private SSH PTY 50 76 accepted input. Network loss detected. No automatic login.
+Explicit reconnection opened a fresh PTY. Remote logout detected.
+Changed server identity rejected before opening a PTY.
+Profile and key deletion completed. NEBULA_SSH_OK
