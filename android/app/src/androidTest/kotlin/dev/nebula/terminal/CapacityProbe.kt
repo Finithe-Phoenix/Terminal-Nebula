@@ -197,6 +197,8 @@ internal class CapacityProbe(private val runner: Instrumentation) {
             row.first().toInt()
         }
         check(pids.distinct().size == 20)
+        ui { check((view.parent.parent as PanelGrid).allocated == 1) }
+        report.appendLine("surfaces_for_20_tabs=1")
         report.appendLine("pss_20_kib=" + Debug.getPss())
         ui {
             key(KeyEvent.KEYCODE_T)
@@ -275,6 +277,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
             tapped
         }
         ready("restored selection") { current.id == 7 }
+        ui { check((view.parent.parent as PanelGrid).allocated == 1) }
         repeat(20) {
             val n = (6 + it) % 20 + 1
             ready("restored $n") { current.id == n && view.frame!!.visible.contains("nebula $") }

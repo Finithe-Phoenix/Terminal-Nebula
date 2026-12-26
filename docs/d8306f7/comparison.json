@@ -1,0 +1,11 @@
+{
+  "release_unsigned_sha256": "3fb27921b2c5b5b2300b1f46ef70d258b2bfa875525f7658668beaa869e4f93d",
+  "unsigned_92265af_sha256": "ceea5721336ff5e83579b5e418099ce636f8ecd906408cf1f6738e5143eabc0f",
+  "native_count": 102,
+  "asset_count": 540,
+  "native_or_asset_differences": [
+    "lib/arm64-v8a/libneb_core.so",
+    "lib/x86_64/libneb_core.so",
+    "assets/rust-notices.txt"
+  ]
+}

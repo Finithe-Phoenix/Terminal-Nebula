@@ -11,7 +11,9 @@ import android.view.ViewTreeObserver
 
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
-    private var defer = false
+    private var eager = false
+    internal override val initialPanels get() = if (eager) 4 else 1
+    private var startedAt = 0L
     private var sample = -1
     private var createdAt = 0L
     private var stopped = false
@@ -27,9 +29,13 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
     override fun onActivityPreCreated(activity: Activity, state: Bundle?) {
         if (activity !is MainActivity) return
         createdAt = SystemClock.elapsedRealtimeNanos()
-        defer = activity.intent.getBooleanExtra("defer", false)
+        eager = activity.intent.getBooleanExtra("eager", false)
         sample = activity.intent.getIntExtra("sample", -1)
         main = activity
+    }
+
+    override fun onActivityPreStarted(activity: Activity) {
+        if (activity === main) startedAt = SystemClock.elapsedRealtimeNanos()
     }
 
     override fun onActivityStopped(activity: Activity) {
@@ -42,12 +48,9 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
         val id = sample + if (hot) 1 else 0
         val resumedAt = SystemClock.elapsedRealtimeNanos()
         val root = activity.window.decorView
-        val bounded = defer && !hot
+        val beforeStart = startedAt
         var firstPass = 0L
-        var allowed = 0L
         var seen = 0L
-        var skipped = 0
-        var lastSkip = 0L
         var focused = if (activity.hasWindowFocus()) resumedAt else 0L
         val focus = ViewTreeObserver.OnWindowFocusChangeListener {
             if (it) {
@@ -60,23 +63,17 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
                 val now = SystemClock.elapsedRealtimeNanos()
                 if (firstPass == 0L) firstPass = now
                 val view = activity.currentFocus as? TerminalView
-                val shell = view?.let { (it.parent.parent as? PanelGrid)?.tab(it) }
-                // Only the experimental build may cancel an empty traversal. Never
-                // wait for focus to allow drawing: focus can depend on first draw.
-                if (allowed == 0L && bounded && view?.frame == null && shell?.finished != true &&
-                    skipped < 6 && now - firstPass < 100_000_000L) {
-                    lastSkip = now
-                    skipped++
-                    return false
-                }
-                if (allowed == 0L) allowed = now
-                if (view == null || shell == null || shell.finished || !view.isShown ||
+                val grid = view?.parent?.parent as? PanelGrid ?: return true
+                val shell = grid.tab(view)
+                if (shell == null || shell.finished || !view.isShown ||
                     !view.isHardwareAccelerated || view.frame !== shell.frame ||
                     view.frame?.visible?.trimEnd()?.endsWith("nebula $") != true) return true
                 if (seen == 0L) seen = SystemClock.elapsedRealtimeNanos()
                 if (!activity.hasWindowFocus()) return true
                 if (focused == 0L) focused = SystemClock.elapsedRealtimeNanos()
                 check(if (hot) firstShell === shell else firstShell == null)
+                val count = grid.allocated
+                check(count == initialPanels)
                 firstShell = shell
                 val tree = root.viewTreeObserver
                 tree.removeOnWindowFocusChangeListener(focus)
@@ -84,9 +81,9 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
                 val readyAt = SystemClock.elapsedRealtimeNanos()
                 tree.registerFrameCommitCallback {
                     val committed = SystemClock.elapsedRealtimeNanos()
-                    Log.i("NebLaunch", "ready $id ${Process.myPid()} $hot $defer " +
-                        "$createdAt $resumedAt $firstPass $allowed $seen $focused " +
-                        "$readyAt $committed $skipped $lastSkip")
+                    Log.i("NebLaunch", "ready $id ${Process.myPid()} $hot $count " +
+                        "$createdAt $beforeStart $resumedAt $firstPass $seen $focused " +
+                        "$readyAt $committed")
                 }
                 return true
             }

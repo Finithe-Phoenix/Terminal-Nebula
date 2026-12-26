@@ -1,0 +1,29 @@
+{
+  "baseline": {
+    "package": "dev.nebula.terminal.debug",
+    "version_code": 13,
+    "version_name": "0.4.4-backup",
+    "certificate_sha256": "12e25657cfa5fa3975c247bf6de457ced9cc3b10579f303f40770b6340493c66",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": true,
+    "apk_sha256": "0979ed6c2872ffe1499af79ded506a40fc227f1f7f3b1f662b7727506f953864"
+  },
+  "candidate": {
+    "package": "dev.nebula.terminal.debug",
+    "version_code": 27,
+    "version_name": "0.4.18-input",
+    "certificate_sha256": "12e25657cfa5fa3975c247bf6de457ced9cc3b10579f303f40770b6340493c66",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": true,
+    "apk_sha256": "fbec10decd6b66237abd1985a38bf0c990ee9c90bfb060ba4817a6e21c04b00a"
+  },
+  "same_signer": true
+}

@@ -13,8 +13,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.4.18-input"
+        versionCode = 28
+        versionName = "0.4.19-panels"
     }
 
     // Build a second instrumentation package targeting the non-debuggable APK.

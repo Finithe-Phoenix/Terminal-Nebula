@@ -1,0 +1,12 @@
+d8306f70abc0fdf369f84a745b6b5430a0b49662
+SOURCE_DATE_EPOCH=1798282537
+rustc 1.101.0 (4fe83d837 2026-12-22)
+cargo 1.101.0 (6b5fa4792 2026-12-16)
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
+Python 3.12.3
+Pkg.Revision = 27.3.13750724
+Pkg.Revision=35.0.0
+#Pkg.Revision=35.0.0 rc4
+Pkg.Revision=2

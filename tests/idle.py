@@ -1,0 +1,83 @@
+"""Test the emulator idle review without a running emulator or ADB."""
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("idle", Path(__file__).resolve().parents[1] / "android/tools/idle.py")
+idle = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(idle)
+
+
+def reject(function, *args):
+    try:
+        function(*args)
+    except ValueError:
+        return
+    raise AssertionError("Unexpected idle report accepted")
+
+
+def stat(pid, parent, state="S"):
+    return f"{pid} (name with )) {state} {parent} " + "0 " * 9 + "50 10 " + "0 " * 6 + "900"
+
+
+def fixture(api):
+    clock = 50
+    calls = 0
+
+    def sleep(t):
+        nonlocal clock
+        clock += t
+
+    def read(*args):
+        nonlocal calls
+        if args[0] == "getprop":
+            return {"ro.kernel.qemu": "1", "ro.product.cpu.abi": "x86_64",
+                    "ro.build.version.sdk": str(api)}[args[1]]
+        if args[0] == "run-as":
+            if args[3] == "/proc/42/stat":
+                return stat(42, 41)
+            assert args[3] == "/proc/41/stat"
+            calls += 1
+            return stat(41, 1).replace("50 10", f"{50 + calls * 15} 10")
+        return {"cat": f"{clock} 100", "pidof": "41", "getconf": "100",
+                "dumpsys": "mCurrentFocus=Window{" + idle.component + "}\n TOTAL PSS: 40000"}[args[0]]
+
+    with patch.object(idle, "read", side_effect=read), patch.object(idle.time, "sleep", side_effect=sleep), \
+            patch.object(Path, "read_bytes", return_value=b"pilot"), \
+            patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_SHA="a"*40), patch("builtins.print"):
+        report = idle.measure("42")
+        assert calls == 21 and clock == 660
+        return dict(report, resumed=True)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    apk = Path(tmp) / "app.apk"
+    apk.write_bytes(b"pilot")
+    for api in (29, 35):
+        record = fixture(api)
+        rows = record["samples"]
+        assert record["apk_sha256"] == hashlib.sha256(b"pilot").hexdigest()
+        assert idle.review(record, apk, "a"*40, api) == dict(
+            seconds=600, samples=21, app_peak_pss_kib=40000, app_last_pss_kib=40000,
+            app_cpu_percent=.5, shell_cpu_percent=0, app_below_budget=True)
+        for k, v in [("resumed", False), ("protocol", "idle"), ("commit", "b"*40),
+                     ("abi", "arm64-v8a"), ("summary", {}), ("apk_sha256", ""), ("api", 34)]:
+            reject(idle.review, dict(record, **{k: v}), apk, "a"*40, api)
+        reject(idle.summary, rows[1:], 100)
+        reject(idle.summary, rows, 0)
+        for k, v in [("app_ticks", 0), ("shell_ticks", -1), ("app_start", 99), ("shell_start", 21),
+                     ("elapsed_ms", 1), ("elapsed_ms", 161000), ("pss_kib", False), ("extra", 10)]:
+            invalid = rows.copy()
+            invalid[5] = dict(rows[5], **{k: v})
+            reject(idle.summary, invalid, 100)
+        for k, v in [("app_ticks", rows[0]["app_ticks"]+600), ("pss_kib", 60*1024)]:
+            assert idle.summary(rows[:-1] + [dict(rows[-1], **{k: v})], 100)["app_below_budget"] is False
+for bad in (stat(42, 1), stat(42, 41, "Z"), stat(44, 41)):
+    with patch.object(idle, "read", return_value=bad):
+        reject(idle.identity, "42", "41")
+with patch.object(idle, "read", return_value="0"), patch.dict(os.environ, GITHUB_ACTIONS="true"):
+    reject(idle.measure, "42")
+print("Idle emulator review OK · 21 samples, 600 s, stable processes, foreground, CPU, PSS and build identity")

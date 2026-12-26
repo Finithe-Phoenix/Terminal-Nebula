@@ -1,0 +1,5 @@
+{"arch":"x86_64","mode":"quick","os":"android","rounds":3,"schema":1}
+{"ms":425,"round":1,"start_ms":0}
+{"ms":213,"round":2,"start_ms":430}
+{"ms":201,"round":3,"start_ms":644}
+{"complete":true,"elapsed_ms":845}

@@ -76,6 +76,32 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload, summary={})))
     rejects(probe["review"], report, apk, "abc")
     report.write_text(json.dumps(payload))
+    current = []
+    for r in rows:
+        n = r["sample"]
+        t = r["start_ns"]
+        sample = probe["panel_timing"](n, t, [r["app_pid"], str(r["hot"]).lower(),
+            1 if r["defer"] else 4, r["created_ns"], t + 2, t + 3, t + 4,
+            t + 5, t + 6, t + 7, r["commit_ns"]])
+        current.append(dict(sample, shell_pid=r["shell_pid"]))
+    analyze = probe["panel_summary"]
+    by_panel = analyze(current)
+    assert set(by_panel) == {"one_cold", "four_cold", "one_hot", "four_hot"}
+    for cell in by_panel.values():
+        assert cell["median_ms"] == 15.5 and cell["p95_ms"] == 29
+    assert by_panel["one_cold"]["create_to_start"]["median_ms"] == 1e-6
+    assert "create_to_start" not in by_panel["one_hot"]
+    for i, key, val in [(0,"allocated",1), (2,"allocated",True), (1,"shell_pid",99),
+                        (0,"start_ns",0), (3,"created_ns",current[3]["start_ns"]),
+                        (4,"started_ns",1), (0,"focus_ns",1), (3,"first_pass_ns",0),
+                        (0,"commit_ns",1), (2,"elapsed_ns",1), (1,"hot",False)]:
+        invalid = current.copy()
+        invalid[i] = dict(current[i], **{key: val})
+        rejects(analyze, invalid)
+    rejects(analyze, current[1:])
+    report.write_text(json.dumps(dict(payload, protocol="panel-count-v1", samples=current, summary=by_panel)))
+    assert probe["review"](report, apk, "abc") == by_panel
+    print("Panel startup OK: observed 4/1/1/4 surfaces, creation, focus, PTY and identity")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 
@@ -99,4 +125,4 @@ if len(sys.argv) == 5:
     results = probe["review"](sys.argv[3], sys.argv[2], sys.argv[4])
     for cell, values in results.items():
         print(cell, "n", values["n"], "median_ms", values["median_ms"],
-              "p95_ms", values["p95_ms"], "cancelled_launches", values["cancelled_launches"])
+              "p95_ms", values["p95_ms"], "create_to_start", values.get("create_to_start"))

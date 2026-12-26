@@ -36,6 +36,21 @@ if [[ ${NEBULA_UPGRADE:-} == true ]]; then
   grep -q NEBULA_UPDATE_COMPLETE evidence/upgrade.txt
   exit 0
 fi
+if [[ ${NEBULA_IDLE:-} == true ]]; then
+  [[ ${GITHUB_ACTIONS:-} == true && $variant == debug ]]
+  [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+  [[ -z $(adb shell pm list packages "$app" | grep -Fx "package:$app" || true) ]]
+  adb install "$dir/debug/app-debug.apk"
+  api=$(cat evidence/api.txt)
+  if (( api >= 33 )); then adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS; fi
+  adb shell settings put system screen_off_timeout 1800000
+  adb shell settings put secure show_ime_with_hard_keyboard 0
+  adb shell am start -W -n "$app/dev.nebula.terminal.MainActivity"
+  python3 android/terminal-test.py --idle | tee evidence/idle.txt
+  grep -q NEBULA_IDLE_OK evidence/idle.txt
+  python3 android/tools/idle.py evidence/idle.json "$dir/debug/app-debug.apk" "$GITHUB_SHA" "$api"
+  exit 0
+fi
 adb install -r "$dir/$variant/app-$variant.apk"
 if [[ ${NEBULA_BACKUP:-} == true ]]; then
   python3 android/tools/backup-test.py

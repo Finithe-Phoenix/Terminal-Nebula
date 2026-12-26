@@ -1,0 +1,8 @@
+{
+  "first/app-release-unsigned.apk": "3fb27921b2c5b5b2300b1f46ef70d258b2bfa875525f7658668beaa869e4f93d",
+  "app-debug.apk": "fbec10decd6b66237abd1985a38bf0c990ee9c90bfb060ba4817a6e21c04b00a",
+  "app-benchmark.apk": "14632099bfec7ecb2f129f8b1d01ea755cd749c1e0ae62be0487e15765eafabd",
+  "second/app-release-unsigned.apk": "3fb27921b2c5b5b2300b1f46ef70d258b2bfa875525f7658668beaa869e4f93d",
+  "common_entries": 642,
+  "rust_notices_sha256": "4a75f34f0a149f4837b7842504abb147fe17dfab9cb2ee8b6f847231d8a04d9e"
+}

@@ -61,12 +61,30 @@ def timing(sample, defer, start, ready):
                 elapsed_ns=commit - start)
 
 
-def launch(sample, defer):
+def panel_timing(sample, start, ready):
+    pid, hot, count, *times = ready
+    created, started, resumed, first, seen, focused, prompt, committed = map(int, times)
+    start, pid, count = int(start), int(pid), int(count)
+    if (hot != str(bool(sample % 2)).lower() or pid <= 0
+            or count != (1 if sample // 2 % 4 in (1, 2) else 4)):
+        raise ValueError("Unexpected lifecycle, process or terminal count")
+    if not (0 < start <= started <= resumed <= first <= seen <= prompt <= committed
+            and resumed <= focused <= prompt and 0 < created <= started):
+        raise ValueError("Out-of-order launch, traversal, prompt or focus")
+    if (created < start) != bool(sample % 2):
+        raise ValueError("Activity was recreated or reused unexpectedly")
+    return dict(sample=sample, app_pid=pid, hot=bool(sample % 2), allocated=count,
+                created_ns=created, start_ns=start, started_ns=started, resumed_ns=resumed,
+                first_pass_ns=first, seen_ns=seen, focus_ns=focused, prompt_ns=prompt,
+                commit_ns=committed, elapsed_ns=committed - start)
+
+
+def launch(sample, eager):
     adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample),
-        "--ez", "defer", str(defer).lower())
+        "--ez", "eager", str(eager).lower())
     start = log(rf"^start {sample} (\d+)$")
-    ready = log(rf"^ready {sample} (\d+) (true|false) (true|false)" + r" (\d+)" * 10 + "$")
-    row = timing(sample, defer, start, ready)
+    ready = log(rf"^ready {sample} (\d+) (true|false) ([14])" + r" (\d+)" * 8 + "$")
+    row = panel_timing(sample, start, ready)
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
     focus = adb("shell", "dumpsys", "window", "windows")
@@ -119,12 +137,45 @@ def summary(rows):
     return result
 
 
+def panel_summary(rows):
+    if len(rows) != PAIRS * 2:
+        raise ValueError("Incomplete sequence")
+    for i, row in enumerate(rows):
+        if any(type(v) is not (bool if k == "hot" else int) for k, v in row.items()):
+            raise ValueError("Invalid measurement type")
+        fields = [row[k] for k in ("created_ns", "started_ns", "resumed_ns", "first_pass_ns",
+                                    "seen_ns", "focus_ns", "prompt_ns", "commit_ns")]
+        expected = panel_timing(i, row["start_ns"],
+                                [row["app_pid"], str(row["hot"]).lower(), row["allocated"], *fields])
+        if row["shell_pid"] <= 0 or row != dict(expected, shell_pid=row["shell_pid"]):
+            raise ValueError("Inconsistent startup record")
+        if i % 2:
+            cold = rows[i - 1]
+            if any(cold[k] != row[k] for k in ("created_ns", "app_pid", "shell_pid", "allocated")):
+                raise ValueError("Resumption lost the process, activity or PTY")
+        if i and rows[i-1]["commit_ns"] >= row["start_ns"]:
+            raise ValueError("Overlapping launches")
+    result = {}
+    for count in (4, 1):
+        for hot in (False, True):
+            cell = [row for row in rows if row["allocated"] == count and row["hot"] == hot]
+            name = ("four" if count == 4 else "one") + ("_hot" if hot else "_cold")
+            data = distribution(row["elapsed_ns"] for row in cell)
+            for stage in ("started", "resumed", "first_pass", "seen", "focus", "prompt"):
+                data[stage] = distribution(row[stage + "_ns"] - row["start_ns"] for row in cell)
+            if not hot:
+                data["create_to_start"] = distribution(row["started_ns"] - row["created_ns"] for row in cell)
+            result[name] = data
+    return result
+
+
 def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
-    if (record.get("protocol") != "first-draw-v1" or record["commit"] != commit
+    analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary}.get(record.get("protocol"))
+    if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
-    stats = summary(record["samples"])
+    stats = analyze(record["samples"])
     if record["summary"] != stats:
         raise ValueError("Summary does not match samples")
     return stats
@@ -140,22 +191,22 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="first-draw-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="panel-count-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
-        defer = pair % 4 in (1, 2)
+        eager = pair % 4 in (0, 3)
         if adb("shell", "pm", "clear", PACKAGE) != "Success":
             raise RuntimeError("Cannot prepare empty benchmark install")
         adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
         if adb("shell", "pidof " + PACKAGE + " || true"):
             raise RuntimeError("Cold process still running")
         for sample in (pair * 2, pair * 2 + 1):
-            item = launch(sample, defer)
+            item = launch(sample, eager)
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = summary(records)
+    result["summary"] = panel_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

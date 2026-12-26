@@ -147,14 +147,13 @@ class MainActivity : Activity() {
             addView(tabs)
         }
         root.addView(strip)
-        grid = PanelGrid(this, { activate(it) }, { shell, h, w ->
+        grid = PanelGrid(this, (application as NebulaApplication).initialPanels, { activate(it) }, { shell, h, w ->
             if (shell.dimensions != (h to w)) {
                 shell.send(rows = h, cols = w)
                 service?.snapshot()
             }
             if (current === shell) updateStatus()
-        }, { layout -> current?.let { activate(it, layout) } })
-        for (view in grid.surfaces) {
+        }, { layout -> current?.let { activate(it, layout) } }) { view ->
             view.output = { if (view === terminal) send(it) }
             view.shortcut = { view === terminal && handleShortcut(it) }
             view.zoom = ::zoomBy

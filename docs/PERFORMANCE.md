@@ -153,15 +153,17 @@ y las series anteriores comparaban la verificación anticipada con hacerla
 al abrir la primera shell. Esos informes se verifican con los scripts
 del commit correspondiente.
 
-La nueva comparación solo cambia cómo se maneja el primer intento de
-dibujo en frío. La referencia (`immediate`) permite dibujar la ventana
-aunque la terminal todavía esté vacía. La alternativa (`bounded`) puede
-cancelar hasta seis intentos cuando la terminal aún no tiene un cuadro,
-siempre antes de 100 ms desde el primer intento. El siguiente pase de
-Android puede tardar más. La decisión nunca espera a recibir el foco,
-que puede depender del primer dibujo. Ningún retorno en caliente cancela
-el dibujo. Solo la [variante de medición](../android/app/src/benchmark/kotlin/dev/nebula/terminal/BenchmarkApplication.kt)
-incorpora el experimento. El piloto sigue dibujando de inmediato.
+En la [comparación anterior](4c275af/README.md) aplazar el primer
+dibujo no mejoró de forma consistente el tiempo hasta el primer prompt
+con foco. Desde 0.4.19, el protocolo `panel-count-v1` dibuja de inmediato
+en ambos modos. La referencia crea cuatro vistas de terminal desde el
+inicio. La alternativa crea una vista y añade las demás cuando se divide
+la pantalla. Ambos modos abren una sola shell. Solo la [variante de
+medición](../android/app/src/benchmark/kotlin/dev/nebula/terminal/BenchmarkApplication.kt)
+acepta la selección de la referencia. En el piloto se crean las vistas a
+demanda y se reutilizan durante la vida de la actividad. Ocultar un panel
+conserva el proceso. La medición de arranque no cubre el coste de abrir la
+primera división.
 
 El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
 CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba
@@ -184,8 +186,11 @@ tiempos del lanzador, ADB y la orden de comprobación quedan fuera.
 El artefacto `emulator-startup` contiene `startup.json`. Las marcas de
 tiempo están en nanosegundos. El resumen usa milisegundos. Un cambio
 de identidad, una muestra ausente o un error de foco invalida la serie.
-Los campos `first_pass_ns` y `allowed_ns` marcan el primer pase de
-predibujo y el primero que el observador deja continuar. `seen_ns` marca
+El campo `allocated` indica el número real de vistas en el primer cuadro
+utilizable. Se comprueba el orden 4, 1, 1, 4 para cada bloque de cuatro
+parejas. En frío, `create_to_start` mide el intervalo entre las llamadas
+previas a crear e iniciar la actividad, incluida la construcción de la
+interfaz. `first_pass_ns` marca el primer predibujo. `seen_ns` marca
 la primera vez que el predibujo ve el prompt en la terminal seleccionada.
 No es el instante exacto en que se leyó el PTY. `focus_ns` es la primera
 observación del foco de ventana y `prompt_ns` exige ambos requisitos
@@ -304,6 +309,42 @@ Estas cifras miden etapas distintas y no se suman. Las pérdidas de informes
 pueden sesgar los tiempos. El plazo de Android y las llamadas de animación
 no determinan cuántos cuadros vio el usuario en pantalla. Faltan las trazas
 de presentación y las pruebas en un panel físico a 60 y 120 Hz si lo admite.
+
+## Reposo de diez minutos en emulación
+
+Los trabajos android-idle-10 y android-idle de Actions abren la APK de
+depuración en emuladores desechables x86_64 de Android 10 y 15.
+Comprueban el foco, la notificación de servicio y el PID de la shell.
+Tras diez segundos para estabilizar la interfaz, toman 21 muestras durante
+600 segundos de reloj del dispositivo. En cada una se comprueban la ventana
+en primer plano, la identidad de ambos procesos y que la shell sea hija de
+la app. Al terminar, otra orden debe mostrar el PID de la misma shell.
+
+El informe indica el PSS máximo observado y final del proceso principal
+en KiB. La CPU se calcula a partir de los ticks de usuario y sistema
+de cada proceso divididos por el tiempo y los ticks por segundo. Se usa
+el porcentaje de un núcleo. El presupuesto provisional se cumple si el
+PSS muestreado de la app se mantiene por debajo de 60 MiB y la media de
+CPU de la app queda por debajo del 1 %. La shell se informa por separado.
+Los muestreos con dumpsys pueden inducir trabajo en el proceso y omitir
+picos entre observaciones. El emulador no permite estimar la descarga
+de la batería física.
+
+Los artefactos emulator-idle-29 y emulator-idle contienen idle.json.
+Guarda cada archivo con el número de API correspondiente y extrae la
+APK del artefacto nebula-terminal de la misma revisión. Para verificar
+los cálculos sin conectar un dispositivo, ejecuta
+
+~~~sh
+python3 tests/idle.py
+python3 android/tools/idle.py idle-29.json app-debug.apk "$(git rev-parse HEAD)" 29
+python3 android/tools/idle.py idle-35.json app-debug.apk "$(git rev-parse HEAD)" 35
+~~~
+
+Solo se aceptan muestras con un desfase de hasta diez segundos sobre el
+instante programado. Un incumplimiento del presupuesto queda reflejado en
+`app_below_budget`. Se conserva la muestra incluso cuando el equipo
+de medición es lento. Un informe incompleto o incoherente falla la prueba.
 
 ## Memoria, CPU y batería por ADB
 

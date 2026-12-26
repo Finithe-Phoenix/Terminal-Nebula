@@ -1,5 +1,12 @@
 # Paneles de Nebula
 
+Desde 0.4.19 se crea una vista de terminal al arrancar. Cambiar entre
+pestañas sin dividir la pantalla reutiliza esa vista. La primera división
+crea las vistas adicionales necesarias, hasta cuatro. Si vuelves a una
+sola vista se conservan las demás para la siguiente división mientras
+continúe la misma actividad. Cada pestaña mantiene su propio proceso y
+su historial de pantalla al cambiar de vista.
+
 Abre **Paneles** en la cabecera. En pantallas pequeñas aparece como **◫**.
 También puedes pulsar **Ctrl + Mayús + P**. Hay hasta 20 pestañas por
 servicio y cuatro paneles visibles a la vez. Una pestaña puede contener una shell

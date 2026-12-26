@@ -342,6 +342,7 @@ class InputProbe : Instrumentation() {
         // events. Tab 2 is normal, tab 4 private, tab 3 already exited.
         runOnMainSync {
             val target = app.currentFocus as TerminalView
+            check((target.parent.parent as PanelGrid).allocated == 1)
             val stale = target.onCreateInputConnection(EditorInfo())
             repeat(5) {
                 tap("sh  2")
@@ -391,6 +392,7 @@ class InputProbe : Instrumentation() {
             val old = normal.onCreateInputConnection(EditorInfo())
             physical(0)
             val privateView = app.currentFocus as TerminalView
+            check((privateView.parent.parent as PanelGrid).allocated == 2)
             check(privateView !== normal && privateView.privateTab && !old.commitText("misdirected", 1))
             physical(1)
             check(app.currentFocus === normal)

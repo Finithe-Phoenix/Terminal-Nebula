@@ -20,6 +20,7 @@ jobs:
       - run: cargo test --locked --release --lib --features backup backup
       - run: cargo build --locked --release
       - run: python3 tests/device_metrics.py
+      - run: python3 tests/idle.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
       - run: python3 tests/update.py
@@ -295,6 +296,12 @@ jobs:
             job: android-history-10
             evidence: emulator-history-29
           - api: 35
+            job: android-idle
+            evidence: emulator-idle
+          - api: 29
+            job: android-idle-10
+            evidence: emulator-idle-29
+          - api: 35
             job: android-startup
             evidence: emulator-startup
           - api: 35
@@ -362,6 +369,7 @@ jobs:
           NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}
           NEBULA_HISTORY: ${{ startsWith(matrix.job, 'android-history') }}
           NEBULA_CAPACITY: ${{ startsWith(matrix.job, 'android-capacity') }}
+          NEBULA_IDLE: ${{ startsWith(matrix.job, 'android-idle') }}
           NEBULA_STARTUP: ${{ matrix.job == 'android-startup' }}
           NEBULA_PERF: ${{ matrix.job == 'android-performance' || matrix.job == 'android-latency' }}
           NEBULA_LATENCY: ${{ matrix.job == 'android-latency' }}

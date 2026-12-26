@@ -512,6 +512,22 @@ def panels():
 
 
 wait_for_terminal_focus()
+if "--idle" in sys.argv:
+    import json
+    import runpy
+    if os.getenv("GITHUB_ACTIONS") != "true" or adb("shell", "getprop ro.kernel.qemu").strip() != b"1":
+        raise RuntimeError("Only supported on disposable GitHub emulators")
+    first = pid()
+    foreground()
+    report = runpy.run_path("android/tools/idle.py")["measure"](first)
+    wait_for_terminal_focus()
+    type_line("echo AFTER-$$")
+    wait(rf"AFTER-{first}\b")
+    foreground()
+    report["resumed"] = True
+    (evidence / "idle.json").write_text(json.dumps(report, indent=2) + "\n")
+    print("NEBULA_IDLE_OK", report["summary"])
+    sys.exit()
 offline_tools()
 if "--tablet" in sys.argv:
     first = pid()
