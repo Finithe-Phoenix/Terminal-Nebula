@@ -38,6 +38,8 @@ por dispositivo.
 | Arranque | Importar la plantilla Equipo. Abrir sin comandos y después autorizar una vez. Confirmar la ruta y NEBULA solo en la segunda apertura. Comprobar que Restaurar omite esas órdenes | Pendiente |
 | Desarrollo local | En modo avión seguir la [guía sin conexión](OFFLINE.md). Verificar las herramientas, editar, ejecutar Python, hacer commit y validar el bundle en Linux | Pendiente |
 | Catálogo | Retirar y reactivar Python, abrir otra pestaña y comprobar que se conserva el repositorio | Pendiente |
+| Archivos | Editar un nombre Unicode, provocar un conflicto desde otra pestaña y usar Copia. Comprobar ambas versiones y probar rotación mientras se edita | Pendiente |
+| Proveedor | Exportar un bundle a Descargas y a un proveedor externo, importarlo en otra carpeta y verificarlo con Git. Retirar acceso y cancelar otra transferencia | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

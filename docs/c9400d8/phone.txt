@@ -1,0 +1,6 @@
+UTF-8 preview, saved a local edit and discarded a second edit
+Android document picker exported the Git bundle
+Android picker imported 347 bytes identical to original bundle
+Duplicate import rejected, original unchanged
+Document selection cancelled, original unchanged
+Git in the original terminal verified the reimported bundle

@@ -46,7 +46,8 @@ La prueba imprime `prueba correcta` y devuelve 0. El último comando genera
 un archivo de Git para otra máquina. Contiene el historial de las referencias
 exportadas, incluidos los datos que pudieran haberse borrado en commits
 posteriores. Revisa el historial antes de compartirlo. Los cambios sin commit
-y los archivos ignorados quedan fuera. Para exportar este ejemplo de la APK
+y los archivos ignorados quedan fuera. La opción [Archivos → Exportar](FILES.md) permite compartir el bundle con el
+selector de Android. Para copiar el mismo ejemplo por USB desde la APK
 depurable, usa un ordenador de confianza con ADB autorizado y un destino nuevo.
 
 ```sh

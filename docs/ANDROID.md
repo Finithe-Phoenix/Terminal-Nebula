@@ -59,6 +59,13 @@ primer repositorio y la matriz de compatibilidad. La
 aplicación no solicita acceso a Internet o almacenamiento compartido. El
 acceso a rutas del sistema y a procesos de otras aplicaciones está restringido.
 
+## Abrir y compartir archivos
+
+Desde una pestaña normal elige **Archivos** o usa **Ctrl + Mayús + F**.
+El [explorador](FILES.md) recorre tu carpeta personal y abre el selector
+de documentos de Android al importar o exportar. El acceso se limita al
+documento seleccionado.
+
 ## Trabajar con un proyecto desde varias shells
 
 El comando nativo `neb` de la APK incluye `new`, `list`, `cd` y `run`.

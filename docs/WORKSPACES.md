@@ -41,7 +41,9 @@ La CLI conserva los datos de distribución para Android.
    La configuración guardada desde la pantalla omite el historial y los
    comandos de arranque.
 2. Selecciona el nombre y pulsa **Exportar TOML** para elegir el destino en
-   Android. La CLI ofrece `neb workspace export NOMBRE ARCHIVO`. Sin destino,
+   Android. Elige un documento nuevo y vacío en Descargas o un proveedor
+   que permita lectura, escritura y sincronización. Para compartir también
+   el código, sigue la [guía de archivos](FILES.md). La CLI ofrece `neb workspace export NOMBRE ARCHIVO`. Sin destino,
    escribe en la salida estándar. Guarda la plantilla revisada en el repositorio
    de tu equipo. Las carpetas y su contenido se transfieren por separado.
 3. En otro entorno prepara los mismos directorios relativos a `$HOME`. Usa

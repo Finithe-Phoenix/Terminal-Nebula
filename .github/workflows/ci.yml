@@ -20,6 +20,7 @@ jobs:
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py
+      - run: python3 tests/handoff.py
       - run: timeout 60s python3 tests/live.py
       - run: timeout 65s python3 tests/workspace.py
       - run: bash tests/jni.sh
