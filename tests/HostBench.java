@@ -95,12 +95,15 @@ public final class HostBench {
     private static void simultaneous(String dir) throws Exception {
         final int count = 20;
         var pool = Executors.newFixedThreadPool(count);
+        var reclaimed = new java.util.concurrent.atomic.AtomicLong();
+        long[] trimNs = new long[count];
         var stage = new java.util.concurrent.atomic.AtomicInteger();
         var barrier = new CyclicBarrier(count, () -> {
             if (ProcessHandle.current().children().count() != count) throw new AssertionError("Expected 20 PTYs");
             try {
                 long pss = pssKiB();
-                System.out.println(List.of("twenty_idle", "twenty_loaded", "twenty_searched").get(stage.getAndIncrement()) +
+                System.out.println(List.of("twenty_idle", "twenty_loaded", "twenty_searched",
+                    "twenty_paged", "twenty_compacted").get(stage.getAndIncrement()) +
                     "_jvm_pss_kib=" + pss);
             } catch (java.io.IOException unavailable) {
                 System.out.println("Linux PSS unavailable");
@@ -129,6 +132,25 @@ public final class HostBench {
                                 || shell.offset < 19000)
                             throw new AssertionError("Missing independent match in tab " + tab);
                         barrier.await(30, TimeUnit.SECONDS);
+                        // Revisit the styled tail and expand 40 different windows.
+                        for (int page = 1; page <= 40; page++) {
+                            var next = shell.bridge.step(EMPTY, ROWS, COLS,
+                                    page == 1 ? ROWS - shell.offset : ROWS, -1);
+                            if (next == null || shell.decode(next).isEmpty() || shell.offset != page * ROWS)
+                                throw new AssertionError("Paging mismatch in tab " + tab);
+                        }
+                        if (!Arrays.equals(match, shell.bridge.search("ready-" + tab + "-ok", true)))
+                            throw new AssertionError("Archive changed after paging");
+                        barrier.await(30, TimeUnit.SECONDS);
+                        long start = System.nanoTime();
+                        long released = shell.bridge.compact();
+                        trimNs[tab] = System.nanoTime() - start;
+                        if (released < 1000000 || shell.bridge.compact() != 0)
+                            throw new AssertionError("Compaction mismatch in tab " + tab);
+                        reclaimed.addAndGet(released);
+                        barrier.await(30, TimeUnit.SECONDS);
+                        if (!Arrays.equals(match, shell.bridge.search("ready-" + tab + "-ok", true)))
+                            throw new AssertionError("Archive changed after compaction");
                         shell.expect("echo resumed-$TAB-ok\r","resumed-"+tab+"-ok");
                         if (shell.offset != 0) throw new AssertionError("Did not return to live output");
                     } finally {
@@ -143,6 +165,8 @@ public final class HostBench {
             pool.awaitTermination(20, TimeUnit.SECONDS);
         }
         if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("Remaining children");
+        report("compact", trimNs);
+        System.out.println("trimmed_capacity_bytes=" + reclaimed.get());
         System.out.println("concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 independent_searches=20 remaining_children=0");
     }
 

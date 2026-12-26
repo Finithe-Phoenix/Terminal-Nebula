@@ -307,6 +307,10 @@ impl Terminal {
         encode(self.parser.screen(), self.parser.callbacks(), self.exit)
     }
 
+    pub fn compact(&mut self) -> usize {
+        History::compact(&mut self.parser)
+    }
+
     pub fn search(&mut self, query: &str, older: bool) -> Option<Vec<u8>> {
         History::find(&mut self.parser, query, older).then(|| self.packet())
     }

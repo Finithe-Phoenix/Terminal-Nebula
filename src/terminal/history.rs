@@ -92,6 +92,23 @@ impl History {
             .map(|(_, distance)| (-distance).max(0) as u16)
     }
 
+    pub(super) fn compact(parser: &mut Parser) -> usize {
+        let (screen, history) = parser.screen_and_callbacks_mut();
+        let mut freed = screen.compact_scrollback() + history.scratch.capacity();
+        history.scratch = String::new();
+        for page in &mut history.pages {
+            let text = page.text.capacity();
+            let ends = page.ends.capacity();
+            page.text.shrink_to_fit();
+            page.ends.shrink_to_fit();
+            freed += text - page.text.capacity();
+            freed += (ends - page.ends.capacity()) * size_of::<u32>();
+        }
+        let pages = history.pages.capacity();
+        history.pages.shrink_to_fit();
+        freed + (pages - history.pages.capacity()) * size_of::<Page>()
+    }
+
     pub(super) fn process(parser: &mut Parser, bytes: &[u8]) {
         parser.callbacks_mut().selected = None;
         // Inspect the parser state at possible ED 3 / RIS terminators, even
@@ -256,6 +273,62 @@ mod tests {
         }
         assert!(History::scroll(&mut p, None));
         assert_eq!(p.callbacks().offset(p.screen()), 0);
+    }
+
+    #[test]
+    fn pressure_preserves_recent_and_archived_matches_and_append() {
+        let mut p = Parser::new_with_callbacks(
+            24.try_into().unwrap(),
+            100.try_into().unwrap(),
+            RECENT,
+            History::new(true),
+        );
+        for i in 0..100_010 {
+            History::process(&mut p, format!("\x1b[34m猫{i:06}!\x1b[m \r\n").as_bytes());
+        }
+        for _ in 0..80 {
+            assert!(History::scroll(&mut p, Some(24)));
+        }
+        assert!(History::find(&mut p, "猫099000!", true));
+        let selected = packet(&p);
+        assert!(History::compact(&mut p) > 2_000_000);
+        assert_eq!(History::compact(&mut p), 0);
+        assert_eq!(selected, packet(&p));
+        assert!(p.screen().cell(23, 99).is_some());
+        assert!(History::find(&mut p, "猫000010!", true));
+        let oldest = packet(&p);
+        assert!(History::compact(&mut p) > 0);
+        assert_eq!(oldest, packet(&p));
+        assert!(History::find(&mut p, "猫099000!", true));
+        assert_eq!(selected, packet(&p));
+        History::scroll(&mut p, None);
+        History::process(&mut p, b"still live\r\n");
+        assert!(p.screen().contents().contains("still live"));
+        assert!(History::find(&mut p, "猫000010!", true));
+    }
+
+    #[test]
+    fn pressure_during_alternate_screen_preserves_private_styles_and_wraps() {
+        let mut p = sample(false);
+        let data = "0123456789abcdef01234567ABC\r\n\x1b[41m\x1b[K\x1b[m\r\n猫Áe\u{301} \r\n";
+        History::process(&mut p, data.repeat(600).as_bytes());
+        let mut snapshots = Vec::new();
+        for _ in 0..100 {
+            assert!(History::scroll(&mut p, Some(4)));
+            snapshots.push(packet(&p));
+        }
+        History::process(&mut p, b"\x1b[?1049hother");
+        let alternate = packet(&p);
+        assert!(History::compact(&mut p) > 0);
+        assert_eq!(alternate, packet(&p));
+        History::process(&mut p, b"\x1b[?1049l");
+        History::scroll(&mut p, None);
+        for frame in snapshots {
+            assert!(History::scroll(&mut p, Some(4)));
+            assert_eq!(frame, packet(&p));
+        }
+        assert!(p.callbacks().pages.is_empty());
+        assert!(!History::find(&mut p, "ABC", true));
     }
 
     #[test]

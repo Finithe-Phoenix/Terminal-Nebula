@@ -157,6 +157,12 @@ impl Screen {
         self.grid().scrollback_len()
     }
 
+    /// Reclaims unused cell capacity in hidden normal-screen history.
+    /// Returns the reduction in buffer capacity in bytes, not resident memory.
+    pub fn compact_scrollback(&mut self) -> usize {
+        self.grid.compact_scrollback()
+    }
+
     /// Replaces `out` with one physical row, counting from the oldest
     /// retained row through the live screen, independent of scroll offset.
     /// Uses the same column clipping and plain text as [`Self::rows`].

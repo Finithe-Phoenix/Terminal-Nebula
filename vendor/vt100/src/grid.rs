@@ -284,6 +284,21 @@ impl Grid {
             });
     }
 
+    pub fn compact_scrollback(&mut self) -> usize {
+        let Some(s) = &mut self.scrollback else {
+            return 0;
+        };
+        // Visible rows must remain at least a full screen wide.
+        let first = s.rows.len() - s.offset;
+        let last = first + s.offset.min(usize::from(self.size.rows()));
+        s.rows
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| !(first..last).contains(i))
+            .map(|(_, row)| row.compact())
+            .sum()
+    }
+
     pub fn set_scrollback(&mut self, rows: usize) {
         let Some(scrollback) = &mut self.scrollback else {
             return;

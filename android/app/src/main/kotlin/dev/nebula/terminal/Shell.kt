@@ -116,6 +116,24 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
         pending = Search(text, older, missing)
         send()
     }
+    private var trimPending = false
+    @Volatile var trimmedBytes = 0L
+        private set
+
+    fun requestTrim() = synchronized(lock) {
+        if (!stopped && !trimPending) {
+            trimPending = true
+            wake()
+        }
+    }
+
+    private fun wake() {
+        if (!signalled) {
+            Os.write(pipe[1].fileDescriptor, byteArrayOf(1), 0, 1)
+            signalled = true
+        }
+    }
+
     private var stopped = false
     var last: CommandResult? = null
         private set
@@ -134,10 +152,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             keys.write(bytes)
             delta = (delta.toLong() + scroll).coerceIn(-100000L, 100000L).toInt()
             stopped = close
-            if (!signalled) {
-                Os.write(pipe[1].fileDescriptor, byteArrayOf(1), 0, 1)
-                signalled = true
-            }
+            wake()
             true
         }
 
@@ -175,6 +190,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         val w: Int
                         val scroll: Int
                         val request: Search?
+                        val trim: Boolean
                         synchronized(lock) {
                             if (stopped) return@thread
                             if (signalled) {
@@ -189,6 +205,8 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             pending = null
                             input = keys.toByteArray()
                             keys.reset()
+                            trim = trimPending
+                            trimPending = false
                         }
                         ssh?.resize(h, w)
                         if (request != null && input.isEmpty()) {
@@ -199,7 +217,11 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                                 publish(result)
                             }
                         }
+                        // An idle step can block. Send queued keys immediately, but
+                        // compact before polling when pressure is the only event.
+                        if (trim && input.isEmpty()) trimmedBytes += bridge.compact()
                         val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
+                        if (trim && input.isNotEmpty()) trimmedBytes += bridge.compact()
                         val events = mutableListOf<CommandResult>()
                         while (true) {
                             val event = bridge.event() ?: break

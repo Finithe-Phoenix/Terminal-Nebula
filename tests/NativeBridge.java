@@ -11,6 +11,7 @@ public class NativeBridge {
         open(dir, libraries, cwd, rows, cols, 0);
     }
     private native String directory();
+    native long compact();
     native byte[] search(String query, boolean older);
     native byte[] step(byte[] keys, int rows, int cols, int scroll, int wake);
     native void close();

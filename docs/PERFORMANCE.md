@@ -95,6 +95,32 @@ crece la memoria al buscar la primera fila tras una ráfaga de 100 000
 líneas. También mide búsquedas concurrentes en veinte PTY. Los datos
 anteriores siguen disponibles como referencia histórica.
 
+La [comparación en Android](8ab94aa/README.md) incluye la primera búsqueda
+entre 100 000 líneas y una búsqueda en cada una de veinte pestañas.
+
+## Compactar el historial con las sesiones abiertas
+
+El [ensayo de Linux](trim-linux.txt) recorre 40 ventanas de 48 filas en
+cada una de las veinte shells cargadas. Regresa a la misma coincidencia
+antigua, compacta las veinte terminales en paralelo y compara los cuadros
+byte a byte. Una segunda compactación inmediata debe devolver cero.
+Después cada shell acepta una orden y conserva su variable.
+
+En esa ejecución se redujo la capacidad reservada por los búferes Rust
+en 166 446 400 bytes en total. La mediana de las veinte duraciones fue
+1,90 ms y el p95 fue 2,32 ms. El PSS de la JVM pasó de 254 648 a
+254 688 KiB. El asignador puede reutilizar la memoria liberada sin devolver
+esas páginas al sistema. Estos datos no demuestran una reducción del PSS.
+
+En los emuladores de API 29 y 35, la prueba instrumentada llama a
+`onTrimMemory(TRIM_MEMORY_BACKGROUND)` en el servicio enlazado. En
+`twenty.txt` mide las veinte pestañas después de avanzar diez veces
+por el historial. En `history.txt` lo hace al buscar el principio de
+100 000 números en una sola pestaña. Se comprueban los cuadros, la
+continuidad del desplazamiento y los PID. Se registra la capacidad liberada,
+el cambio en las asignaciones nativas y el PSS del proceso de la aplicación.
+Es un aviso simulado. Queda pendiente la prueba con poca RAM física.
+
 ## Lo que falta para cerrar H18
 
 Medir en una APK de rendimiento sin depurador. Registrar el tiempo desde

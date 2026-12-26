@@ -22,6 +22,7 @@ internal class NativeBridge {
     external fun workspace(dir: String, action: String, name: String, data: String): String
     external fun openPane(dir: String, libraries: String, pane: String, rows: Int, cols: Int)
     external fun event(): String?
+    external fun compact(): Long
     external fun search(query: String, older: Boolean): ByteArray?
     external fun step(input: ByteArray, rows: Int, cols: Int, scroll: Int, wake: Int): ByteArray?
     external fun directory(): String?

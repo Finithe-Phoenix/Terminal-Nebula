@@ -1,0 +1,10 @@
+NEBULA_LAYOUT_V3_OK
+pss_one_kib=46663
+pss_20_kib=55137
+independent_ptys=20 unique_pids=20 rejected_tab_21=true
+lines_per_shell=1000 pss_after_output_kib=58583
+misses=20 pss_after_miss_kib=58595 native_miss_delta_bytes=304
+independent_matches=20 pss_after_match_kib=62471 native_total_delta_bytes=3859648
+scroll_500_verified=20 pss_scrolled_kib=66450
+picker_name=true picker_id=true detached_writes=20 same_pid_and_variable=20
+NEBULA_CAPACITY_OK

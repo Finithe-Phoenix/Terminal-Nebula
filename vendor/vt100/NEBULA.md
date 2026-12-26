@@ -19,6 +19,14 @@ utiliza las mismas reglas de texto y anchura que `Screen::rows`.
 `Screen::cells_in_row` permite recorrer las celdas visibles de una fila
 localizándola una sola vez. El intérprete de secuencias no cambia.
 
+La compactación es una operación aparte. `Screen::compact_scrollback`
+delega en `Grid::compact_scrollback`. Omite las filas visibles y utiliza
+`Row::compact` para volver a recortar las celdas vacías que se añadieron
+al consultar el historial. Se conserva el contenido con atributos y se
+omiten las filas con continuación porque volver a ensancharlas borraría
+su indicador de ajuste. El método devuelve la diferencia de capacidad
+de los vectores de celdas, en bytes.
+
 Para auditar las diferencias y probarlas desde la raíz del proyecto, ejecuta lo siguiente.
 
 ```sh
@@ -28,6 +36,6 @@ bash tests/perf-host.sh
 ```
 
 Al actualizar la dependencia, revisar primero si upstream ya expone
-ambas operaciones. Conservar desactivadas las características por
+estas operaciones. Conservar desactivadas las características por
 defecto. La compilación Android incluye el texto de la licencia en los
 avisos de Rust y verifica su presencia en ambas APK.

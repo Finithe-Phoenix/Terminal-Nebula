@@ -151,6 +151,16 @@ impl Row {
         }
     }
 
+    pub fn compact(&mut self) -> usize {
+        // Growing a shortened row resets its wrap flag.
+        if self.wrapped {
+            return 0;
+        }
+        let old = self.cells.capacity();
+        self.trim();
+        (old - self.cells.capacity()) * core::mem::size_of::<crate::Cell>()
+    }
+
     /// Trims trailing blank cells from the row.
     pub fn trim(&mut self) {
         let excess = self

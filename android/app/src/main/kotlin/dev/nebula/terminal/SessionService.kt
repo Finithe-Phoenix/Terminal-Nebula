@@ -92,6 +92,18 @@ internal class SessionService : Service() {
 
     override fun onBind(intent: Intent) = binder
 
+    // The UI can be detached while the service still owns twenty live PTYs.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level > 0) tabs.forEach { it.requestTrim() }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        tabs.forEach { it.requestTrim() }
+    }
+
     private fun warnStorage() {
         if (disposed || storageWarning) return
         storageWarning = true

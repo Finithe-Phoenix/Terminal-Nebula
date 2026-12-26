@@ -67,6 +67,15 @@ Las pestañas privadas y SSH conservan solo el tramo reciente en memoria.
 La pantalla alternativa de editores y otras aplicaciones no alimenta
 el historial largo. La búsqueda está desactivada en esos tres casos.
 
+## Cuando Android pide memoria
+
+Al recibir un aviso de memoria, incluso al ocultarse la interfaz, el servicio
+despierta el hilo de cada PTY. Ese hilo compacta las filas recientes fuera
+de la vista y los espacios sin usar de las páginas antiguas. El proceso
+conserva la búsqueda, la posición y el contenido de la terminal. No escribe
+la salida en disco. Android aún puede terminar la aplicación sin aviso.
+En ese caso se aplica la [recuperación de sesiones](RECOVERY.md).
+
 ## Pruebas reproducibles
 
 ```bash

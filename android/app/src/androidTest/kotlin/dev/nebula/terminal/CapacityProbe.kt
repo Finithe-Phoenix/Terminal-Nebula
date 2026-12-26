@@ -2,7 +2,11 @@ package dev.nebula.terminal
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ComponentCallbacks2
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.graphics.Bitmap
 import android.os.Debug
 import android.os.SystemClock
@@ -99,6 +103,45 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         }
     }
 
+    // Simulate the callback on the actual bound service, independent of
+    // platform heuristics for delivering memory pressure to foreground apps.
+    private fun trim(shells: List<Shell>) {
+        val connected = CountDownLatch(1)
+        lateinit var owner: SessionService
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                owner = (binder as SessionService.LocalBinder).service
+                connected.countDown()
+            }
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        check(context.bindService(Intent(context, SessionService::class.java), connection, 0))
+        try {
+            check(connected.await(10, TimeUnit.SECONDS))
+            val pss = Debug.getPss()
+            val heap = Debug.getNativeHeapAllocatedSize()
+            lateinit var frames: List<Frame?>
+            lateinit var before: List<Long>
+            ui {
+                check(owner.shells == shells)
+                frames = shells.map { it.frame }
+                before = shells.map { it.trimmedBytes }
+                owner.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            }
+            waitFor("all PTYs compacted") {
+                shells.indices.all { shells[it].trimmedBytes > before[it] }
+            }
+            val released = shells.indices.sumOf { shells[it].trimmedBytes - before[it] }
+            val after = Debug.getNativeHeapAllocatedSize()
+            report.appendLine("simulated_trim_count=" + shells.size + " trimmed_capacity_bytes=" + released)
+            report.appendLine("pss_before_trim_kib=$pss pss_after_trim_kib=" + Debug.getPss() +
+                " native_trim_delta_bytes=" + (after - heap))
+            ui { shells.forEachIndexed { i, shell -> check(shell.frame === frames[i] && !shell.finished) } }
+        } finally {
+            context.unbindService(connection)
+        }
+    }
+
     private fun searchAll() {
         val missing = CountDownLatch(tabs.size)
         lateinit var frames: List<Frame?>
@@ -175,7 +218,11 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         }
         report.appendLine("lines_per_shell=1000 pss_after_output_kib=" + Debug.getPss())
         searchAll()
-        for (shell in tabs) check(shell.send(scroll = 500))
+        for (step in 1..10) {
+            for (shell in tabs) check(shell.send(scroll = 50))
+            ready("scroll all to " + step * 50) { tabs.all { it.frame?.offset == step * 50 } }
+        }
+        trim(tabs)
         ready("scroll back by 500 in every PTY") {
             tabs.all { it.frame?.offset == 500 && it.frame!!.visible.contains("499\n500") }
         }
@@ -297,6 +344,8 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         report.appendLine("native_search_delta_bytes=" + (Debug.getNativeHeapAllocatedSize() - native))
         runner.waitForIdleSync()
         SystemClock.sleep(600)
+        trim(listOf(shell))
+        ui { check(shell.query == "inicio-$pid" && view.frame!!.offset == distance) }
         val capture = checkNotNull(runner.uiAutomation.takeScreenshot())
         File(context.cacheDir, "match.png").outputStream().use {
             check(capture.compress(Bitmap.CompressFormat.PNG, 100, it))

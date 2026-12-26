@@ -86,6 +86,16 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_step(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_compact(
+    env: JNIEnv,
+    _obj: JObject,
+) -> jni::sys::jlong {
+    checked(env, |_| {
+        Ok(TAB.with_borrow_mut(|slot| slot.as_mut().map_or(0, Terminal::compact)) as i64)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_search(
     env: JNIEnv,
     _obj: JObject,

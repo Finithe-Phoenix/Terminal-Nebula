@@ -37,6 +37,7 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
             assert align and min(align) >= 16384, (abi, name, align)
             if name == "libneb_core.so":
                 symbols = subprocess.check_output(["readelf", "--dyn-syms", "-W", elf], text=True)
+                assert "Java_dev_nebula_terminal_NativeBridge_compact" in symbols, abi
                 assert "Java_dev_nebula_terminal_NativeBridge_backup" in symbols, abi
                 assert "Java_dev_nebula_terminal_NativeBridge_preflight" in symbols, abi
             if name in ("libneb_cli.so", "libneb_python.so", "libneb_git.so"):
