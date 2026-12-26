@@ -7,7 +7,7 @@ Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 - **Android 10+** — [Nebula](docs/ANDROID.md) abre una shell nativa por pestaña en el directorio privado de la app. Usa el intérprete y las utilidades del sistema, sin root ni Termux.
 - **Linux** — La CLI `neb` ofrece una shell interactiva y guarda el estado de sesiones con nombre. Usa Rust estable (1.89 o posterior).
 
-[Comprobar una actualización](docs/UPDATES.md) · [Desplazamiento con 100 000 líneas](docs/69ce3af/README.md) · [Latencia del teclado y cambio de pestaña](docs/341ca9f/README.md) · [Veinte sesiones y avisos de memoria](docs/b06f6b6/README.md) · [Memoria al buscar en Android 10 y 15](docs/8ab94aa/README.md) · [Búsqueda en 100 000 líneas y menú compacto](docs/de9d783/README.md) · [Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Arranque en frío y en caliente](docs/662e38e/README.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
+[Diagnóstico del equipo](docs/DOCTOR.md) · [Resultados de actualización en Android 10 y 15](docs/feb03c2/README.md) · [Comprobar una actualización](docs/UPDATES.md) · [Desplazamiento con 100 000 líneas](docs/69ce3af/README.md) · [Latencia del teclado y cambio de pestaña](docs/341ca9f/README.md) · [Veinte sesiones y avisos de memoria](docs/b06f6b6/README.md) · [Memoria al buscar en Android 10 y 15](docs/8ab94aa/README.md) · [Búsqueda en 100 000 líneas y menú compacto](docs/de9d783/README.md) · [Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Arranque en frío y en caliente](docs/662e38e/README.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
 
 ## Probar en Android
 
@@ -23,6 +23,8 @@ toybox
 ```
 
 El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista local de utilidades Toybox. La disponibilidad cambia según la imagen de Android. El menú **⋮ → Diagnóstico PTY** conserva la prueba de 20 ciclos.
+
+Escribe `neb doctor` para comprobar PTY, Git, Python, SQLite y la lectura del código de salida. Para recoger resultados del piloto, usa [el diagnóstico con informe](docs/DOCTOR.md).
 
 Prueba `neb tool verify`, `git --version` y `python3 -V`. Abre `neb edit check.py`, escribe `print("Hola")` y pulsa **Esc** seguido de **W**. Ejecuta `python3 check.py`. La [guía de desarrollo sin conexión](docs/OFFLINE.md) incluye el primer commit y la exportación de un repositorio a Linux.
 

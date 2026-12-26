@@ -47,6 +47,7 @@ por dispositivo.
 | Historial en segundo plano | Con datos de ensayo, recorrer varias páginas de salida, buscar una marca y anotar PID y posición. Enviar la app al fondo, usar otra app y volver. Registrar PSS y comprobar la marca, el desplazamiento y el PID si sigue viva la shell. Indicar si hubo aviso de memoria o interrupción del proceso | Pendiente |
 | Veinte pestañas | Con datos de ensayo abrir progresivamente 20 shells. Registrar PSS, comprobar el límite al intentar la 21, buscar con Ctrl + Mayús + K y comprobar los PID tras desconectar. Interrumpir si Android muestra avisos de memoria | Pendiente |
 | Rendimiento | Completar el [protocolo de medición](PERFORMANCE.md) con PSS, CPU, temperatura, batería, Hz y revisión. Anotar si el panel tiene refresco variable | Pendiente |
+| Estabilidad de ocho horas | Completar el [diagnóstico de jornada](DOCTOR.md) y adjuntar el informe validado, anotaciones de interacción y registro de fallos | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 
 ## Ejercicio sin red

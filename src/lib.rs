@@ -17,6 +17,7 @@ use std::{
 #[cfg(feature = "backup")]
 mod backup;
 mod diagnostic;
+pub use diagnostic::probe as probe_pty;
 mod files;
 pub mod tools;
 pub mod workspace;

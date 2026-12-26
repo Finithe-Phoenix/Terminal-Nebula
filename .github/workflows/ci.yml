@@ -23,6 +23,7 @@ jobs:
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
       - run: python3 tests/update.py
+      - run: python3 tests/doctor.py
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py

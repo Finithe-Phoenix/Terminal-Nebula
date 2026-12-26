@@ -1,3 +1,4 @@
+mod doctor;
 mod editor;
 #[cfg(not(feature = "apk-tools"))]
 mod live;
@@ -31,12 +32,17 @@ fn run() -> io::Result<i32> {
     let action = args.first().and_then(|s| s.to_str()).unwrap_or("");
     match (action, args.len()) {
         (_, 0) | ("--help" | "-h", _) => {
-            println!("{HELP}\n{}\nneb edit ARCHIVO", project_cli::HELP);
+            println!(
+                "{HELP}\n{}\nneb edit ARCHIVO\n{}",
+                project_cli::HELP,
+                doctor::HELP
+            );
             if option_env!("NEBULA_TOOL_DIGESTS").is_some() {
                 println!("{}", neb_core::tools::HELP);
             }
             return Ok(0);
         }
+        ("doctor", _) => return doctor::run(&args[1..]),
         ("tool", _) => return neb_core::tools::dispatch(&args[1..]),
         ("edit", 2) => return editor::run(&args[1]),
         ("workspace", _) => return project_cli::dispatch(&args[1..]),

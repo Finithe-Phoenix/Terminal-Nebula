@@ -89,7 +89,7 @@ fn exchange(master: &OwnedFd, child: &mut Child, token: &str, dir: &str) -> io::
     Ok(format!("{tty} · exit 17"))
 }
 
-fn probe(dir: &str, token: &str) -> io::Result<String> {
+pub fn probe(dir: &str, token: &str) -> io::Result<String> {
     if !Path::new(dir).is_absolute()
         || token.len() != 32
         || !token.bytes().all(|x| x.is_ascii_hexdigit())
@@ -97,7 +97,14 @@ fn probe(dir: &str, token: &str) -> io::Result<String> {
         return Err(io::Error::other("invalid arguments"));
     }
     let mut cmd = Command::new(SHELL);
-    cmd.args(["-c", SCRIPT]).current_dir(dir).env_remove("PWD");
+    cmd.args(["-c", SCRIPT]).current_dir(dir).env_clear().env(
+        "PATH",
+        if cfg!(target_os = "android") {
+            "/system/bin"
+        } else {
+            "/usr/bin:/bin"
+        },
+    );
     let size = Winsize {
         ws_row: 24,
         ws_col: 80,

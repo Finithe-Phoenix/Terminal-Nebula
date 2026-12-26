@@ -269,10 +269,21 @@ def offline_tools():
     command("neb tool version git", r"git 2\.56\.1 · activo")
     type_line("clear")
     command("neb tool remove git", "git 2.56.1 · retirado")
+    command("neb doctor disabled.jsonl", "tools ·")
+    disabled = adb("exec-out", "run-as", package, "cat", "files/disabled.jsonl")
+    assert b'"failed":"tools"' in disabled and b'"complete"' not in disabled
+    (evidence / "doctor-disabled.jsonl").write_bytes(disabled)
     command("neb tool install git", "git 2.56.1 · activo")
     command("git --version", r"git version 2\.56\.1")
     command("python3 -V", r"Python 3\.14\.11")
     save("toolchain")
+    type_line("clear")
+    command("neb doctor ci.jsonl", "Doctor OK")
+    report_path = evidence / "doctor.jsonl"
+    report_path.write_bytes(adb("exec-out", "run-as", package, "cat", "files/ci.jsonl"))
+    subprocess.run([sys.executable, "android/tools/check-doctor.py", str(report_path),
+                    "--mode", "quick", "--arch", "x86_64"], check=True, timeout=10)
+    save("doctor")
     type_line("mkdir offline && cd offline")
     type_line("git init -b main")
     type_line("git config user.name Nebula")

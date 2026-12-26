@@ -167,7 +167,23 @@ def run(root, state, fp, user):
     record(f"Android API {api} · x86_64")
     if api >= 33:
         adb("shell", "pm grant " + package + " android.permission.POST_NOTIFICATIONS")
-    time.sleep(3)
+    # A booting launcher can be relaunched by the two display changes.
+    # Require a responsive home screen before starting our first interaction.
+    adb("shell", "input keyevent HOME")
+    deadline = time.monotonic() + 60
+    stable = 0
+    while time.monotonic() < deadline:
+        try:
+            tree = nodes()
+            ready = any("launcher" in n.get("package", "") for n in tree)
+            stable = stable + 1 if ready else 0
+            if stable == 2:
+                break
+        except (subprocess.SubprocessError, ET.ParseError):
+            stable = 0
+        time.sleep(1)
+    else:
+        raise AssertionError("Launcher not ready before SSH test")
     adb("shell", "am start -W -n " + package + "/dev.nebula.terminal.MainActivity")
     wait(r"nebula \$", "content-desc")
     open_profiles()
