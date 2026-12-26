@@ -1,0 +1,188 @@
+{
+  "protocol": "emulator-idle-v1",
+  "commit": "3a4f2aa22cdc1d8abc072611487a68d9172d200c",
+  "api": 29,
+  "abi": "x86_64",
+  "apk_sha256": "91b860488761c84450218eb065eaad3b69c3aa6be4b384035c699b5e7f54bc77",
+  "ticks_per_second": 100,
+  "samples": [
+    {
+      "app_start": 2563,
+      "app_ticks": 65,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25281,
+      "elapsed_ms": 0
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 68,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 24686,
+      "elapsed_ms": 30020
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 71,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25589,
+      "elapsed_ms": 60020
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 73,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25517,
+      "elapsed_ms": 90010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 76,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25714,
+      "elapsed_ms": 120010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 78,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25722,
+      "elapsed_ms": 150010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 80,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25831,
+      "elapsed_ms": 180010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 82,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25834,
+      "elapsed_ms": 210010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 84,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25965,
+      "elapsed_ms": 240010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 86,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 25973,
+      "elapsed_ms": 270010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 88,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27281,
+      "elapsed_ms": 300010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 90,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27173,
+      "elapsed_ms": 330030
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 93,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27286,
+      "elapsed_ms": 360010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 94,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27623,
+      "elapsed_ms": 390010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 96,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27623,
+      "elapsed_ms": 420010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 97,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27627,
+      "elapsed_ms": 450010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 99,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27691,
+      "elapsed_ms": 480010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 101,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27691,
+      "elapsed_ms": 510010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 103,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27691,
+      "elapsed_ms": 540010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 105,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27691,
+      "elapsed_ms": 570010
+    },
+    {
+      "app_start": 2563,
+      "app_ticks": 107,
+      "shell_start": 2648,
+      "shell_ticks": 0,
+      "pss_kib": 27687,
+      "elapsed_ms": 600010
+    }
+  ],
+  "summary": {
+    "seconds": 600.01,
+    "samples": 21,
+    "app_peak_pss_kib": 27691,
+    "app_last_pss_kib": 27687,
+    "app_cpu_percent": 0.07,
+    "shell_cpu_percent": 0.0,
+    "app_below_budget": true
+  },
+  "resumed": true
+}

@@ -207,7 +207,7 @@ pub(crate) fn tool_path(home: &Path, lib: &Path) -> io::Result<PathBuf> {
 }
 
 /// Resolve only enabled package tools. Never execute a PATH override during diagnostics.
-pub fn doctor_tools() -> io::Result<[PathBuf; 2]> {
+pub fn enabled_tools() -> io::Result<[Option<PathBuf>; 2]> {
     let manifest = DIGESTS.ok_or_else(|| io::Error::other("se requiere la APK de Nebula"))?;
     let bin = env::home_dir()
         .ok_or_else(|| io::Error::other("falta HOME"))?
@@ -217,18 +217,26 @@ pub fn doctor_tools() -> io::Result<[PathBuf; 2]> {
         .ok_or_else(|| io::Error::other("falta APK"))?
         .to_owned();
     let valid = VERIFIED.check(&lib, manifest);
-    for (i, tool) in TOOLS.iter().enumerate() {
-        if !valid[i]
-            || tool.flag(&bin).try_exists()?
-            || fs::read_link(bin.join(tool.commands[0])).ok() != Some(lib.join(tool.exe))
-        {
-            return Err(io::Error::other(format!(
-                "comprueba neb tool verify y neb tool install {}",
-                tool.name
-            )));
-        }
-    }
-    Ok(std::array::from_fn(|i| lib.join(TOOLS[i].exe)))
+    Ok(std::array::from_fn(|i| {
+        let tool = &TOOLS[i];
+        let exe = lib.join(tool.exe);
+        (valid[i]
+            && matches!(tool.flag(&bin).try_exists(), Ok(false))
+            && fs::read_link(bin.join(tool.commands[0])).as_ref().ok() == Some(&exe))
+        .then_some(exe)
+    }))
+}
+
+pub fn doctor_tools() -> io::Result<[PathBuf; 2]> {
+    let [git, python] = enabled_tools()?;
+    let require = |path: Option<PathBuf>, name: &str| {
+        path.ok_or_else(|| {
+            io::Error::other(format!(
+                "comprueba neb tool verify y neb tool install {name}"
+            ))
+        })
+    };
+    Ok([require(git, "git")?, require(python, "python")?])
 }
 
 pub fn dispatch(args: &[OsString]) -> io::Result<i32> {

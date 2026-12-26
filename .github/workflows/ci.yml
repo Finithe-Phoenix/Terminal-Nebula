@@ -19,6 +19,7 @@ jobs:
       - run: cargo clippy --locked --lib --tests --features backup -- -D warnings
       - run: cargo test --locked --release --lib --features backup backup
       - run: cargo build --locked --release
+      - run: python3 tests/native_commands.py
       - run: python3 tests/device_metrics.py
       - run: python3 tests/output_load.py
       - run: python3 tests/idle.py
@@ -225,6 +226,7 @@ jobs:
           cargo build --release --locked
           cp target/release/neb dist/arm/neb-linux-arm64
           {
+            python3 tests/native_commands.py
             python3 tests/doctor.py
             python3 tests/input.py
             python3 tests/output_load.py

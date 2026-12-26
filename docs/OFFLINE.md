@@ -6,6 +6,8 @@ muestra el estado y la duración de la última orden compatible con mksh.
 El perfil de desarrollo prepara HOME, TMPDIR, PATH, EDITOR y el entorno
 de Git. El editor funciona también en la CLI de Linux.
 
+Consulta [los comandos nativos de cada equipo](LINUX.md) con `neb linux --check git python3 tr`.
+
 ## Del script al commit
 
 Usa una carpeta nueva en una instalación de prueba. Escribe una línea cada

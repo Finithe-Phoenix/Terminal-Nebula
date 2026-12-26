@@ -192,7 +192,13 @@ def files_ui(bundle):
     tap("Nuevo")
     tap("Carpeta")
     text_wait("Nueva carpeta")
+    # Observe Android's actual EditText before committing the filesystem operation.
+    field = wait(r"^android\.widget\.EditText$", "class")
+    assert field.get("focused") == "true"
     adb("shell", "input text copia")
+    field = wait("^copia$", "text")
+    assert field.get("class") == "android.widget.EditText"
+    save("files-name")
     tap(text_wait("(?i)^aceptar$"))
     tap("copia")
     text_wait("^~/offline/copia$")
@@ -247,6 +253,7 @@ def offline_tools():
     if os.getenv("GITHUB_ACTIONS") != "true":
         return
     assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
+    import json
     import tempfile
     report = []
 
@@ -268,6 +275,11 @@ def offline_tools():
     command("neb tool version git", r"git 2\.56\.1 · activo")
     type_line("clear")
     command("neb tool remove git", "git 2.56.1 · retirado")
+    command("neb linux --json --check git python3 > disabled.json; echo disabled-$?", "disabled-1")
+    before = adb("exec-out", "run-as", package, "cat", "files/disabled.json")
+    assert json.loads(before)["commands"] == {"git": None, "python3": "apk"}
+    (evidence / "disabled.json").write_bytes(before)
+    command("neb linux git --version; echo disabled-git-$?", "disabled-git-127")
     command("neb doctor disabled.jsonl", "tools ·")
     disabled = adb("exec-out", "run-as", package, "cat", "files/disabled.jsonl")
     assert b'"failed":"tools"' in disabled and b'"complete"' not in disabled
@@ -285,6 +297,25 @@ def offline_tools():
     save("doctor")
     # Load the reviewed fixture only on disposable emulators. Execute the
     # commands through the focused terminal, never through an exported Intent.
+    command("neb linux --json > linux.json && echo catalog-$?", "catalog-0")
+    inventory = adb("exec-out", "run-as", package, "cat", "files/linux.json")
+    info = json.loads(inventory)
+    assert set(info) == {"schema", "os", "arch", "commands"}
+    assert info["schema"] == 1 and info["os"] == "android" and info["arch"] == "x86_64"
+    assert info["commands"]["git"] == info["commands"]["python3"] == "apk"
+    assert len(info["commands"]) >= 90 and set(info["commands"].values()) <= {"apk", "system", "toybox", None}
+    (evidence / "linux.json").write_bytes(inventory)
+    script = Path("examples/linux.sh").read_bytes()
+    subprocess.run(["adb", "shell", "-T", "run-as", package, "sh", "-c",
+                    shlex.quote("set -C; cat > files/linux.sh")],
+                   input=script, check=True, timeout=15)
+    assert adb("exec-out", "run-as", package, "cat", "files/linux.sh") == script
+    type_line("clear")
+    command("sh linux.sh && echo native-$?", "native-0")
+    wait("NATIVE-OK grep=1")
+    save("native")
+    assert adb("exec-out", "run-as", package, "cat", "files/nebula-linux-0429/destino/fallos") == b"FAIL API\nFAIL UI\n"
+    record("NEBULA_NATIVE_OK grep=1 tar identical Git Python")
     script = Path("examples/equipo.sh").read_bytes()
     subprocess.run(["adb", "shell", "-T", "run-as", package, "sh", "-c",
                     shlex.quote("set -C; cat > files/equipo.sh")],

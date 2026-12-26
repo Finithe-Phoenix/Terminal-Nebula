@@ -1,0 +1,14 @@
+Doctor OK: 4 concurrent clients, isolated tasks, private mode, interruption and report validation
+Keys OK: 4 PTYs, xterm, Ctrl+Space, slot, cancellation and report isolation
+Input OK: 4 PTYs, UTF-8, Tab, left, Ctrl+A, bracketed paste, resize, cancellation, privacy and termios
+Rejected late second with no catch-up output
+Linux aarch64 PTY: 60 bursts, 60000 lines, 293580 bytes with CRLF, exact output, 60.020 seconds
+Task JSON OK: private mode, byte paths, failed exit, 1024 tasks, stalled pipe, no partial output and cross-shell project
+SQLite OK: migration, ten concurrent writers, 500 tasks, 170 reads, private file
+PTY OK: cwd, tty, resize, Ctrl+C/D, exit code, termination, restore
+Editor OK: PTY, UTF-8, arrow keys, save, conflict, discard, symlink, size, permissions and termios
+Offline handoff OK: same HEAD, fsck clean, four portable panes, Unicode, Python, duplicate rejected
+Live shell reattached 100 times, same PID and state
+Live input OK: 4 shells, 40 probes reattached mid-command, paste mode, resized PTYs and original PIDs
+Recovery OK: stale endpoint, permissions, protocol, collision, final output and exit status
+Workspaces OK: TOML round trip, invalid imports, 4 PTYs, distinct cwd, profiles, one-shot consent, changed bytes and no replay

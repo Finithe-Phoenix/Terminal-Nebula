@@ -1,0 +1,2 @@
+Rejected late second with no catch-up output
+Linux x86_64 PTY: 1920 bursts, 1920000 lines, 9394560 bytes with CRLF, exact output, 1920.020 seconds

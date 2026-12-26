@@ -369,6 +369,7 @@ class FilesActivity : Activity() {
     private fun askName(title: String, default: String, submit: (String) -> Unit) {
         val field = EditText(this).apply {
             setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             hint = "Nombre local"
             setText(default)
             selectAll()

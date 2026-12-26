@@ -9,6 +9,19 @@ Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
 [Carga de salida en 0.4.28](docs/DOCTOR.md#carga-de-salida) · [Entrada con lector detenido en 0.4.27](docs/d6bce0d/README.md) · [Teclas F1–F12 en 0.4.26](docs/c4a2fe9/README.md) · [Diez minutos con cuatro sesiones en 0.4.25](docs/57e33cf/README.md) · [Recorrido integral 0.4.24](docs/24dce76/README.md) · [Teclado y arranque 0.4.24](docs/f2a92ef/README.md) · [Automatización y primer cuadro 0.4.23](docs/61866c8/README.md) · [Arranque y comandos entre pestañas 0.4.22](docs/94b9d62/README.md) · [Persistencia y arranque 0.4.21](docs/3431c84/README.md) · [Pruebas de arranque 0.4.20](docs/b7ed3be/README.md) · [Ficha interactiva ARM64](docs/46defc8/Ficha-ARM64.html) · [Nebula Piloto para equipos](docs/PILOT.md) · [240 aperturas y consumo en reposo](docs/3790145/README.md) · [Pruebas de entrada, avisos y rendimiento de 0.4.18](docs/d8306f7/README.md) · [Resultados del piloto 0.4.16 y Linux ARM64](docs/322f564/README.md) · [Ensayo de actualización con firma temporal](docs/e58f47d/README.md) · [Compilación y firma privada](docs/RELEASE.md) · [Resultados del diagnóstico](docs/3100c48/README.md) · [Diagnóstico del equipo](docs/DOCTOR.md) · [Resultados de actualización en Android 10 y 15](docs/feb03c2/README.md) · [Comprobar una actualización](docs/UPDATES.md) · [Desplazamiento con 100 000 líneas](docs/69ce3af/README.md) · [Latencia del teclado y cambio de pestaña](docs/341ca9f/README.md) · [Veinte sesiones y avisos de memoria](docs/b06f6b6/README.md) · [Memoria al buscar en Android 10 y 15](docs/8ab94aa/README.md) · [Búsqueda en 100 000 líneas y menú compacto](docs/de9d783/README.md) · [Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Arranque en frío y en caliente](docs/662e38e/README.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
 
+## Comandos nativos para equipos
+
+[Guía de Linux](docs/LINUX.md) · [Ejemplo de procesamiento de registros](examples/linux.sh) · [Mediciones de 0.4.28](docs/3a4f2aa/README.md)
+
+Desde 0.4.29 puedes consultar 109 nombres, verificar los requisitos de una tarea y ejecutar la herramienta seleccionada en Android o Linux.
+
+~~~sh
+neb linux --check git python3 grep sort tar
+neb linux git --version
+neb linux python3 -V
+neb linux --json
+~~~
+
 ## Probar en Android
 
 Instala `app-debug.apk` desde el artefacto `nebula-terminal` de [Nebula CI](https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/workflows/ci.yml). Toca la terminal para mostrar el teclado y escribe los comandos de uno en uno.

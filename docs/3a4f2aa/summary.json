@@ -1,0 +1,122 @@
+{
+  "keyboard": {
+    "phone": {
+      "keys": {
+        "keys": 9
+      },
+      "input": {
+        "before": [
+          19,
+          36
+        ],
+        "after": [
+          16,
+          29
+        ]
+      },
+      "focus": "NEBULA_PROJECT_FOCUS samples=11 max_ms=96"
+    },
+    "tablet": {
+      "keys": {
+        "keys": 9
+      },
+      "input": {
+        "before": [
+          21,
+          106
+        ],
+        "after": [
+          19,
+          97
+        ]
+      },
+      "focus": "NEBULA_PROJECT_FOCUS samples=11 max_ms=86"
+    }
+  },
+  "29": {
+    "cycles": 11,
+    "doctor_ms": 600138,
+    "max_cycle_ms": 213,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 38030,
+    "detached_seconds": [
+      57.39,
+      54.39,
+      57.38
+    ],
+    "pids": [
+      4393,
+      4882,
+      4888,
+      4878
+    ],
+    "idle": {
+      "seconds": 600.01,
+      "samples": 21,
+      "app_peak_pss_kib": 27691,
+      "app_last_pss_kib": 27687,
+      "app_cpu_percent": 0.07,
+      "shell_cpu_percent": 0.0,
+      "app_below_budget": true
+    },
+    "load": {
+      "lines": 60000,
+      "max_end_offset_ms": 15,
+      "samples": 6,
+      "sampled_seconds": 50.0,
+      "app_peak_pss_kib": 31796,
+      "app_cpu_percent": 0.46
+    }
+  },
+  "35": {
+    "cycles": 11,
+    "doctor_ms": 600143,
+    "max_cycle_ms": 185,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 49082,
+    "detached_seconds": [
+      54.43,
+      54.45,
+      54.44
+    ],
+    "pids": [
+      2982,
+      3643,
+      3641,
+      3638
+    ],
+    "idle": {
+      "seconds": 600.02,
+      "samples": 21,
+      "app_peak_pss_kib": 38664,
+      "app_last_pss_kib": 38664,
+      "app_cpu_percent": 0.0633,
+      "shell_cpu_percent": 0.0,
+      "app_below_budget": true
+    },
+    "load": {
+      "lines": 60000,
+      "max_end_offset_ms": 0,
+      "samples": 6,
+      "sampled_seconds": 50.0,
+      "app_peak_pss_kib": 45611,
+      "app_cpu_percent": 0.42
+    }
+  },
+  "linux": {
+    "protocol": "lines-v1",
+    "seconds": 1920,
+    "lines": 1920000,
+    "start_boot_ms": 95654357,
+    "elapsed_ms": 1920000,
+    "max_end_offset_ms": 3
+  },
+  "quick": {
+    "protocol": "lines-v1",
+    "seconds": 60,
+    "lines": 60000,
+    "start_boot_ms": 95771720,
+    "elapsed_ms": 60000,
+    "max_end_offset_ms": 4
+  }
+}
