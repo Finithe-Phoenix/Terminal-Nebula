@@ -121,6 +121,9 @@ continuidad del desplazamiento y los PID. Se registra la capacidad liberada,
 el cambio en las asignaciones nativas y el PSS del proceso de la aplicación.
 Es un aviso simulado. Queda pendiente la prueba con poca RAM física.
 
+Los [resultados en Android](b06f6b6/README.md) incluyen mediciones del
+proceso con veinte shells y con una sola después de 100 000 números.
+
 ## Lo que falta para cerrar H18
 
 Medir en una APK de rendimiento sin depurador. Registrar el tiempo desde
@@ -190,6 +193,52 @@ en formato binario y prepara el texto cuando se muestra. Los cambios de
 directorio, tamaño, distribución y estado final siguen actualizando los
 metadatos. La salida ordinaria evita preparar una escritura de estado
 en cada cuadro.
+
+## Tiempos por etapa al teclear y cambiar de pestaña
+
+Actions ejecuta la misma prueba en dos emuladores x86_64 de Android 15.
+`android-performance` comprueba la APK de depuración y `android-latency`
+usa la variante `benchmark` con depuración desactivada. La instrumentación
+de cada una se compila por separado. El ensayo comprueba el identificador
+de la app, el indicador de depuración, la ausencia de depurador conectado,
+la coincidencia de píxeles y el contenido de la terminal en el predibujo.
+Los dos ejecutores pueden tener cargas distintas. Para comparar cambios,
+usar series dentro de la misma ejecución y variante.
+
+El reloj monotónico arranca justo antes de enviar la tecla a la vista.
+Se registra cuándo termina la acción de teclado. En la prueba de eco se
+identifica el cuadro que ya contiene el carácter añadido o borrado y se
+calculan cinco intervalos a partir de las marcas de ese mismo cuadro.
+
+| Campo en `latency.json` | Intervalo |
+|---|---|
+| `key_to_ready` | Envío de tecla hasta preparar el cuadro en el hilo de la PTY, incluida la respuesta de la shell |
+| `queue` | Desde la preparación hasta la recepción en el hilo principal |
+| `apply` | Actualización de la vista y la barra de estado en el hilo principal |
+| `wait_predraw` | Fin de la actualización hasta la comprobación del contenido en el predibujo |
+| `predraw_to_commit` | Predibujo hasta el aviso de envío del cuadro al sistema gráfico |
+
+El tiempo de la acción de teclado (`dispatch`) puede solaparse con el
+trabajo de la PTY. En el cambio de pestaña se mide el despacho, la
+espera desde su fin hasta el predibujo y el envío. El ensayo de ventana
+alterna cuatro bloques ABBA entre volver a aplicar el mismo indicador
+de protección (`switch_reset`) y conservarlo (`switch_reuse`). Ambas
+pestañas son normales y utilizan el mismo motor de dibujo. Una prueba
+aparte cambia entre pestañas normales y privadas para verificar que la
+protección se activa y desactiva cuando corresponde.
+
+Cada serie incluye 32 muestras después del calentamiento. Un tiempo de
+espera agotado invalida la ejecución. Los percentiles se calculan sobre
+los tiempos individuales de cada intervalo y del total, sin sumarlos.
+El ensayo empieza en la vista, excluye la entrada desde el teclado físico
+y termina antes de conocer la presentación efectiva en la pantalla.
+
+Cada artefacto incluye `performance.txt` con los nanosegundos originales
+y `latency.json` con la revisión, la huella de la APK, la frecuencia del
+panel y las medianas y percentiles 95 en ms. Para comprobar el analizador
+y sus casos de error sin dispositivo se usa `python3 tests/latency.py`.
+La instrumentación de tiempo de cuadros solo se activa desde el paquete
+de prueba. El piloto interactivo se distribuye sin ese paquete.
 
 ## Memoria, CPU y batería por ADB
 

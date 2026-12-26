@@ -14,6 +14,10 @@ internal class Frame(bytes: ByteArray) {
                    val style: Int, val text: String)
 
     private fun ByteBuffer.u16() = short.toInt() and 65535
+    // Attached only during an instrumented run. Coalesced frames must keep
+    // their own timestamps so the probe measures the actual displayed echo.
+    class Timing(val ready: Long, var received: Long = 0, var applied: Long = 0)
+    var timing: Timing? = null
     val exit: Int
     val row: Int
     val col: Int
@@ -99,6 +103,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     private val pipe = ParcelFileDescriptor.createPipe()
     private var signalled = false
     @Volatile var viewed = false
+    @Volatile var timeFrames = false
     var reportedDirectory = initialDir
     @Volatile var directory = initialDir
         private set
@@ -164,10 +169,14 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             if (viewed) next.runs
             if (next.modes and 8 != 0) output.set(true)
             // Keep only the newest screen, including searches during bursts.
+            if (timeFrames) next.timing = Frame.Timing(System.nanoTime())
             if (latest.getAndSet(next) == null) {
                 main.post {
-                    frame = latest.getAndSet(null)
+                    val current = checkNotNull(latest.getAndSet(null))
+                    current.timing?.received = System.nanoTime()
+                    frame = current
                     update(this)
+                    current.timing?.applied = System.nanoTime()
                 }
             }
         }

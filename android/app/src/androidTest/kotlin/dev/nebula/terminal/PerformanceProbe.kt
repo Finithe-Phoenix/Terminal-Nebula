@@ -3,6 +3,7 @@ package dev.nebula.terminal
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Debug
@@ -25,7 +26,10 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
     private lateinit var app: Activity
     private val view get() = app.currentFocus as TerminalView
     private val results = StringBuilder()
-    private data class Timing(val ns: Long, val preDrawNs: Long, val recorded: Int)
+    private data class Timing(
+        val ns: Long, val preDrawNs: Long, val actionNs: Long, val recorded: Int,
+        val readyNs: Long, val receivedNs: Long, val appliedNs: Long
+    )
     private val series = linkedMapOf<String, MutableList<Timing>>()
 
     private fun ui(block: () -> Unit) = runner.runOnMainSync(block)
@@ -56,10 +60,13 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         var start = 0L
         var elapsed = 0L
         var preDraw = 0L
+        var dispatched = 0L
+        var echo: Frame.Timing? = null
         val listener = object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (app.currentFocus is TerminalView && match()) {
                     preDraw = System.nanoTime() - start
+                    if (label.startsWith("echo ")) echo = checkNotNull(view.frame?.timing)
                     val tree = app.window.decorView.viewTreeObserver
                     tree.removeOnPreDrawListener(this)
                     tree.registerFrameCommitCallback {
@@ -74,6 +81,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
             app.window.decorView.viewTreeObserver.addOnPreDrawListener(listener)
             start = System.nanoTime()
             action()
+            dispatched = System.nanoTime() - start
         }
         if (!committed.await(10, TimeUnit.SECONDS)) {
             ui { app.window.decorView.viewTreeObserver.removeOnPreDrawListener(listener) }
@@ -81,8 +89,14 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
         var count = 0
         ui { count = view.recordedRuns }
-        check(preDraw in 1..elapsed)
-        return Timing(elapsed, preDraw, count)
+        check(dispatched in 1..preDraw && preDraw <= elapsed)
+        val ready = echo?.let { it.ready - start } ?: 0L
+        val received = echo?.let { it.received - start } ?: 0L
+        val applied = echo?.let { it.applied - start } ?: 0L
+        if (echo != null) {
+            check(ready in 1..received && received in dispatched..applied && applied <= preDraw)
+        }
+        return Timing(elapsed, preDraw, dispatched, count, ready, received, applied)
     }
 
     private fun capture(): Bitmap {
@@ -177,6 +191,8 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         ready("second prompt") { shell() !== first && prompt() }
         var previous: Frame? = null
         ui {
+            first.timeFrames = true
+            shell().timeFrames = true
             previous = first.frame
             check(!first.viewed)
             check(first.send("seq 1 120; echo PERF_ONE\r"))
@@ -219,6 +235,25 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
     }
 
+    // The old switch path always reapplied the same bit. Reproduce it only
+    // here with two normal shells, without a production configuration switch.
+    private fun windowSample(refresh: Boolean) {
+        val name = if (refresh) "switch_reset" else "switch_reuse"
+        draw(true)
+        draw(true)
+        repeat(20) { i ->
+            val marker = if (i % 2 == 0) "120\nPERF_ONE" else "PERF_TWO café"
+            val timing = measure(name, { view.frame!!.visible.contains(marker) }) {
+                val mask = WindowManager.LayoutParams.FLAG_SECURE
+                val flags = app.window.attributes.flags
+                check(!view.privateTab && flags and mask == 0)
+                if (refresh) app.window.setFlags(flags, mask)
+                tab()
+            }
+            if (i >= 4) series.getOrPut(name) { mutableListOf() }.add(timing)
+        }
+    }
+
     private fun liveStats() {
         // am instrument stops the application before the host gets control back.
         // Keep only aggregate counters and never attach raw window dumps.
@@ -236,13 +271,21 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun viewRefresh() = app.windowManager.defaultDisplay.refreshRate
+
     fun run(): String {
         app = runner.startActivitySync(Intent(runner.targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
+            val debug = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+            check(app.packageName == "dev.nebula.terminal." + if (debug) "debug" else "benchmark")
+            check(!Debug.isDebuggerConnected())
+            results.appendLine("debuggable=$debug debugger=false refresh_hz=" + viewRefresh())
             setup()
             results.appendLine("pss_before_kib=" + Debug.getPss())
             for (cache in listOf(false, true, true, false)) sample(cache)
+            for (reset in listOf(true, false, false, true)) windowSample(reset)
             results.appendLine("pss_after_kib=" + Debug.getPss())
             for ((name, samples) in series) {
                 check(samples.size == 32)
@@ -253,6 +296,12 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
                     samples.sumOf { it.recorded })
                 results.appendLine(name + "_ns=" + samples.joinToString(",") { it.ns.toString() })
                 results.appendLine(name + "_predraw_ns=" + samples.joinToString(",") { it.preDrawNs.toString() })
+                results.appendLine(name + "_action_ns=" + samples.joinToString(",") { it.actionNs.toString() })
+                if (name.startsWith("echo_")) {
+                    results.appendLine(name + "_ready_ns=" + samples.joinToString(",") { it.readyNs.toString() })
+                    results.appendLine(name + "_received_ns=" + samples.joinToString(",") { it.receivedNs.toString() })
+                    results.appendLine(name + "_applied_ns=" + samples.joinToString(",") { it.appliedNs.toString() })
+                }
             }
             check(series.getValue("echo_cached").sumOf { it.recorded } <
                 series.getValue("echo_direct").sumOf { it.recorded }) { "No reduction in recorded runs" }

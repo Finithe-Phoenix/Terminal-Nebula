@@ -469,9 +469,12 @@ class MainActivity : Activity() {
         owner.display(panels, shell)
         current = shell
         // A private pane still needs capture protection when another pane has focus.
-        if (shells.any { it.id in panels.ids && it.mode == TabMode.PRIVATE })
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        val protect = shells.any { it.id in panels.ids && it.mode == TabMode.PRIVATE }
+        // Window.setFlags dispatches a layout change even if no bit changes.
+        if (protect != (window.attributes.flags and secure != 0)) {
+            window.setFlags(if (protect) secure else 0, secure)
+        }
         grid.display(panels, shells, shell)
         refreshTabs()
         updateStatus()

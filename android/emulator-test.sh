@@ -19,7 +19,18 @@ capture_result() {
   exit "$status"
 }
 trap capture_result EXIT
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+variant=debug
+if [[ ${NEBULA_LATENCY:-} == true ]]; then
+  [[ ${GITHUB_ACTIONS:-} == true && ${NEBULA_PERF:-} == true ]]
+  [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+  variant=benchmark
+fi
+app=dev.nebula.terminal.$variant
+dir=android/app/build/outputs/apk
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  (cd "$dir/$variant" && sha256sum -c "app-$variant.apk.sha256")
+fi
+adb install -r "$dir/$variant/app-$variant.apk"
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
 if [[ ${NEBULA_BACKUP:-} == true ]]; then
   python3 android/tools/backup-test.py
@@ -39,9 +50,9 @@ if [[ $(cat evidence/api.txt) == 29 && ${NEBULA_CAPACITY:-} != true && ${NEBULA_
   python3 android/terminal-test.py --tools-only
   exit 0
 fi
-adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install -r -t "$dir/androidTest/$variant/app-$variant-androidTest.apk"
 if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
-  adb shell pm grant dev.nebula.terminal.debug android.permission.POST_NOTIFICATIONS
+  adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 fi
 if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
   if [[ ${NEBULA_STARTUP:-} == true ]]; then
@@ -79,13 +90,17 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
     adb shell wm size > evidence/display.txt
     adb shell wm density >> evidence/display.txt
     adb shell getprop ro.product.cpu.abi >> evidence/display.txt
-    adb shell am instrument -w -e performance true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/performance.txt
+    adb shell am instrument -w -e performance true "$app.test/dev.nebula.terminal.InputProbe" | tee evidence/performance.txt
     if ! grep -q NEBULA_PERF_OK evidence/performance.txt; then
+      if [[ $variant == benchmark ]]; then exit 1; fi
       for capture in direct cached; do
         adb exec-out run-as dev.nebula.terminal.debug cat "cache/$capture.png" > "evidence/$capture.png" || true
       done
       exit 1
     fi
+    python3 android/tools/latency.py evidence/performance.txt "$variant" "$GITHUB_SHA" \
+      "$dir/$variant/app-$variant.apk" > evidence/latency.json
+    if [[ $variant == benchmark ]]; then exit 0; fi
     # Separate process, only to check ADB collection on an actual Android image.
     adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
     python3 android/tools/device-metrics.py smoke --commit "$GITHUB_SHA" > evidence/collector-smoke.json

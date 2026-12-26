@@ -21,6 +21,7 @@ jobs:
       - run: cargo build --locked --release
       - run: python3 tests/device_metrics.py
       - run: python3 tests/startup.py
+      - run: python3 tests/latency.py
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py
@@ -64,6 +65,7 @@ jobs:
         working-directory: android
         run: |
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleBenchmark
+          ./gradlew -PmeasureInput=true :app:assembleBenchmarkAndroidTest
           (
             cd app/build/outputs/apk/benchmark
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-benchmark.apk
@@ -96,6 +98,11 @@ jobs:
         with:
           name: nebula-benchmark
           path: android/app/build/outputs/apk/benchmark/app-benchmark.apk*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nebula-benchmark-test
+          path: android/app/build/outputs/apk/androidTest/benchmark/app-benchmark-androidTest.apk
           if-no-files-found: error
   emulator:
     name: ${{ matrix.job }}
@@ -131,6 +138,9 @@ jobs:
             job: android-performance
             evidence: emulator-performance
           - api: 35
+            job: android-latency
+            evidence: emulator-latency
+          - api: 35
             job: android-backup
             evidence: emulator-backup
           - api: 35
@@ -156,10 +166,15 @@ jobs:
           path: android/app/build/outputs/apk/androidTest/debug
       - run: cd android/app/build/outputs/apk/debug && sha256sum -c app-debug.apk.sha256
       - uses: actions/download-artifact@v6
-        if: matrix.job == 'android-startup'
+        if: matrix.job == 'android-startup' || matrix.job == 'android-latency'
         with:
           name: nebula-benchmark
           path: android/app/build/outputs/apk/benchmark
+      - uses: actions/download-artifact@v6
+        if: matrix.job == 'android-latency'
+        with:
+          name: nebula-benchmark-test
+          path: android/app/build/outputs/apk/androidTest/benchmark
       - name: Check local OpenSSH fixture
         if: startsWith(matrix.job, 'android-ssh')
         run: |
@@ -173,7 +188,8 @@ jobs:
           NEBULA_HISTORY: ${{ startsWith(matrix.job, 'android-history') }}
           NEBULA_CAPACITY: ${{ startsWith(matrix.job, 'android-capacity') }}
           NEBULA_STARTUP: ${{ matrix.job == 'android-startup' }}
-          NEBULA_PERF: ${{ matrix.job == 'android-performance' }}
+          NEBULA_PERF: ${{ matrix.job == 'android-performance' || matrix.job == 'android-latency' }}
+          NEBULA_LATENCY: ${{ matrix.job == 'android-latency' }}
           NEBULA_TABLET: ${{ matrix.job == 'android-tablet' }}
         with:
           api-level: ${{ matrix.api }}

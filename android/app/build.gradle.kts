@@ -12,8 +12,13 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.4.11-memory"
+        versionCode = 21
+        versionName = "0.4.12-latency"
+    }
+
+    // Build a second instrumentation package targeting the non-debuggable APK.
+    if (providers.gradleProperty("measureInput").orNull == "true") {
+        testBuildType = "benchmark"
     }
 
     packaging {

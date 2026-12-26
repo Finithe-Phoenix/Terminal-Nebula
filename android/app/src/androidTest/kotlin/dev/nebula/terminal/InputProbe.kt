@@ -345,9 +345,11 @@ class InputProbe : Instrumentation() {
                 tap("sh  2")
                 check(!stale.commitText("wrong", 1))
                 check(!target.privateTab && target.hasFocus())
+                check(app.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
                 check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_X)))
                 tap("Priv  4")
                 check(target.privateTab && target.hasFocus())
+                check(app.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
                 check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Y)))
             }
             check(target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
