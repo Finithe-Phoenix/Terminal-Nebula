@@ -31,6 +31,7 @@ internal class SessionService : Service() {
     fun display(layout: Panels, focus: Shell) {
         check(focus.id in layout.ids && layout.ids.all { id -> tabs.any { it.id == id } })
         panels = layout
+        updateViewers()
         focus.unread = false
         selected = focus
         snapshot()
@@ -55,6 +56,15 @@ internal class SessionService : Service() {
         private set
     val resumable get() = saved.filter { it.result == null }
     var observer: ((Shell?) -> Unit)? = null
+        set(value) {
+            field = value
+            updateViewers()
+        }
+
+    private fun updateViewers() {
+        tabs.forEach { it.viewed = observer != null && it.id in panels.ids }
+    }
+
     private var serial = 0
     private var starting = false
     private var foreground = false
@@ -239,7 +249,14 @@ internal class SessionService : Service() {
     private fun updated(tab: Shell) {
         if (tab !in tabs) return
         if (tab.takeOutput() && tab !== selected && tab.mode != TabMode.PRIVATE) tab.unread = true
-        if (tab.finished) recordCount() else snapshot()
+        // Layout, titles and dimensions are saved by their own setters.
+        // PTY output alone changes neither the database nor the notification.
+        val dir = tab.directory
+        if (tab.finished) recordCount()
+        else if (tab.reportedDirectory != dir) {
+            tab.reportedDirectory = dir
+            snapshot()
+        }
         observer?.invoke(tab)
     }
 
@@ -249,6 +266,7 @@ internal class SessionService : Service() {
         panels = panels.remove(tab.id)
         if (tab === selected) selected = tabs.find { it.id in panels.ids } ?: tabs.lastOrNull()
         selected?.let { panels = panels.select(it.id, null) }
+        updateViewers()
         recordCount()
     }
 

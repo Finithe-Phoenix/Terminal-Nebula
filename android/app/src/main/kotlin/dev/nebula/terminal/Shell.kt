@@ -13,27 +13,46 @@ internal class Frame(bytes: ByteArray) {
     data class Run(val row: Int, val col: Int, val width: Int, val fg: Int, val bg: Int,
                    val style: Int, val text: String)
 
-    private val data = ByteBuffer.wrap(bytes)
-    private fun u16() = data.short.toInt() and 65535
-    val exit = data.int
-    val row = u16()
-    val col = u16()
-    val modes = data.get().toInt()
-    val offset = u16()
-    val runs = buildList {
-        while (data.hasRemaining()) {
-            val y = u16()
-            val x = u16()
-            val width = u16()
-            val fg = data.int or 0xff000000.toInt()
-            val bg = data.int or 0xff000000.toInt()
-            val style = data.get().toInt()
-            val length = u16()
-            val text = String(bytes, data.position(), length, Charsets.UTF_8)
-            data.position(data.position() + length)
-            add(Run(y, x, width, fg, bg, style, text))
+    private fun ByteBuffer.u16() = short.toInt() and 65535
+    val exit: Int
+    val row: Int
+    val col: Int
+    val modes: Int
+    val offset: Int
+
+    init {
+        val header = ByteBuffer.wrap(bytes)
+        exit = header.int
+        row = header.u16()
+        col = header.u16()
+        modes = header.get().toInt()
+        offset = header.u16()
+    }
+
+    // A hidden shell needs the header for status, not thousands of strings.
+    // Lazy releases the packet after decoding. AtomicReference publishes a
+    // fully prepared visible frame, otherwise only the main thread decodes it.
+    private val decoded = lazy(LazyThreadSafetyMode.NONE) {
+        val data = ByteBuffer.wrap(bytes)
+        data.position(11)
+        buildList {
+            while (data.hasRemaining()) {
+                val y = data.u16()
+                val x = data.u16()
+                val width = data.u16()
+                val fg = data.int or 0xff000000.toInt()
+                val bg = data.int or 0xff000000.toInt()
+                val style = data.get().toInt()
+                val length = data.u16()
+                val text = String(bytes, data.position(), length, Charsets.UTF_8)
+                data.position(data.position() + length)
+                add(Run(y, x, width, fg, bg, style, text))
+            }
         }
     }
+
+    val runs by decoded
+    val prepared get() = decoded.isInitialized()
 
     val visible by lazy {
         buildString {
@@ -77,6 +96,8 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
     private val keys = ByteArrayOutputStream()
     private val pipe = ParcelFileDescriptor.createPipe()
     private var signalled = false
+    @Volatile var viewed = false
+    var reportedDirectory = initialDir
     @Volatile var directory = initialDir
         private set
     val dimensions get() = synchronized(lock) { height to width }
@@ -171,6 +192,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         }
                         if (packet == null) continue
                         val next = Frame(packet)
+                        if (viewed) next.runs
                         if (next.modes and 8 != 0) output.set(true)
                         // Only keep the newest screen during large bursts of output.
                         if (latest.getAndSet(next) == null) {

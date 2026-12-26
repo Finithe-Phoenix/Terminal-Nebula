@@ -1,0 +1,187 @@
+package dev.nebula.terminal
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.PixelCopy
+import android.view.ViewTreeObserver
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
+
+/** Disposable test install only. No commands, snapshots or logs of user data. */
+internal class PerformanceProbe(private val runner: Instrumentation) {
+    private lateinit var app: Activity
+    private val view get() = app.currentFocus as TerminalView
+    private val results = StringBuilder()
+    private data class Timing(val ns: Long, val recorded: Int)
+    private val series = linkedMapOf<String, MutableList<Timing>>()
+
+    private fun ui(block: () -> Unit) = runner.runOnMainSync(block)
+
+    private fun ready(label: String, condition: () -> Boolean) {
+        val until = SystemClock.elapsedRealtime() + 15000
+        while (SystemClock.elapsedRealtime() < until) {
+            var ok = false
+            ui { ok = app.hasWindowFocus() && app.currentFocus is TerminalView && condition() }
+            if (ok) return
+            SystemClock.sleep(40)
+        }
+        error("Timeout waiting for $label")
+    }
+
+    private fun key(code: Int, modifiers: Int = 0) {
+        val now = SystemClock.uptimeMillis()
+        check(view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, modifiers)))
+        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, modifiers))
+    }
+
+    private fun tab() = key(KeyEvent.KEYCODE_TAB, KeyEvent.META_CTRL_ON)
+
+    // Only count a frame if the right terminal already has the expected echo
+    // before drawing. Timeout is a failure, never a discarded slow sample.
+    private fun measure(label: String, match: () -> Boolean, action: () -> Unit): Timing {
+        val committed = CountDownLatch(1)
+        var start = 0L
+        var elapsed = 0L
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (app.currentFocus is TerminalView && match()) {
+                    val tree = app.window.decorView.viewTreeObserver
+                    tree.removeOnPreDrawListener(this)
+                    tree.registerFrameCommitCallback {
+                        elapsed = System.nanoTime() - start
+                        committed.countDown()
+                    }
+                }
+                return true
+            }
+        }
+        ui {
+            app.window.decorView.viewTreeObserver.addOnPreDrawListener(listener)
+            start = System.nanoTime()
+            action()
+        }
+        if (!committed.await(10, TimeUnit.SECONDS)) {
+            ui { app.window.decorView.viewTreeObserver.removeOnPreDrawListener(listener) }
+            error("No committed frame for $label")
+        }
+        var count = 0
+        ui { count = view.recordedRuns }
+        return Timing(elapsed, count)
+    }
+
+    private fun capture(): Bitmap {
+        val done = CountDownLatch(1)
+        lateinit var bitmap: Bitmap
+        var status = -1
+        ui {
+            val xy = IntArray(2)
+            view.getLocationInWindow(xy)
+            val rect = Rect(xy[0], xy[1], xy[0] + view.width, xy[1] + view.height)
+            bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(app.window, rect, bitmap, {
+                status = it
+                done.countDown()
+            }, Handler(Looper.getMainLooper()))
+        }
+        check(done.await(5, TimeUnit.SECONDS) && status == PixelCopy.SUCCESS) { "PixelCopy $status" }
+        return bitmap
+    }
+
+    private fun setup() {
+        ready("first prompt") { view.frame?.visible?.contains("nebula $") == true }
+        lateinit var first: Shell
+        ui {
+            check(view.isHardwareAccelerated)
+            first = shell()
+            key(KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+        }
+        ready("second prompt") { shell() !== first && prompt() }
+        var previous: Frame? = null
+        ui {
+            previous = first.frame
+            check(!first.viewed)
+            check(first.send("seq 1 120; echo PERF_ONE\r"))
+            check(shell().send("seq 1 120; printf '\\033[1;32mPERF_TWO\\033[0m café\\n'\r"))
+        }
+        ready("background output") {
+            first.frame !== previous && first.unread && !first.frame!!.prepared &&
+                prompt() && view.frame!!.visible.contains("PERF_TWO café")
+        }
+        measure("return to hidden shell", { prompt() && view.frame!!.visible.contains("120\nPERF_ONE") }) { tab() }
+        measure("return to second shell", { prompt() && view.frame!!.visible.contains("PERF_TWO café") }) { tab() }
+        ui {
+            results.appendLine("hidden_deferred=true recovered=true grid=" + view.rows + "x" + view.cols)
+        }
+        draw(false)
+        val direct = capture()
+        draw(true)
+        draw(true)
+        val cached = capture()
+        check(cached.sameAs(direct)) { "Direct and cached pixels differ" }
+        direct.recycle()
+        cached.recycle()
+        results.appendLine("identical_pixels=true")
+    }
+
+    private fun shell() = checkNotNull((view.parent.parent as PanelGrid).tab(view))
+    private fun prompt() = view.frame?.visible?.trimEnd()?.endsWith("nebula $") == true
+
+    private fun draw(cache: Boolean) = measure("redraw", { true }) {
+        view.cacheRows = cache
+        view.invalidate()
+    }
+
+    private fun sample(cache: Boolean) {
+        val mode = if (cache) "cached" else "direct"
+        draw(cache)
+        draw(cache)
+        repeat(20) { i ->
+            val add = i % 2 == 0
+            val timing = measure("echo $mode", {
+                if (add) view.frame!!.visible.trimEnd().endsWith("nebula $ x") else prompt()
+            }) {
+                key(if (add) KeyEvent.KEYCODE_X else KeyEvent.KEYCODE_DEL)
+            }
+            if (i >= 4) series.getOrPut("echo_$mode") { mutableListOf() }.add(timing)
+        }
+        repeat(20) { i ->
+            val marker = if (i % 2 == 0) "120\nPERF_ONE" else "PERF_TWO café"
+            val timing = measure("switch $mode", { view.frame!!.visible.contains(marker) }) { tab() }
+            if (i >= 4) series.getOrPut("switch_$mode") { mutableListOf() }.add(timing)
+        }
+    }
+
+    fun run(): String {
+        app = runner.startActivitySync(Intent(runner.targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            setup()
+            results.appendLine("pss_before_kib=" + Debug.getPss())
+            for (cache in listOf(false, true, true, false)) sample(cache)
+            results.appendLine("pss_after_kib=" + Debug.getPss())
+            for ((name, samples) in series) {
+                check(samples.size == 32)
+                val times = samples.map { it.ns }.sorted()
+                val median = (times[15] + times[16]) / 2
+                val p95 = times[ceil(times.size * .95).toInt() - 1]
+                results.appendLine("$name n=32 median_ns=$median p95_ns=$p95 recorded_runs=" +
+                    samples.sumOf { it.recorded })
+                results.appendLine(name + "_ns=" + samples.joinToString(",") { it.ns.toString() })
+            }
+            check(series.getValue("echo_cached").sumOf { it.recorded } <
+                series.getValue("echo_direct").sumOf { it.recorded }) { "No reduction in recorded runs" }
+            return results.appendLine("NEBULA_PERF_OK").toString()
+        } finally {
+            ui { if (!app.isFinishing) app.finish() }
+        }
+    }
+}

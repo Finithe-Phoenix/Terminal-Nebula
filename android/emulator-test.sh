@@ -27,6 +27,20 @@ if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
   adb shell pm grant dev.nebula.terminal.debug android.permission.POST_NOTIFICATIONS
 fi
 if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
+  if [[ ${NEBULA_PERF:-} == true ]]; then
+    adb shell settings put secure show_ime_with_hard_keyboard 0
+    adb shell wm density 160
+    adb shell wm size 1200x840
+    sleep 5
+    adb shell wm size > evidence/display.txt
+    adb shell wm density >> evidence/display.txt
+    adb shell getprop ro.product.cpu.abi >> evidence/display.txt
+    adb shell am instrument -w -e performance true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/performance.txt
+    grep -q NEBULA_PERF_OK evidence/performance.txt
+    adb shell dumpsys gfxinfo dev.nebula.terminal.debug > evidence/gfxinfo.txt
+    adb shell dumpsys meminfo dev.nebula.terminal.debug > evidence/memory.txt
+    exit 0
+  fi
   adb shell settings put secure show_ime_with_hard_keyboard 1
   if [[ ${NEBULA_TABLET:-} == true ]]; then
     adb shell wm density 160

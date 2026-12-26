@@ -19,10 +19,11 @@ internal class TerminalView(context: Context) : View(context) {
     var copy: () -> Unit = {}
     var select: () -> Unit = {}
     var activeCursor = true
-        set(value) { field = value; invalidate() }
+        set(value) { if (field != value) { field = value; invalidate() } }
     private var generation = 0
     fun rebind() {
         generation++
+        clearBlocks()
         if (hasFocus()) post {
             if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
         }
@@ -55,6 +56,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     private fun measureCells() {
+        clearBlocks()
         if (height <= 0 || width <= 0) return
         font.isFakeBoldText = false
         font.textSkewX = 0f
@@ -93,10 +95,96 @@ internal class TerminalView(context: Context) : View(context) {
         measureCells()
     }
 
+    // The hardware renderer owns the glyph atlas. Reuse display lists for
+    // unchanged groups of four rows, keeping the cursor independent.
+    private class Block(val node: RenderNode, var runs: List<Frame.Run>)
+    private val blocks = HashMap<Int, Block>()
+    private var cold = true
+    var cacheRows = true
+        set(value) {
+            if (field == value) return
+            field = value
+            clearBlocks()
+            invalidate()
+        }
+    var recordedRuns = 0
+        private set
+
+    private fun clearBlocks() {
+        for (block in blocks.values) block.node.discardDisplayList()
+        blocks.clear()
+        cold = true
+    }
+
+    override fun onDetachedFromWindow() {
+        clearBlocks()
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawBlocks(canvas: Canvas, runs: List<Frame.Run>) {
+        var first = 0
+        var previous = -1
+        while (first < runs.size) {
+            val group = runs[first].row / 4
+            // Drop cached text when rows become blank.
+            for (i in previous + 1 until group) blocks.remove(i)?.node?.discardDisplayList()
+            previous = group
+            var end = first + 1
+            while (end < runs.size && runs[end].row / 4 == group) end++
+            val block = blocks.getOrPut(group) {
+                val node = RenderNode("Terminal rows")
+                node.setPosition(0, 0, width, height)
+                node.setClipToBounds(false)
+                Block(node, emptyList())
+            }
+            val old = block.runs
+            var same = block.node.hasDisplayList() && old.size == end - first
+            if (same) for (i in old.indices) {
+                if (old[i] != runs[first + i]) { same = false; break }
+            }
+            if (!same) {
+                val recording = block.node.beginRecording()
+                try { drawRuns(recording, runs, first, end) }
+                finally { block.node.endRecording() }
+                // Do not keep the rest of a superseded frame through a subList.
+                block.runs = runs.subList(first, end).toList()
+            }
+            canvas.drawRenderNode(block.node)
+            first = end
+        }
+        val entries = blocks.entries.iterator()
+        while (entries.hasNext()) {
+            val entry = entries.next()
+            if (entry.key > previous) {
+                entry.value.node.discardDisplayList()
+                entries.remove()
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
+        recordedRuns = 0
         val screen = frame ?: return
         val palette = appearance.palette
-        for (run in screen.runs) {
+        val runs = screen.runs
+        // A newly bound tab should show its first frame without building a cache.
+        if (cold || privateTab || !canvas.isHardwareAccelerated || !cacheRows) {
+            drawRuns(canvas, runs, 0, runs.size)
+            cold = false
+        } else drawBlocks(canvas, runs)
+        if (activeCursor && screen.modes and 1 == 0) {
+            val x = screen.col.coerceAtMost(cols - 1) * cw
+            val y = screen.row * ch
+            block.color = palette.accent
+            canvas.drawRect(x, y + 1, x + cw * .25f, y + ch - 1, block)
+        }
+    }
+
+    private fun drawRuns(canvas: Canvas, runs: List<Frame.Run>, start: Int, end: Int) {
+        recordedRuns += end - start
+        val palette = appearance.palette
+        for (i in start until end) {
+            val run = runs[i]
             val left = run.col * cw
             val top = run.row * ch
             val inverse = run.style and 64 != 0
@@ -118,12 +206,6 @@ internal class TerminalView(context: Context) : View(context) {
             font.textSkewX = if (run.style and 4 != 0) -0.2f else 0f
             font.alpha = if (run.style and 8 != 0) 155 else 255
             canvas.drawText(run.text, left, top + baseline, font)
-        }
-        if (activeCursor && screen.modes and 1 == 0) {
-            val x = screen.col.coerceAtMost(cols - 1) * cw
-            val y = screen.row * ch
-            block.color = palette.accent
-            canvas.drawRect(x, y + 1, x + cw * .25f, y + ch - 1, block)
         }
     }
 
