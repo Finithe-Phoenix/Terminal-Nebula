@@ -22,7 +22,7 @@ neb workspace open Desarrollo
 
 En Android aparece la vista previa. Pulsa **Abrir proyecto**. Ejecuta
 `pwd` y `echo $$` en cada panel. Cada uno debe mostrar su ruta y PID.
-Hay seis plazas para pestañas, incluidas las ocultas. Un proyecto de cuatro
+Hay 20 plazas para pestañas, incluidas las ocultas. Un proyecto de cuatro
 necesita cuatro libres. Ocultar un panel mantiene su shell. Termina las
 tareas que ya no necesites antes de cerrar pestañas.
 

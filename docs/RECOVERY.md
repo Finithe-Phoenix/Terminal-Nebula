@@ -22,12 +22,15 @@ procesos después de un reinicio queda fuera de este mecanismo.
 ## Estado local de la aplicación
 
 El servicio mantiene en memoria los procesos y la conexión con la interfaz.
-El último registro confirmado en `databases/layout.db` contiene hasta seis
-pestañas. El esquema 2 de SQLite conserva posición, número, selección,
+El último registro confirmado en `databases/layout.db` contiene hasta 20
+pestañas. El esquema 3 de SQLite conserva posición, número, selección,
 directorio relativo al área privada, filas, columnas y resultado de la shell.
 Añade el nombre de la pestaña, su posición en la cuadrícula, la orientación
-y las proporciones de los divisores. La actualización del esquema 1 agrega
-columnas con valores iniciales sin borrar filas. Una pestaña sin panel se
+y las proporciones de los divisores. Al actualizar desde los esquemas 1 o
+2, SQLite reconstruye la tabla para ampliar la restricción de posiciones
+de seis a veinte dentro de una transacción. El esquema 1 recibe valores
+iniciales para los campos de panel que le faltan. La versión anterior de
+la aplicación carece de soporte para el esquema 3. Una pestaña sin panel se
 guarda con posición de panel -1. Consulta la [guía de paneles](PANELS.md).
 Un resultado pendiente al arrancar otro servicio indica una interrupción.
 Nunca se usa un PID guardado para decidir que una shell está viva.

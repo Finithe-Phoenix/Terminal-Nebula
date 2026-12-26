@@ -1,0 +1,12 @@
+JVM=21.0.13 OS=Linux arch=amd64 grid=48x140
+twenty_idle_jvm_pss_kib=64205
+twenty_loaded_jvm_pss_kib=236784
+concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 remaining_children=0
+JVM=21.0.13 OS=Linux arch=amd64 grid=48x140
+twenty_idle_jvm_pss_kib=64061
+twenty_loaded_jvm_pss_kib=236624
+concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 remaining_children=0
+JVM=21.0.13 OS=Linux arch=amd64 grid=48x140
+twenty_idle_jvm_pss_kib=64237
+twenty_loaded_jvm_pss_kib=236832
+concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 remaining_children=0

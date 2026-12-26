@@ -91,7 +91,7 @@ No hay reanudación de copias parciales ni sincronización de carpetas.
 
 ## Compatibilidad y límites del piloto
 
-- Android 10 o posterior. Hasta 32 perfiles y seis pestañas totales.
+- Android 10 o posterior. Hasta 32 perfiles y 20 pestañas totales.
   Autenticación de usuario por clave ECDSA P-256 de Android Keystore.
   No se importan claves privadas, contraseñas ni certificados personales.
   El uso de la clave no requiere biometría. El respaldo por hardware

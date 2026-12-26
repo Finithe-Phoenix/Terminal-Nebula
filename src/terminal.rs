@@ -600,8 +600,34 @@ mod remote_tests {
         assert_eq!(&input, b"pwd\r");
         peer.write_all(b" done").unwrap();
         drop(peer);
-        let packet = t.step(b"", 32, 120, 0, -1).unwrap().unwrap();
-        assert_eq!(&packet[..4], &255i32.to_be_bytes());
-        assert!(packet.windows(4).any(|v| v == b"done"));
+        // The last bytes and EOF may arrive in different poll turns. For
+        // example a concurrent fork may hold the peer open until exec.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            assert!(std::time::Instant::now() < deadline, "missing remote EOF");
+            if let Some(packet) = t.step(b"", 32, 120, 0, -1).unwrap() {
+                assert!(packet.windows(4).any(|v| v == b"done"));
+                if packet[..4] == 255i32.to_be_bytes() {
+                    break;
+                }
+                assert_eq!(&packet[..4], &(-1i32).to_be_bytes());
+            }
+        }
+    }
+
+    #[test]
+    fn remote_keeps_last_output_when_eof_follows_later() {
+        let (local, mut peer) = UnixStream::pair().unwrap();
+        let mut t = Terminal::remote(local.into(), 24, 80).unwrap();
+        let writer = peer.try_clone().unwrap();
+        peer.write_all(b"tail").unwrap();
+        drop(peer);
+        let live = t.step(b"", 24, 80, 0, -1).unwrap().unwrap();
+        assert_eq!(&live[..4], &(-1i32).to_be_bytes());
+        assert!(live.windows(4).any(|v| v == b"tail"));
+        writer.shutdown(std::net::Shutdown::Write).unwrap();
+        let final_frame = t.step(b"", 24, 80, 0, -1).unwrap().unwrap();
+        assert_eq!(&final_frame[..4], &255i32.to_be_bytes());
+        assert!(final_frame.windows(4).any(|v| v == b"tail"));
     }
 }

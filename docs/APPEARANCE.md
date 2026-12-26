@@ -38,6 +38,7 @@ si la shell lo admite. **Pegar** pide confirmación.
 | Cambiar tamaño | Pellizco, Ctrl + rueda, Ctrl + signo más o menos, teclas A+ y A− |
 | Volver a 14 sp | Ctrl + 0 |
 | Nueva pestaña | Ctrl + Mayús + T |
+| Buscar pestaña por número o nombre | Ctrl + Mayús + K |
 | Pestaña siguiente o anterior | Ctrl + Tab o Ctrl + Mayús + Tab |
 | Seleccionar salida visible | Pulsación prolongada, botón derecho o Ctrl + Mayús + C |
 | Pegar | Ctrl + Mayús + V |

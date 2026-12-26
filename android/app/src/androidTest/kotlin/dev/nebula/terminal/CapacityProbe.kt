@@ -135,8 +135,19 @@ internal class CapacityProbe(private val runner: Instrumentation) {
                 out.exists() && out.readText().trim() == "done-dev" + (i + 1)
             }
         }
-        ready("all shells after burst") { tabs.none { it.finished } }
+        ready("all shells after burst") {
+            tabs.all { !it.finished && it.frame?.visible?.contains("998\n999\n1000") == true }
+        }
         report.appendLine("lines_per_shell=1000 pss_after_output_kib=" + Debug.getPss())
+        for (shell in tabs) check(shell.send(scroll = 500))
+        ready("scroll back by 500 in every PTY") {
+            tabs.all { it.frame?.offset == 500 && it.frame!!.visible.contains("499\n500") }
+        }
+        report.appendLine("scroll_500_verified=20 pss_scrolled_kib=" + Debug.getPss())
+        for (shell in tabs) check(shell.send(scroll = -500))
+        ready("return to the live prompt") {
+            tabs.all { it.frame?.offset == 0 && it.frame!!.visible.contains("999\n1000") }
+        }
         pick("backend", 12, capture = true)
         pick("#7", 7)
         saved(7)
@@ -149,7 +160,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
             ui {
                 val n = (6 + it) % 20 + 1
                 check(current === tabs[n - 1])
-                check(view.frame!!.visible.contains("1000"))
+                check(view.frame!!.visible.contains("999\n1000"))
                 check(current.send("echo \$\$ \$T > after\r"))
                 key(KeyEvent.KEYCODE_TAB, shift = false)
             }

@@ -1,0 +1,12 @@
+API 35 x86_64
+NEBULA_LAYOUT_V3_OK
+pss_one_kib=45723
+pss_20_kib=54341
+independent_ptys=20 unique_pids=20 rejected_tab_21=true
+lines_per_shell=1000 pss_after_output_kib=57704
+picker_name=true picker_id=true detached_writes=20 same_pid_and_variable=20
+NEBULA_CAPACITY_OK
+NEBULA_LAYOUT_V3_OK
+restored_folders=20 fresh_shells=20 selected=7 preserved_title=true replayed_commands=0
+pss_restored_kib=56501
+NEBULA_RESTORE_20_OK

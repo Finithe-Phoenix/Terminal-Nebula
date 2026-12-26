@@ -47,10 +47,17 @@ hacia arriba, contando desde uno. La tercera fila incluye lanzar
   que se pueda buscar en las primeras filas.
 - En una prueba separada se mantuvieron 20 shells Linux simultáneas.
   Cada hilo comprobó una variable propia antes y después de la barrera.
-  Al cerrar quedaron cero hijos. Android admite actualmente seis
+  Al cerrar quedaron cero hijos. Android admite hasta 20
   pestañas por servicio y hasta cuatro paneles visibles.
 - Los resultados describen una sola máquina. Al comparar versiones hay
   que repetir el ensayo en el mismo equipo y conservar las muestras.
+
+## Veinte shells y uso de memoria
+
+El [ensayo de veinte terminales](2d298a8/README.md) incluye desconexión
+y recuperación en dos emuladores y mediciones de memoria. En Linux el
+programa de prueba lanza veinte ráfagas de 20 000 líneas, comprueba el
+desplazamiento y confirma que cada PTY conserva su variable al volver.
 
 ## Lo que falta para cerrar H18
 

@@ -107,9 +107,11 @@ pues las sesiones vivas Android las gestiona el servicio de la aplicación.
 
 ## Uso
 
-- Pulsa **＋** para abrir otra shell. Hasta seis pestañas por servicio. Cada
+- Pulsa **＋** para abrir otra shell. Hasta 20 pestañas por servicio. Cada
   shell conserva su directorio, variables y tareas mientras vive. Comparten el
   mismo directorio privado de archivos.
+- Abre **Paneles → Buscar pestaña** o pulsa **Ctrl + Mayús + K**. Escribe
+  el nombre o el número de sesión. Consulta los [límites de los paneles](PANELS.md).
 - La barra inferior se desplaza lateralmente. Incluye Escape, Tab, Ctrl+C,
   Ctrl+D, flechas y pegado. Las flechas arriba y abajo recorren comandos si la
   shell lo permite. Desliza sobre el terminal para ver hasta 2 000 líneas.

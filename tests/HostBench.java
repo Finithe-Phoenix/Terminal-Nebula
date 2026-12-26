@@ -63,8 +63,17 @@ public final class HostBench {
     private static void simultaneous(String dir) throws Exception {
         final int count = 20;
         var pool = Executors.newFixedThreadPool(count);
+        var stage = new java.util.concurrent.atomic.AtomicInteger();
         var barrier = new CyclicBarrier(count, () -> {
             if (ProcessHandle.current().children().count() != count) throw new AssertionError("Expected 20 PTYs");
+            try {
+                var status = Files.readAllLines(Path.of("/proc/self/smaps_rollup"));
+                var pss = status.stream().filter(row -> row.startsWith("Pss:")).findFirst().orElseThrow();
+                System.out.println((stage.getAndIncrement() == 0 ? "twenty_idle" : "twenty_loaded") +
+                    "_jvm_pss_kib=" + pss.split("\\s+")[1]);
+            } catch (java.io.IOException unavailable) {
+                System.out.println("Linux PSS unavailable");
+            }
         });
         try {
             var tasks = new ArrayList<Future<Void>>();
@@ -76,7 +85,14 @@ public final class HostBench {
                         shell.start(dir);
                         shell.expect("TAB=" + tab + "; echo ready-$TAB-ok\r","ready-"+tab+"-ok");
                         barrier.await(15, TimeUnit.SECONDS);
+                        String last = "45:20000\n46:done-" + tab + "-ok\n47:nebula $ ";
+                        shell.expect("seq 1 20000; echo done-$TAB-ok\r", last);
+                        var screen = shell.bridge.step(EMPTY, ROWS, COLS, 1000, -1);
+                        if (screen == null || !shell.decode(screen).startsWith("0:18955\n") || shell.offset != 1000)
+                            throw new AssertionError("Scrollback mismatch in tab " + tab);
+                        barrier.await(30, TimeUnit.SECONDS);
                         shell.expect("echo resumed-$TAB-ok\r","resumed-"+tab+"-ok");
+                        if (shell.offset != 0) throw new AssertionError("Did not return to live output");
                     } finally {
                         shell.bridge.close();
                     }
@@ -89,7 +105,7 @@ public final class HostBench {
             pool.awaitTermination(20, TimeUnit.SECONDS);
         }
         if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("Remaining children");
-        System.out.println("concurrent_shells=20 independent_variables=20 remaining_children=0");
+        System.out.println("concurrent_shells=20 independent_variables=20 lines_each=20000 scrolled_rows_each=1000 remaining_children=0");
     }
 
     private void benchmark(String dir) {

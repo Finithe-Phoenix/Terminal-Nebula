@@ -43,6 +43,7 @@ por dispositivo.
 | SSH | Seguir la [guía SSH](SSH.md). Verificar la huella en otro canal, registrar la clave pública, comprobar entrada y giro, interrumpir la red y reconectar manualmente | Pendiente |
 | SFTP | Subir y descargar un archivo de prueba, comparar las huellas y comprobar el rechazo de un destino existente. Retirar la autorización del servidor y borrar el perfil | Pendiente |
 | Copia y recuperación | Con datos de prueba, completar la [guía de copias](BACKUPS.md) en dos dispositivos. Registrar memoria, tiempo y sumas. Rechazar una contraseña incorrecta y comprobar el conflicto de nombre. Conservar la instalación original | Pendiente |
+| Veinte pestañas | Con datos de ensayo abrir progresivamente 20 shells. Registrar PSS, comprobar el límite al intentar la 21, buscar con Ctrl + Mayús + K y comprobar los PID tras desconectar. Interrumpir si Android muestra avisos de memoria | Pendiente |
 | Rendimiento | Completar el [protocolo de medición](PERFORMANCE.md) con PSS, CPU, temperatura, batería, Hz y revisión. Anotar si el panel tiene refresco variable | Pendiente |
 | Parada explícita | Sin aviso de interrupción después de detener todas las sesiones | Pendiente |
 

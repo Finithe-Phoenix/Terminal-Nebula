@@ -1,9 +1,35 @@
 # Paneles de Nebula
 
 Abre **Paneles** en la cabecera. En pantallas pequeñas aparece como **◫**.
-También puedes pulsar **Ctrl + Mayús + P**. Hay hasta seis pestañas por
-servicio y cuatro paneles visibles a la vez. Cada pestaña corresponde a una
-shell local con su propia pseudoterminal.
+También puedes pulsar **Ctrl + Mayús + P**. Hay hasta 20 pestañas por
+servicio y cuatro paneles visibles a la vez. Una pestaña puede contener una shell
+local o una [conexión SSH](SSH.md).
+
+## Cambiar de sesión sin recorrer toda la barra
+
+Abre **Paneles → Buscar pestaña** o pulsa **Ctrl + Mayús + K**. El contador
+muestra las plazas ocupadas. Escribe parte del nombre de una pestaña o su
+número, por ejemplo `#12`. Toca el resultado o pulsa Intro para elegir la
+primera coincidencia. El número identifica la sesión y permanece estable
+aunque cierres pestañas anteriores. Para rotar en orden usa **Ctrl + Tab**
+o **Ctrl + Mayús + Tab**.
+
+El buscador muestra un resumen al abrirse. Marca la pestaña actual y las
+que tienen actividad pendiente. Las privadas aparecen por número y con
+la etiqueta «Privada». La búsqueda omite los comandos y el contenido de
+las terminales. La consulta permanece en el diálogo hasta cerrarlo.
+
+Las pestañas ocultas, privadas, SSH y terminadas ocupan plaza. Al llegar
+a 20, la app conserva las sesiones existentes. Cierra una desde
+**⋮ → Cerrar pestaña** para liberar espacio. Un proyecto de cuatro
+paneles necesita cuatro plazas libres. Guardar archivos y terminar
+procesos antes de cerrar una shell evita perder trabajo.
+
+El límite de la app es independiente de los límites de procesos y memoria
+del dispositivo. Android o el fabricante pueden detener tareas antes de
+alcanzarlo. Una compilación o un script pueden iniciar varios procesos.
+Los historiales de salida de muchas shells activas aumentan el consumo
+de memoria. Consulta el [protocolo de medición](PERFORMANCE.md).
 
 ## Preparar un proyecto
 
