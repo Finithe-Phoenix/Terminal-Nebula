@@ -39,6 +39,43 @@ def exercise_pilot(first, second, sha, store, cert, password):
         require(attempt.returncode and expected in attempt.stderr, "Invalid upgrade accepted")
 
 
+def exercise_devices(meta):
+    # Only the runner's disposable signing certificates are used. No device
+    # data is synthesized for acceptance or published as physical evidence.
+    with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+        root = Path(temp) / "devices"
+        command = [sys.executable, "android/tools/check-devices.py", root,
+                   "--channel", "pilot" if pilot else "release",
+                   "--commit", os.environ["GITHUB_SHA"], "--certificate", meta["certificate_sha256"]]
+        def run(name, prepare=False):
+            args = command + ["--apk", prefix + name + ".apk"]
+            if prepare:
+                args.append("--prepare")
+            return subprocess.run(args, capture_output=True, timeout=150)
+        require(run("other", True).returncode == 2 and not root.exists(), "Different signer accepted")
+        result = run("current", True)
+        require(result.returncode == 0 and json.loads(result.stdout)["status"] == "prepared",
+                "Device template failed")
+        require(run("current", True).returncode == 2, "Existing folder accepted")
+        for folder in ("telefono", "tableta"):
+            worksheet = json.loads((root/folder/"base.json").read_bytes())
+            require(worksheet["device"]["apk"] == meta["apk_sha256"]
+                    and len(worksheet["tests"]) == 41
+                    and all(row["state"] == "pending" for row in worksheet["tests"]), "Unexpected worksheet")
+        reviewed = run("current")
+        require(reviewed.returncode == 1, "Empty device folder accepted")
+        report = json.loads(reviewed.stdout)
+        require(report["status"] == "incomplete" and report["physical_verification_required"]
+                and all("missing/jornada.jsonl" in r["issues"] for r in report["devices"].values()),
+                "Missing day not detected")
+        (evidence / (prefix + "device-review.json")).write_text(json.dumps({
+            "scope": "CI temporary signature and empty directories only",
+            "channel": report["build"]["channel"], "version_code": meta["version_code"],
+            "different_signer_rejected": True, "existing_folder_preserved": True,
+            "initial_status": report["status"], "pending_per_device": 41,
+        }, indent=2) + "\n")
+
+
 def prepare():
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/35.0.0"
@@ -78,6 +115,7 @@ def prepare():
     require(wrong["certificate_sha256"] != new["certificate_sha256"], "Negative control failed")
     checks["same_payload"](old, Path(prefix + "prior.apk"))
     checks["same_payload"](first, Path(prefix + "other.apk"))
+    exercise_devices(new)
     record = checks["update"]["compare"](prior, new)
     record.update(scope="temporary CI certificates only", negative_control=wrong)
     (evidence / (prefix + "release-signatures.json")).write_text(json.dumps(record, indent=2) + "\n")

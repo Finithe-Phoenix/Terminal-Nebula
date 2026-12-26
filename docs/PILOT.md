@@ -96,6 +96,12 @@ solo se haya escrito una vez antes de ampliar el despliegue.
 El [protocolo de rendimiento](PERFORMANCE.md#memoria-cpu-y-batería-por-adb)
 usa el instalador firmado para identificar los informes del canal piloto.
 
+## Reunir los resultados del piloto
+
+Prepara [dos fichas asociadas a la misma APK firmada](REVISION-ARM64.md).
+El resumen local revisa el inventario de comandos, la entrada de los paneles,
+la jornada y las mediciones de consumo sin incluir las notas del operador.
+
 ## Qué ensaya Actions
 
 El trabajo `release-check` compara dos compilaciones, usa certificados

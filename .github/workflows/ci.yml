@@ -21,6 +21,7 @@ jobs:
       - run: cargo build --locked --release
       - run: python3 tests/native_commands.py
       - run: python3 tests/device_metrics.py
+      - run: python3 tests/device_review.py
       - run: python3 tests/output_load.py
       - run: python3 tests/idle.py
       - run: python3 tests/session_check.py
@@ -297,6 +298,26 @@ jobs:
           cp inputs/first/toolchain.txt evidence/
           python3 android/tools/release-test.py prepare
           python3 android/tools/release-test.py prepare pilot
+      - name: Prepare and test the standalone ARM64 review kit
+        run: |
+          set -euo pipefail
+          mkdir review-kit
+          cp --parents docs/*.md docs/Ficha-ARM64.html examples/{equipo,linux}.sh \
+            android/tools/check-*.py android/tools/{device-metrics,sign-pilot}.py \
+            android/app/src/main/AndroidManifest.xml tests/{device_review,device_metrics,release,update}.py \
+            evidence/{pilot-device-review,device-review}.json review-kit/
+          cd review-kit
+          echo "$GITHUB_SHA" > REVISION
+          python3 -B tests/device_review.py
+          python3 -B tests/update.py
+          python3 -B tests/release.py
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum --quiet -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nebula-arm64-review
+          path: review-kit/
+          if-no-files-found: error
       - name: Enable KVM on the disposable runner
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

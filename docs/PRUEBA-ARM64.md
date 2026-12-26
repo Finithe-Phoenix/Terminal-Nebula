@@ -1,7 +1,10 @@
 # Prueba del piloto en un dispositivo físico ARM64
 
-Puedes descargar la [ficha interactiva](46defc8/Ficha-ARM64.html) y abrirla sin conexión.
-Guarda los resultados de cada equipo en un JSON independiente.
+Puedes descargar la [ficha interactiva](Ficha-ARM64.html) y abrirla sin conexión.
+Guarda los resultados de cada equipo en un JSON independiente. La [revisión
+conjunta](REVISION-ARM64.md) comprueba la APK firmada y los informes de
+teléfono y tableta. La ficha actual acepta las 38 comprobaciones de la
+versión anterior y añade las tres nuevas como pendientes.
 
 Usa datos ficticios en un dispositivo de prueba. Conserva los proyectos de
 cualquier instalación anterior antes de cambiarla. Si la firma es incompatible,
@@ -42,6 +45,7 @@ por dispositivo.
 | Documentos | Exportar TOML, abrir con un editor, cambiar el nombre, importar y verificar la vista previa. Cancelar ambos selectores y repetir con un proveedor externo | Pendiente |
 | Arranque | Importar la plantilla Equipo. Abrir sin comandos y después autorizar una vez. Confirmar la ruta y NEBULA solo en la segunda apertura. Comprobar que Restaurar omite esas órdenes | Pendiente |
 | Desarrollo local | En modo avión seguir la [guía sin conexión](OFFLINE.md). Verificar las herramientas, editar, ejecutar Python, hacer commit y validar el bundle en Linux | Pendiente |
+| Comandos nativos | Exportar el inventario de `neb linux --json`, ejecutar [linux.sh](../examples/linux.sh) en HOME y comprobar NATIVE-OK y el contenido del TAR. Usar una carpeta de prueba nueva | Pendiente |
 | Catálogo | Retirar y reactivar Python, abrir otra pestaña y comprobar que se conserva el repositorio | Pendiente |
 | Archivos | Editar un nombre Unicode, provocar un conflicto desde otra pestaña y usar Copia. Comprobar ambas versiones y probar rotación mientras se edita | Pendiente |
 | Proveedor | Exportar un bundle a Descargas y a un proveedor externo, importarlo en otra carpeta y verificarlo con Git. Retirar acceso y cancelar otra transferencia | Pendiente |
