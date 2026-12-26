@@ -276,6 +276,37 @@ mod tests {
     }
 
     #[test]
+    fn keyboard_resize_changes_distance_but_trim_keeps_the_archived_match() {
+        let mut p = Parser::new_with_callbacks(
+            29.try_into().unwrap(),
+            96.try_into().unwrap(),
+            RECENT,
+            History::new(true),
+        );
+        History::process(&mut p, b"prompt\r\ninicio-123\r\n");
+        for i in 1..=100_000 {
+            History::process(&mut p, format!("{i}\r\n").as_bytes());
+        }
+        History::process(&mut p, b"fin-123\r\nnebula $ ");
+        assert!(History::find(&mut p, "inicio-123", true));
+        let first = p.callbacks().offset(p.screen());
+        assert!(first > 99_000);
+        for height in [17u16, 29, 22, 31, 29] {
+            History::resize(&mut p, height.try_into().unwrap(), 96.try_into().unwrap());
+            let distance = p.callbacks().offset(p.screen());
+            assert_eq!(distance + height as usize, first + 29);
+            let before = packet(&p);
+            assert_eq!(p.callbacks().highlight(), Some(0));
+            assert!(before[28..].starts_with(b"inicio-123"));
+            History::compact(&mut p);
+            assert_eq!(packet(&p), before);
+            assert_eq!(p.callbacks().offset(p.screen()), distance);
+        }
+        assert!(History::scroll(&mut p, Some(-500)));
+        assert!(packet(&p)[28..].starts_with(b"500"));
+    }
+
+    #[test]
     fn pressure_preserves_recent_and_archived_matches_and_append() {
         let mut p = Parser::new_with_callbacks(
             24.try_into().unwrap(),

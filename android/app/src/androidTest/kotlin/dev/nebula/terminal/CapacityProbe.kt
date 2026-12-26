@@ -338,14 +338,26 @@ internal class CapacityProbe(private val runner: Instrumentation) {
                 view.frame!!.visible.startsWith("inicio-$pid\n1\n2\n")
         }
         report.appendLine("poll_60ms_dialog_to_match_ms=" + (SystemClock.elapsedRealtime() - searchStart))
-        var distance = 0
-        ui { distance = view.frame!!.offset }
-        report.appendLine("offset=$distance pss_search_kib=" + Debug.getPss())
+        // The IME can still resize the grid after focus returns. Each row
+        // pulled into the live screen changes the distance to the same hit.
+        var initialDistance = 0
+        ui { initialDistance = view.frame!!.offset }
+        report.appendLine("initial_offset=$initialDistance pss_search_kib=" + Debug.getPss())
         report.appendLine("native_search_delta_bytes=" + (Debug.getNativeHeapAllocatedSize() - native))
         runner.waitForIdleSync()
         SystemClock.sleep(600)
+        var distance = 0
+        fun matchOffset(): Int {
+            val frame = checkNotNull(view.frame)
+            check(current === shell && frame === shell.frame)
+            check(shell.query == "inicio-$pid" && frame.highlighted && frame.offset > 99000)
+            check(frame.visible.startsWith("inicio-$pid\n1\n2\n"))
+            return frame.offset
+        }
+        ui { distance = matchOffset() }
+        report.appendLine("offset=$distance resize_delta=" + (distance - initialDistance))
         trim(listOf(shell))
-        ui { check(shell.query == "inicio-$pid" && view.frame!!.offset == distance) }
+        ui { check(matchOffset() == distance) { "Compaction moved the selected line" } }
         val capture = checkNotNull(runner.uiAutomation.takeScreenshot())
         File(context.cacheDir, "match.png").outputStream().use {
             check(capture.compress(Bitmap.CompressFormat.PNG, 100, it))

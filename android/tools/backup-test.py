@@ -127,6 +127,23 @@ def open_copy(phrase):
     tap("Verificar copia")
 
 
+def blob_digest(path):
+    # Keep the private fixture on the device. A truncated exec-out stream
+    # used to look like a failure of the restore operation.
+    assert int(private("wc -c < " + shlex.quote(path))) == 1025 * 1024
+    value = private("sha256sum " + shlex.quote(path)).decode().split()[0]
+    assert re.fullmatch("[0-9a-f]{64}", value)
+    return value
+
+
+def verify_transfer(path):
+    # adb pull checks the transfer protocol. Also compare the actual file on
+    # each emulator to the single copy retained in the private runner folder.
+    actual = adb("shell", "sha256sum", path).decode().split()[0]
+    expected = hashlib.sha256((TRANSFER/"Nebula-Equipo.age").read_bytes()).hexdigest()
+    assert actual == expected, "External document differs from the runner copy"
+
+
 def create(phrase):
     TRANSFER.mkdir(mode=0o700)
     (TRANSFER/"pass").write_text(phrase)
@@ -141,9 +158,8 @@ def create(phrase):
             "dd if=/dev/urandom of=files/demo/test/blob bs=1024 count=1025; "
             "printf %s " + shlex.quote(ET.tostring(prefs, encoding="unicode")) + " > shared_prefs/ssh-profiles-v1.xml; "
             "echo '<map><string name=\"palette\">GREEN</string></map>' > shared_prefs/appearance.xml")
-    blob = adb("exec-out", "run-as", PKG, "cat", "files/demo/test/blob")
-    assert len(blob) == 1025 * 1024
-    (TRANSFER/"hash").write_text(hashlib.sha256(blob).hexdigest())
+    (TRANSFER/"hash").write_text(blob_digest("files/demo/test/blob"))
+    record("Private fixture size and digest verified on the source emulator.")
     launch()
     adb("shell", "input text neb%sworkspace%ssave%sEquipo%sdemo%sdemo/api%sdemo/test")
     adb("shell", "input keyevent ENTER")
@@ -170,9 +186,11 @@ def create(phrase):
     wait("Copia verificada")
     filenames = adb("shell", "ls -1 /sdcard/Download/").decode().splitlines()
     name = next(n for n in filenames if re.fullmatch(r"Nebula-Equipo\.age(?:\.bin)?", n))
-    archive = adb("exec-out", "cat", "/sdcard/Download/" + name)
+    external = "/sdcard/Download/" + name
+    adb("pull", external, str(TRANSFER/"Nebula-Equipo.age"))
+    verify_transfer(external)
+    archive = (TRANSFER/"Nebula-Equipo.age").read_bytes()
     assert archive.startswith(b"age-encryption.org/v1\n") and b"demo/test/blob" not in archive
-    (TRANSFER/"Nebula-Equipo.age").write_bytes(archive)
     record(f"Export verified through Android DocumentsUI, encrypted archive {len(archive)} bytes.")
     record("Preview listed two files, three panes, Green theme, one SSH draft. Hidden files and token omitted.")
     # Uninstall only this run's freshly installed test APK on the disposable API 35 emulator.
@@ -181,7 +199,7 @@ def create(phrase):
     assert b"Success" in adb("uninstall", PKG)
     assert b"Success" in adb("install", APK)
     assert not private("test -e files/demo && echo exists || true").strip()
-    assert adb("exec-out", "cat", "/sdcard/Download/" + name) == archive
+    verify_transfer(external)
     record("Uninstalled and reinstalled the debug APK. External document survived and private project was absent.")
 
 
@@ -205,8 +223,7 @@ def restore(phrase):
     wait("^Proyecto restaurado$")
     tap("Volver a la terminal")
     wait(r"nebula \$", "content-desc")
-    data = adb("exec-out", "run-as", PKG, "cat", "files/Copia-Equipo/demo/test/blob")
-    sha = hashlib.sha256(data).hexdigest()
+    sha = blob_digest("files/Copia-Equipo/demo/test/blob")
     assert sha == (TRANSFER/"hash").read_text()
     assert private("cat files/Copia-Equipo/demo/api/status.txt").strip() == b"ok"
     found = private("find files/Copia-Equipo -type f").decode().splitlines()
@@ -248,6 +265,7 @@ if __name__ == "__main__":
         create(secrets.token_hex(16))
     else:
         adb("push", str(TRANSFER/"Nebula-Equipo.age"), "/sdcard/Download/Nebula-Equipo.age")
+        verify_transfer("/sdcard/Download/Nebula-Equipo.age")
         adb("shell", "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Nebula-Equipo.age")
         record("Imported the Android 15 encrypted document on a different Android 10 emulator.")
     restore((TRANSFER/"pass").read_text())
