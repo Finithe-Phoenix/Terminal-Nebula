@@ -5,6 +5,12 @@ edition = "2024"
 
 [features]
 apk-tools = []
+backup = ["dep:age"]
+
+[dependencies.age]
+version = "=0.13.0"
+default-features = false
+optional = true
 
 [dependencies]
 jni = "0.21.1"

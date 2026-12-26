@@ -12,8 +12,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.4.3-ssh"
+        versionCode = 13
+        versionName = "0.4.4-backup"
     }
 
     packaging {

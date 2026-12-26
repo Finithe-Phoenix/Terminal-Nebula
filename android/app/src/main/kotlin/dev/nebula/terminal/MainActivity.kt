@@ -339,6 +339,11 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        val stored = Appearance.read(this)
+        if (stored != appearance) {
+            appearance = stored
+            renderAppearance()
+        }
         bound = bindService(Intent(this, SessionService::class.java), connection, BIND_AUTO_CREATE)
         if (!bound) status.text = "No se pudo conectar al servicio"
     }

@@ -244,3 +244,36 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_remote(
         Ok(())
     })
 }
+
+// The password is never a JSON field, Java String, command argument or log entry.
+#[cfg(feature = "backup")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_backup(
+    env: JNIEnv,
+    _obj: JObject,
+    root: JString,
+    request: JString,
+    password: JByteArray,
+    fd: i32,
+) -> jni::sys::jstring {
+    use std::os::fd::BorrowedFd;
+    checked(env, |env| {
+        let home: String = env.get_string(&root)?.into();
+        let data: String = env.get_string(&request)?.into();
+        let req = serde_json::from_str(&data)?;
+        let doc = if fd >= 0 {
+            // SAFETY: the Android caller holds the descriptor until this synchronous call returns.
+            Some(std::fs::File::from(
+                unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?,
+            ))
+        } else {
+            None
+        };
+        let secret = age::secrecy::SecretString::from(
+            String::from_utf8(env.convert_byte_array(&password)?)
+                .map_err(|_| io::Error::other("Contraseña no válida"))?,
+        );
+        let result = crate::backup::run(std::path::Path::new(&home), req, secret, doc)?;
+        Ok(env.new_string(result.to_string())?.into_raw())
+    })
+}

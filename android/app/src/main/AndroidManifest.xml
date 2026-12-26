@@ -13,6 +13,9 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started interactive local and SSH terminal PTYs, kept until shell exit or explicit user stop." />
         </service>
+        <activity android:name=".BackupActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FilesActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|screenLayout"
             android:windowSoftInputMode="adjustResize" />

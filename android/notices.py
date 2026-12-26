@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 
 metadata = json.loads(subprocess.check_output([
-    "cargo", "metadata", "--locked", "--filter-platform", "aarch64-linux-android",
+    "cargo", "metadata", "--locked", "--features", "backup", "--filter-platform", "aarch64-linux-android",
     "--format-version", "1",
 ]))
 dest = Path("android/app/src/main/assets/rust-notices.txt")

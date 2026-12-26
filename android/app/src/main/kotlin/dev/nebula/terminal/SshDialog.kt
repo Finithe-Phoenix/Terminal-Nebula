@@ -135,16 +135,20 @@ internal class SshDialog(private val app: Activity, private val open: (SshProfil
             line("Conexiones con clave de Android Keystore")
             action("Nuevo perfil", true) { create() }
             for (entry in entries) action(entry.name + "   ·   " + entry.address) { review(entry) }
+            for (draft in HostDraft.list(app)) {
+                action("Borrador · " + draft.name) { create(draft) }
+            }
             action("Cerrar") { dismiss() }
         }
     }
 
-    private fun create() {
+    private fun create(draft: HostDraft? = null) {
         page("Nuevo perfil SSH") {
-            val label = field("Nombre del perfil")
-            val host = field("Servidor o IP")
-            val user = field("Usuario")
-            val port = field("Puerto", "22", true)
+            if (draft != null) line("Perfil recuperado. Verifica el servidor y autoriza una clave nueva.")
+            val label = field("Nombre del perfil", draft?.name.orEmpty())
+            val host = field("Servidor o IP", draft?.endpoint?.host.orEmpty())
+            val user = field("Usuario", draft?.endpoint?.user.orEmpty())
+            val port = field("Puerto", draft?.endpoint?.port?.toString() ?: "22", true)
             action("Ver huella", true) {
                 val name = label.text.toString().trim()
                 val endpoint = try {
@@ -168,11 +172,17 @@ internal class SshDialog(private val app: Activity, private val open: (SshProfil
                         line("Compara la huella con la que te dio tu equipo por otro canal. Si no coincide, cancela.")
                         line(profile.pin, 15, colors.accent).typeface = Typeface.MONOSPACE
                         action("Confirmar huella", true) {
-                            work("Creando clave", operation = { profiles.create(profile) }) { review(profile) }
+                            work("Creando clave", operation = {
+                                profiles.create(profile)
+                                if (draft != null) HostDraft.merge(app, emptyList(), draft)
+                            }) { review(profile) }
                         }
                         action("Cancelar") { dismiss() }
                     }
                 }
+            }
+            if (draft != null) action("Descartar borrador") {
+                work("Descartando", operation = { check(HostDraft.merge(app, emptyList(), draft)) }) { list() }
             }
             action("Cancelar") { dismiss() }
         }

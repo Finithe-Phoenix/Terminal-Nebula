@@ -16,6 +16,8 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked --features apk-tools
+      - run: cargo clippy --locked --lib --tests --features backup -- -D warnings
+      - run: cargo test --locked --release --lib --features backup backup::
       - run: cargo build --locked --release
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
@@ -83,7 +85,7 @@ jobs:
     name: ${{ matrix.job }}
     needs: android-build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +96,9 @@ jobs:
           - api: 35
             job: android-tablet
             evidence: emulator-tablet
+          - api: 35
+            job: android-backup
+            evidence: emulator-backup
           - api: 35
             job: android-ssh
             evidence: emulator-ssh
@@ -124,10 +129,22 @@ jobs:
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
+          NEBULA_BACKUP: ${{ matrix.job == 'android-backup' }}
           NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}
           NEBULA_TABLET: ${{ matrix.job == 'android-tablet' }}
         with:
           api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          script: android/emulator-test.sh
+      - name: Restore the encrypted document on a second clean emulator
+        if: matrix.job == 'android-backup'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          NEBULA_BACKUP: true
+        with:
+          avd-name: restore29
+          api-level: 29
           arch: x86_64
           target: google_apis
           script: android/emulator-test.sh

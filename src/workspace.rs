@@ -88,6 +88,10 @@ pub fn resolve(home: &Path, relative: &str) -> io::Result<PathBuf> {
 
 impl Workspace {
     pub fn validate(&self, home: &Path) -> io::Result<()> {
+        self.validate_dirs(|path| resolve(home, path).map(|_| ()))
+    }
+
+    pub(crate) fn validate_dirs(&self, check: impl Fn(&str) -> io::Result<()>) -> io::Result<()> {
         if self.version != 1 {
             return Err(invalid("versión de proyecto no compatible"));
         }
@@ -121,7 +125,7 @@ impl Workspace {
                     "cada comando admite una línea de hasta 1024 bytes sin controles",
                 ));
             }
-            resolve(home, &pane.dir)?;
+            check(&pane.dir)?;
         }
         Ok(())
     }

@@ -64,13 +64,14 @@ internal class Projects(
         val service = owner() ?: return
         work({ JSONArray(call("list")) }) { names ->
             if (owner() !== service) return@work
-            val options = mutableListOf("Guardar paneles actuales", "Importar TOML")
+            val options = mutableListOf("Guardar paneles actuales", "Importar TOML", "Copias cifradas")
             for (i in 0 until names.length()) options.add(names.getString(i))
             show(AlertDialog.Builder(app).setTitle("Proyectos")
                 .setItems(options.toTypedArray()) { _, i ->
                     when (i) {
                         0 -> save(service)
                         1 -> pick(null)
+                        2 -> app.startActivity(Intent(app, BackupActivity::class.java))
                         else -> review(options[i])
                     }
                 }.setNegativeButton("Cerrar", null).create())

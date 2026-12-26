@@ -14,6 +14,8 @@ use std::{
     process::{Child, Command},
 };
 
+#[cfg(feature = "backup")]
+mod backup;
 mod diagnostic;
 mod files;
 pub mod tools;

@@ -14,7 +14,7 @@ for arch in aarch64 x86_64; do
     dest="android/app/src/main/jniLibs/$abi"
     NEBULA_TOOL_DIGESTS=$(python3 android/tools/manifest.py "$dest")
     export NEBULA_TOOL_DIGESTS
-    cargo rustc --release --locked --lib --target "$target" -- \
+    cargo rustc --release --locked --lib --features backup --target "$target" -- \
         -C "linker=$linker" -C link-arg=-Wl,-z,max-page-size=16384
     "$toolchain/llvm-strip" -o "$dest/libneb_core.so" "target/$target/release/libneb_core.so"
     # Let PackageManager install the PIE under nativeLibraryDir for the device ABI.

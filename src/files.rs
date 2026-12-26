@@ -25,7 +25,7 @@ static SERIAL: AtomicU64 = AtomicU64::new(0);
 fn error(message: &str) -> io::Error {
     io::Error::other(message.to_owned())
 }
-fn safe(s: &str) -> bool {
+pub(crate) fn safe(s: &str) -> bool {
     !matches!(s,""|"."|".."|".git"|".ssh"|".nebula"|".nebula-bin"|".tmp")
         && !s.starts_with(".neb-") && s.len()<=255 && !s.chars().any(|c|c.is_control()||
         matches!(c,'/'|'\\'|'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))
@@ -37,7 +37,7 @@ fn validate(s: &str) -> io::Result<()> {
         Err(error("Nombre no permitido"))
     }
 }
-fn folder(home: &Path, relative: &str) -> io::Result<File> {
+pub(crate) fn folder(home: &Path, relative: &str) -> io::Result<File> {
     if !home.is_absolute() || relative.len() > 4096 {
         return Err(error("Ruta no válida"));
     }
@@ -93,7 +93,7 @@ fn list(dir: &File, hidden: bool) -> io::Result<Value> {
         .collect();
     Ok(json!({"items":items,"truncated":truncated}))
 }
-fn open(dir: &File, name: &str) -> io::Result<File> {
+pub(crate) fn open(dir: &File, name: &str) -> io::Result<File> {
     validate(name)?;
     let file: File = openat(
         dir,
