@@ -146,14 +146,22 @@ El trabajo `android-startup` de GitHub Actions usa Android 15 y la variante
 con el identificador `dev.nebula.terminal.benchmark`. La variante de uso
 diario no incorpora el observador ni el lanzador de pruebas.
 
-Se alternan dos formas de verificar Git y Python en la misma compilación.
-En la referencia, la primera shell inicia las comprobaciones. En el piloto,
-un hilo las inicia al crear la actividad para aprovechar el tiempo de
-preparación de la interfaz. La shell espera el resultado antes de habilitar
-las herramientas. El proceso comparte el resultado para el directorio
-inmutable de bibliotecas instalado por Android. Una herramienta dañada
-queda deshabilitada. La comprobación anticipada no modifica los archivos
-del usuario.
+Desde el protocolo `first-draw-v1` ambas modalidades inician la
+verificación de Git y Python al crear la actividad. La shell espera el
+resultado antes de habilitar las herramientas. El [piloto 0.4.16](322f564/README.md)
+y las series anteriores comparaban la verificación anticipada con hacerla
+al abrir la primera shell. Esos informes se verifican con los scripts
+del commit correspondiente.
+
+La nueva comparación solo cambia cómo se maneja el primer intento de
+dibujo en frío. La referencia (`immediate`) permite dibujar la ventana
+aunque la terminal todavía esté vacía. La alternativa (`bounded`) puede
+cancelar hasta seis intentos cuando la terminal aún no tiene un cuadro,
+siempre antes de 100 ms desde el primer intento. El siguiente pase de
+Android puede tardar más. La decisión nunca espera a recibir el foco,
+que puede depender del primer dibujo. Ningún retorno en caliente cancela
+el dibujo. Solo la [variante de medición](../android/app/src/benchmark/kotlin/dev/nebula/terminal/BenchmarkApplication.kt)
+incorpora el experimento. El piloto sigue dibujando de inmediato.
 
 El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
 CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba
@@ -161,8 +169,8 @@ preexistente. Cada pareja empieza con el paquete de medición sin datos y
 sin proceso. No se vacía la caché de archivos del sistema. La segunda
 apertura requiere que Android haya detenido la actividad, manteniendo la
 misma instancia, el proceso de Nebula y la shell del servicio. Se recogen
-30 parejas de cada modalidad, alternando referencia, piloto, piloto y
-referencia. Se conservan todas las muestras, incluida la primera.
+30 parejas de cada modalidad en bloques de cuatro. En cada bloque la
+referencia ocupa la primera y la última posición. Se conservan todas las muestras, incluida la primera.
 
 El reloj monotónico del dispositivo marca el instante anterior a
 `startActivity` en un proceso externo. El valor final procede de
@@ -176,7 +184,25 @@ tiempos del lanzador, ADB y la orden de comprobación quedan fuera.
 El artefacto `emulator-startup` contiene `startup.json`. Las marcas de
 tiempo están en nanosegundos. El resumen usa milisegundos. Un cambio
 de identidad, una muestra ausente o un error de foco invalida la serie.
-Para verificar los cálculos sin teléfono ejecuta `python3 tests/startup.py`.
+Los campos `first_pass_ns` y `allowed_ns` marcan el primer pase de
+predibujo y el primero que el observador deja continuar. `seen_ns` marca
+la primera vez que el predibujo ve el prompt en la terminal seleccionada.
+No es el instante exacto en que se leyó el PTY. `focus_ns` es la primera
+observación del foco de ventana y `prompt_ns` exige ambos requisitos
+simultáneamente. Los resúmenes de cada etapa se miden desde el lanzamiento.
+Para obtener un intervalo se restan las marcas de una misma apertura.
+
+Para verificar los cálculos con datos sintéticos ejecuta
+`python3 tests/startup.py`. Para reproducir el informe descarga los
+artefactos `nebula-terminal`, `nebula-benchmark` y `emulator-startup` de la
+misma ejecución y extrae los tres archivos indicados. Desde el repositorio
+en la revisión medida, el siguiente comando comprueba las bibliotecas
+de ambas APK, el aislamiento del observador, el SHA-256 de la variante
+medida, la revisión y las 120 muestras. No usa ADB.
+
+```sh
+python3 tests/startup.py app-debug.apk app-benchmark.apk startup.json "$(git rev-parse HEAD)"
+```
 
 ## Medición Android de dibujo completo y reutilización de filas
 

@@ -26,7 +26,7 @@ public final class LaunchDriver extends Activity {
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("sample", sample)
-                .putExtra("serial", getIntent().getBooleanExtra("serial", false));
+                .putExtra("defer", getIntent().getBooleanExtra("defer", false));
             long start = SystemClock.elapsedRealtimeNanos();
             startActivity(open);
             Log.i("NebLaunch", "start " + sample + " " + start);

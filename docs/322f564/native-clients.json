@@ -1,0 +1,22 @@
+{
+  "lib/arm64-v8a/libneb_cli.so": {
+    "previous": 2741400,
+    "current": 2742272,
+    "sha256": "4361878f04b7619978a5b091c9e7146f17cdcee95c9759e67bf2beb493eba80c"
+  },
+  "lib/arm64-v8a/libneb_core.so": {
+    "previous": 1709840,
+    "current": 1703776,
+    "sha256": "d785f4581ff4394aea5a3899088af2166fd07a85f7ee9407481aae5e44473e55"
+  },
+  "lib/x86_64/libneb_cli.so": {
+    "previous": 2860504,
+    "current": 2859592,
+    "sha256": "7e1a504afecb812dc44822b638478f1e47e96dc216a9c30fc0a9ed761023c97a"
+  },
+  "lib/x86_64/libneb_core.so": {
+    "previous": 1925104,
+    "current": 1915712,
+    "sha256": "f797d2ae4bb607b157d19d1c27fb0f8588c5d9eab276c279ce5500b4e32333c8"
+  }
+}

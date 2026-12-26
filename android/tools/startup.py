@@ -34,26 +34,39 @@ def log(pattern):
     raise RuntimeError(f"Timeout waiting for {pattern}")
 
 
-def timing(sample, serial, start, ready):
-    pid, hot, mode, created, resumed, prompt, commit = ready
-    if (hot, mode) != (str(bool(sample % 2)).lower(), str(serial).lower()):
-        raise ValueError("Unexpected lifecycle or verification mode")
-    start, created, resumed, prompt, commit = map(int, (start, created, resumed, prompt, commit))
+def timing(sample, defer, start, ready):
+    pid, hot, mode, *times = ready
+    created, resumed, first, allowed, seen, focused, prompt, commit, skipped, last_skip = map(int, times)
+    if (hot, mode) != (str(bool(sample % 2)).lower(), str(defer).lower()):
+        raise ValueError("Unexpected lifecycle or drawing mode")
+    start = int(start)
+    if not (resumed <= first <= allowed <= seen <= prompt and resumed <= focused <= prompt):
+        raise ValueError("Out-of-order traversal, prompt or focus")
+    if not (0 <= skipped <= 6 and int(pid) > 0):
+        raise ValueError("Invalid cancellation count or app PID")
+    if skipped:
+        if (not defer or sample % 2 or not first <= last_skip <= allowed
+                or last_skip - first >= 100_000_000):
+            raise ValueError("Cancelled a draw outside the experiment")
+    elif first != allowed or last_skip:
+        raise ValueError("Unaccounted traversal")
     if not (0 < created <= resumed <= prompt <= commit and 0 < start <= resumed):
         raise ValueError("Invalid clock sequence")
     if (created < start) != bool(sample % 2):
         raise ValueError("Activity was recreated or reused unexpectedly")
-    return dict(sample=sample, app_pid=int(pid), serial=serial, hot=bool(sample % 2),
+    return dict(sample=sample, app_pid=int(pid), defer=defer, hot=bool(sample % 2),
                 created_ns=created, start_ns=start, resumed_ns=resumed,
-                prompt_ns=prompt, commit_ns=commit, elapsed_ns=commit - start)
+                first_pass_ns=first, allowed_ns=allowed, seen_ns=seen, focus_ns=focused,
+                skipped=skipped, last_skip_ns=last_skip, prompt_ns=prompt, commit_ns=commit,
+                elapsed_ns=commit - start)
 
 
-def launch(sample, serial):
+def launch(sample, defer):
     adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample),
-        "--ez", "serial", str(serial).lower())
+        "--ez", "defer", str(defer).lower())
     start = log(rf"^start {sample} (\d+)$")
-    ready = log(rf"^ready {sample} (\d+) (true|false) (true|false) (\d+) (\d+) (\d+) (\d+)$")
-    row = timing(sample, serial, start, ready)
+    ready = log(rf"^ready {sample} (\d+) (true|false) (true|false)" + r" (\d+)" * 10 + "$")
+    row = timing(sample, defer, start, ready)
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
     focus = adb("shell", "dumpsys", "window", "windows")
@@ -70,23 +83,51 @@ def launch(sample, serial):
     return row
 
 
+def distribution(values):
+    values = sorted(values)
+    if len(values) != 30:
+        raise ValueError("Expected 30 observations per cell")
+    return dict(n=len(values), median_ms=statistics.median(values) / 1e6,
+                p95_ms=values[math.ceil(.95 * len(values)) - 1] / 1e6)
+
+
 def summary(rows):
     if len(rows) != PAIRS * 2 or any(row["sample"] != i for i, row in enumerate(rows)):
         raise ValueError("Incomplete sequence")
+    for i, row in enumerate(rows):
+        fields = [row[k] for k in ("created_ns", "resumed_ns", "first_pass_ns", "allowed_ns",
+                                    "seen_ns", "focus_ns", "prompt_ns", "commit_ns", "skipped",
+                                    "last_skip_ns")]
+        expected = timing(i, i // 2 % 4 in (1, 2), row["start_ns"],
+                          (row["app_pid"], str(row["hot"]).lower(), str(row["defer"]).lower(), *fields))
+        if row["shell_pid"] <= 0 or row != dict(expected, shell_pid=row["shell_pid"]):
+            raise ValueError("Inconsistent startup record")
     for cold, hot in zip(rows[::2], rows[1::2]):
-        if (cold["hot"] or not hot["hot"] or cold["commit_ns"] >= hot["start_ns"]
-                or any(cold[k] != hot[k] for k in ("created_ns", "app_pid", "shell_pid", "serial"))):
+        if (cold["commit_ns"] >= hot["start_ns"]
+                or any(cold[k] != hot[k] for k in ("created_ns", "app_pid", "shell_pid", "defer"))):
             raise ValueError("Resumption lost the process, activity or PTY")
     result = {}
-    for serial in (True, False):
+    for defer in (False, True):
         for hot in (False, True):
-            values = sorted(row["elapsed_ns"] for row in rows if row["serial"] == serial and row["hot"] == hot)
-            if len(values) != 30:
-                raise ValueError("Expected 30 observations per cell")
-            name = ("serial" if serial else "early") + ("_hot" if hot else "_cold")
-            result[name] = dict(n=len(values), median_ms=statistics.median(values) / 1e6,
-                                p95_ms=values[math.ceil(.95 * len(values)) - 1] / 1e6)
+            cell = [row for row in rows if row["defer"] == defer and row["hot"] == hot]
+            name = ("bounded" if defer else "immediate") + ("_hot" if hot else "_cold")
+            data = distribution(row["elapsed_ns"] for row in cell)
+            data["cancelled_launches"] = sum(row["skipped"] > 0 for row in cell)
+            for stage in ("resumed", "first_pass", "allowed", "seen", "focus", "prompt"):
+                data[stage] = distribution(row[stage + "_ns"] - row["start_ns"] for row in cell)
+            result[name] = data
     return result
+
+
+def review(report, apk, commit):
+    record = json.loads(Path(report).read_text())
+    if (record.get("protocol") != "first-draw-v1" or record["commit"] != commit
+            or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
+        raise ValueError("Incorrect protocol, revision or APK")
+    stats = summary(record["samples"])
+    if record["summary"] != stats:
+        raise ValueError("Summary does not match samples")
+    return stats
 
 
 def run():
@@ -99,18 +140,18 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="first-draw-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
-        serial = pair % 4 in (0, 3)
+        defer = pair % 4 in (1, 2)
         if adb("shell", "pm", "clear", PACKAGE) != "Success":
             raise RuntimeError("Cannot prepare empty benchmark install")
         adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
         if adb("shell", "pidof " + PACKAGE + " || true"):
             raise RuntimeError("Cold process still running")
         for sample in (pair * 2, pair * 2 + 1):
-            item = launch(sample, serial)
+            item = launch(sample, defer)
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)

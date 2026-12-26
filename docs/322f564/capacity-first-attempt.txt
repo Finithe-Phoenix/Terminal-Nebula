@@ -1,0 +1,7 @@
+java.lang.IllegalStateException: Timeout waiting for first shell
+	at dev.nebula.terminal.CapacityProbe.waitFor(CapacityProbe.kt:40)
+	at dev.nebula.terminal.CapacityProbe.ready(CapacityProbe.kt:43)
+	at dev.nebula.terminal.CapacityProbe.create(CapacityProbe.kt:181)
+	at dev.nebula.terminal.CapacityProbe.run(CapacityProbe.kt:377)
+	at dev.nebula.terminal.InputProbe.onStart(InputProbe.kt:625)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2594)

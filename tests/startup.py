@@ -1,5 +1,8 @@
 """Synthetic clock samples and identity failures. Never invoke adb."""
+import hashlib
+import json
 import runpy
+import tempfile
 import sys
 from pathlib import Path
 from zipfile import ZipFile
@@ -10,15 +13,22 @@ timing = probe["timing"]
 rows = []
 for i in range(120):
     start = 1_000_000_000 * (i + 1)
-    row = timing(i, i % 4 < 2, start, (
-        str(i // 2 + 1), str(bool(i % 2)).lower(), str(i % 4 < 2).lower(),
-        start + 1 - (i % 2) * 1_000_000_000, start + 2, start + 3, start + (i // 4 + 1) * 1_000_000))
+    defer = i // 2 % 4 in (1, 2)
+    skip = defer and not i % 2
+    row = timing(i, defer, start, (
+        str(i // 2 + 1), str(bool(i % 2)).lower(), str(defer).lower(),
+        start + 1 - (i % 2) * 1_000_000_000, start + 2, start + 3, start + (5 if skip else 3),
+        start + 6, start + (7 if skip else 4), start + 8, start + (i // 4 + 1) * 1_000_000,
+        int(skip), start + 3 if skip else 0))
     row["shell_pid"] = i // 2 + 21
     rows.append(row)
 
 stats = summary(rows)
 assert len(stats) == 4
-assert all(v == dict(n=30, median_ms=15.5, p95_ms=29) for v in stats.values())
+assert all((v["n"], v["median_ms"], v["p95_ms"]) == (30, 15.5, 29) for v in stats.values())
+for name, cell in stats.items():
+    assert cell["cancelled_launches"] == (30 if name == "bounded_cold" else 0)
+    assert cell["seen"]["median_ms"] == 6e-6
 
 
 def rejects(function, *args):
@@ -29,19 +39,51 @@ def rejects(function, *args):
     raise AssertionError("Measurement should have failed")
 
 
-for key in ("shell_pid", "app_pid", "created_ns", "serial", "hot", "sample"):
+def altered(index, **overrides):
     changed = rows.copy()
-    changed[1] = dict(rows[1], **{key: rows[1][key] + 1 if type(rows[1][key]) is int else not rows[1][key]})
+    changed[index] = dict(rows[index], **overrides)
     rejects(summary, changed)
+
+
+for key in ("shell_pid", "app_pid", "created_ns", "defer", "hot", "sample", "elapsed_ns"):
+    altered(1, **{key: rows[1][key] + 1 if type(rows[1][key]) is int else not rows[1][key]})
 rejects(summary, rows[1:])
-rejects(timing, 0, True, 2, (12, "false", "true", 1, 4, 5, 6))
-rejects(timing, 1, True, 2, (12, "true", "true", 1, 4, 5, 3))
-rejects(timing, 1, False, 2, (12, "false", "false", 1, 4, 5, 6))
-print("Startup metrics OK: median, nearest-rank p95, clocks, missing samples, process, activity and PTY")
+altered(0, created_ns=1)
+altered(1, commit_ns=rows[1]["start_ns"])
+altered(0, skipped=1, last_skip_ns=rows[0]["first_pass_ns"])
+altered(2, skipped=7)
+altered(2, last_skip_ns=0)
+altered(2, seen_ns=rows[2]["first_pass_ns"])
+altered(2, focus_ns=rows[2]["commit_ns"])
+altered(2, skipped=0, last_skip_ns=0)
+altered(3, skipped=1, last_skip_ns=rows[3]["first_pass_ns"])
+rejects(timing, 2, True, 1, (12, "false", "true", 2, 3, 4, 100000005, 100000006, 6,
+                              100000007, 100000008, 1, 100000004))
+# A busy UI thread may only get its next traversal well after the deadline.
+timing(2, True, 1, (12, "false", "true", 2, 3, 4, 110000000, 110000001, 6,
+                    110000002, 110000003, 6, 99999999))
+print("Startup metrics OK: traversal limits, ABBA order, median, p95, focus, clocks, process, activity and PTY")
+
+with tempfile.TemporaryDirectory() as tmp:
+    apk = Path(tmp) / "sample.apk"
+    apk.write_bytes(b"fixture")
+    report = Path(tmp) / "startup.json"
+    payload = dict(protocol="first-draw-v1", commit="abc", samples=rows,
+                   apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest(), summary=stats)
+    report.write_text(json.dumps(payload))
+    assert probe["review"](report, apk, "abc") == stats
+    rejects(probe["review"], report, apk, "def")
+    report.write_text(json.dumps(dict(payload, summary={})))
+    rejects(probe["review"], report, apk, "abc")
+    report.write_text(json.dumps(payload))
+    apk.write_bytes(b"different")
+    rejects(probe["review"], report, apk, "abc")
 
 # When both artifacts exist, ensure the observer stays out of the pilot
 # and both variants really measure the same native libraries.
-if len(sys.argv) == 3:
+if len(sys.argv) not in (1, 3, 5):
+    sys.exit('startup.py [pilot.apk benchmark.apk [startup.json COMMIT]]')
+if len(sys.argv) >= 3:
     with ZipFile(sys.argv[1]) as pilot, ZipFile(sys.argv[2]) as benchmark:
         for apk in (pilot, benchmark):
             dex = b"".join(apk.read(name) for name in apk.namelist() if name.endswith(".dex"))
@@ -52,3 +94,9 @@ if len(sys.argv) == 3:
         assert libs and libs == {name for name in benchmark.namelist() if name.endswith(".so")}
         assert all(pilot.read(name) == benchmark.read(name) for name in libs)
         print(f"Observer isolated from pilot, {len(libs)} identical native binaries")
+
+if len(sys.argv) == 5:
+    results = probe["review"](sys.argv[3], sys.argv[2], sys.argv[4])
+    for cell, values in results.items():
+        print(cell, "n", values["n"], "median_ms", values["median_ms"],
+              "p95_ms", values["p95_ms"], "cancelled_launches", values["cancelled_launches"])
