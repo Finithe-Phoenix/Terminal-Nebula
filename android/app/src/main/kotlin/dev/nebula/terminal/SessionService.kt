@@ -1,5 +1,6 @@
 package dev.nebula.terminal
 
+import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -40,7 +42,7 @@ internal class SessionService : Service() {
     var selected: Shell? = null
         private set
     private val home by lazy { filesDir.canonicalFile }
-    private val database by lazy { TabStore(applicationContext) }
+    private lateinit var database: TabStore
     private val journal = lazy { CommandLog(applicationContext) }
     private val main = Handler(Looper.getMainLooper())
     private val pending = AtomicReference<List<SavedTab>?>()
@@ -78,11 +80,21 @@ internal class SessionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val serviceAt = SystemClock.elapsedRealtimeNanos()
+        val opening = takeLayout(application)
+        database = opening.store
         io.execute {
-            val result = runCatching { database.read() }
+            // The same FIFO executor opens and reads the database. Never cache
+            // the saved tabs before a service exists or wait on the UI thread.
+            val result = runCatching {
+                check(opening.available)
+                database.read()
+            }
             val legacy = state.getInt("live", 0).coerceIn(0, MAX_TABS)
             main.post {
                 if (disposed) return@post
+                (application as NebulaApplication).layoutReady(
+                    opening.early, serviceAt, opening.begin, opening.end)
                 saved = result.getOrDefault(emptyList())
                 layoutAvailable = result.isSuccess
                 if (!layoutAvailable) {
@@ -392,11 +404,42 @@ internal class SessionService : Service() {
         super.onDestroy()
     }
 
-    private companion object {
+    // The worker only opens the database. An open failure takes the same
+    // temporary-session path as a failed read and never schedules a save.
+    private class Opening(app: Application, val early: Boolean) : Runnable {
+        val store = TabStore(app)
+        var begin = 0L
+        var end = 0L
+        var available = false
+
+        override fun run() {
+            begin = SystemClock.elapsedRealtimeNanos()
+            available = runCatching { store.readableDatabase }.isSuccess
+            end = SystemClock.elapsedRealtimeNanos()
+        }
+    }
+
+    companion object {
         // Ordered across rapid detach, stop and rebind of different services.
-        val io = Executors.newSingleThreadExecutor()
-        const val CHANNEL = "terminal"
-        const val ID = 1
+        private val io = Executors.newSingleThreadExecutor()
+        // Main-thread only. Transfer ownership once, including when the first
+        // service starts before MainActivity. Later services open after close.
+        private var first: Opening? = null
+        private var claimed = false
+
+        internal fun prepareFirstLayout(app: Application) {
+            if (!claimed && first == null) first = Opening(app, true).also { io.execute(it) }
+        }
+
+        private fun takeLayout(app: Application): Opening {
+            claimed = true
+            val opening = first ?: Opening(app, false).also { io.execute(it) }
+            first = null
+            return opening
+        }
+
+        private const val CHANNEL = "terminal"
+        private const val ID = 1
         const val STOP = "dev.nebula.terminal.STOP_SESSIONS"
     }
 }

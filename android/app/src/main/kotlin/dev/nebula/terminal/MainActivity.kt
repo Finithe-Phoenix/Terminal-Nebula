@@ -147,7 +147,7 @@ class MainActivity : Activity() {
             addView(tabs)
         }
         root.addView(strip)
-        grid = PanelGrid(this, (application as NebulaApplication).initialPanels, { activate(it) }, { shell, h, w ->
+        grid = PanelGrid(this, 1, { activate(it) }, { shell, h, w ->
             if (shell.dimensions != (h to w)) {
                 shell.send(rows = h, cols = w)
                 service?.snapshot()

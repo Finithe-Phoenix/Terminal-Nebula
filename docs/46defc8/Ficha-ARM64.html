@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Nebula · Ficha ARM64</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f3f7ff;--muted:#b4c3d9;--edge:#30405c;--mint:#63edc9;--card:#151f32}
+body{margin:0;background:#0c1321;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1170px;margin:auto;padding:30px clamp(15px,4vw,46px) 70px}
+.row,.tools,.filters,.result{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tools{justify-content:space-between}
+.brand,.small,.num{font:700 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.09em}
+.brand,.num,code{color:var(--mint)}
+.brand{font-size:15px}
+.brand b{border:1px solid;border-radius:6px;padding:5px 8px;margin-right:10px}
+h1{font-size:clamp(28px,5vw,47px);line-height:1.13;letter-spacing:-.035em;margin:26px 0 10px}
+h2{font-size:21px;margin:0}
+p{color:var(--muted);margin:6px 0 15px;overflow-wrap:anywhere}
+.small{color:var(--muted)}
+input,select,button,.btn{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--edge);background:#10192a;color:var(--ink);min-height:44px;max-width:100%}
+input{width:100%;min-width:0}
+input::placeholder{color:#99a9c1}
+button,.btn{font-weight:600;cursor:pointer;background:#253453}
+button:hover,select:hover{border-color:var(--mint)}
+.primary{background:var(--mint);color:#0d2320}
+:focus-visible{outline:3px solid #c1afff;outline-offset:2px}
+summary{cursor:pointer;font-weight:650}
+details,article,.overview{background:var(--card);border:1px solid var(--edge);border-radius:15px;padding:19px}
+details{margin-top:22px}
+.details,.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.details{grid-template-columns:repeat(3,minmax(0,1fr))}
+.details label{font-size:14px;color:var(--muted)}
+.details label>*{display:block;width:100%;margin-top:4px;font-size:16px}
+.wide{grid-column:1/-1}
+.overview{margin:16px 0 23px 0}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
+.counts strong{display:block;font:600 24px ui-monospace,monospace}
+#pass{color:var(--mint)}#fail{color:#ff96a7}#blocked{color:#f7ce78}
+progress{margin-top:14px;width:100%;accent-color:var(--mint);height:9px}
+aside{font-size:14px;color:var(--muted)}
+#notice{color:#efda9e;margin:10px 0 0}
+article{display:flex;flex-direction:column;border-top:3px solid var(--edge);break-inside:avoid}
+article[data-state=pass]{border-top-color:var(--mint)}
+article[data-state=fail]{border-top-color:#ff96a7}
+article[data-state=blocked]{border-top-color:#f7ce78}
+h3{font-size:19px;margin:8px 0}
+article p{font-size:15px}
+.result{margin-top:auto}
+.result input{flex:1 1 170px}
+[hidden]{display:none!important}
+code{font-size:.94em}
+@media(max-width:760px){.cards,.details{grid-template-columns:1fr}.counts{grid-template-columns:1fr 1fr}.result>*{width:100%}.tools{gap:22px}}
+@media print{*{color:black!important;background:white!important}body{font-size:10pt}main{padding:0}.tools .row,.filters,button,#notice,progress{display:none}.cards{display:block}article,article[hidden]{display:block!important;margin-top:6px;padding:8px}article p{margin-bottom:3px;font-size:10pt}.result input{display:none}.printNote{display:block!important;overflow-wrap:anywhere}.details{display:block}.details label{display:block}.details input{padding:2px;min-height:20px;font-size:10pt}}
+</style></head><body>
+<main><header class="tools"><span class="brand"><b>&gt;_</b>Nebula / Android</span>
+<div class="row"><input id="read" type="file" accept=".json,application/json" hidden><button id="open">Abrir ficha</button><button id="print">Imprimir</button><button class="primary" id="save">Guardar JSON</button></div></header>
+<h1>Validación física ARM64</h1>
+<p>38 comprobaciones por dispositivo. Registra lo observado y guarda una ficha separada para el teléfono y la tableta. Usa solo proyectos de prueba.</p>
+<aside>Sin conexión. Guarda el JSON antes de cerrar la página. No incluyas credenciales, números de serie ni contenido privado. Las marcas manuales requieren evidencias independientes.</aside>
+<div role="status" id="notice" aria-live="polite"></div>
+<details id="equipment" open><summary>Identificación de la prueba</summary>
+<div class="details">
+<label>Formato<select id="form"><option value="">Seleccionar</option><option>Teléfono</option><option>Tableta</option></select></label>
+<label>Modelo y SoC<input id="model" maxlength="140"></label>
+<label>Android y parche<input id="android" maxlength="80"></label>
+<label>Canal<select id="channel"><option value="">Seleccionar</option><option>pilot</option><option>benchmark</option><option>debug</option><option>release</option></select></label>
+<label>Teclado y orientación<input id="keyboard" maxlength="140"></label>
+<label>Hz, brillo y modo de energía<input id="display" maxlength="140"></label>
+<label class="wide">Revisión Git completa<input id="revision" maxlength="40" spellcheck="false"></label>
+<label class="wide">SHA-256 de la APK firmada<input id="apk" maxlength="64" spellcheck="false"></label>
+<label class="wide">Entorno de red, duración e incidencias<input id="context" maxlength="500"></label>
+</div></details>
+<section class="overview"><div class="tools"><h2>Resultados manuales</h2><span id="total"></span></div>
+<div class="counts" aria-live="polite"><div><strong id="pending">38</strong>Pendientes</div><div><strong id="pass">0</strong>Correctas</div><div><strong id="fail">0</strong>Fallos</div><div><strong id="blocked">0</strong>Bloqueadas</div></div>
+<progress id="progress" aria-label="Pruebas con resultado registrado" max="38" value="0"></progress></section>
+<div class="filters"><select id="group" aria-label="Área"><option value="">Todas las áreas</option><option>Dispositivo</option><option>Entrada y accesibilidad</option><option>Sesiones y privacidad</option><option>Paneles y proyectos</option><option>Herramientas y archivos</option><option>Conexión y copias</option><option>Carga y estabilidad</option></select>
+<select id="filter" aria-label="Filtrar resultados"><option value="">Todos los estados</option><option value="pending">Pendientes</option><option value="pass">Correctas</option><option value="fail">Fallos</option><option value="blocked">Bloqueadas</option></select>
+<span id="visible" class="small"></span></div>
+<section class="cards" aria-label="Pruebas"><article id="q0" data-group="Dispositivo" data-state="pending">
+    <div class="row"><span class="num">01</span><span class="small">Dispositivo</span></div>
+    <h3>Arquitectura</h3><p><code>neb --version</code> muestra aarch64 y <code>uname -m</code> identifica el kernel</p>
+    <div class="result"><select id="s0" aria-label="Resultado de Arquitectura"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n0" aria-label="Observaciones de Arquitectura" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q1" data-group="Dispositivo" data-state="pending">
+    <div class="row"><span class="num">02</span><span class="small">Dispositivo</span></div>
+    <h3>Diagnóstico</h3><p>En menú, 20/20 · PTY OK</p>
+    <div class="result"><select id="s1" aria-label="Resultado de Diagnóstico"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n1" aria-label="Observaciones de Diagnóstico" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q2" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">03</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Entrada</h3><p>Escribir <code>echo café</code> y confirmar el acento, probar teclas físicas y virtuales</p>
+    <div class="result"><select id="s2" aria-label="Resultado de Entrada"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n2" aria-label="Observaciones de Entrada" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q3" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">04</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Informe por panel</h3><p>Seguir la prueba de entrada con el teclado físico, guardar los cuatro informes y anotar distribución y cambios de foco</p>
+    <div class="result"><select id="s3" aria-label="Resultado de Informe por panel"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n3" aria-label="Observaciones de Informe por panel" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q4" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">05</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Pegado</h3><p>Copiar dos líneas de prueba, cancelar y verificar que no se ejecutan, repetir aceptando</p>
+    <div class="result"><select id="s4" aria-label="Resultado de Pegado"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n4" aria-label="Observaciones de Pegado" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q5" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">06</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Tamaño</h3><p><code>stty size</code> refleja giros y aparición del teclado</p>
+    <div class="result"><select id="s5" aria-label="Resultado de Tamaño"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n5" aria-label="Observaciones de Tamaño" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q6" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">07</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Texto e IME</h3><p>Con escala de sistema 130 % y 200 %, activar Noto Sans Mono, pellizcar y comprobar la línea activa tras <code>seq 1 60</code> con teclado visible en ambas orientaciones</p>
+    <div class="result"><select id="s6" aria-label="Resultado de Texto e IME"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n6" aria-label="Observaciones de Texto e IME" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q7" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">08</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Teclado físico</h3><p>Ctrl + Mayús + T abre una pestaña, Ctrl + Tab vuelve a la primera, F11 conserva el foco y <code>echo $$</code> devuelve el PID esperado</p>
+    <div class="result"><select id="s7" aria-label="Resultado de Teclado físico"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n7" aria-label="Observaciones de Teclado físico" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q8" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">09</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>Ratón</h3><p>Rueda desplaza, Ctrl + rueda cambia el tamaño y botón derecho permite seleccionar en pestaña normal</p>
+    <div class="result"><select id="s8" aria-label="Resultado de Ratón"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n8" aria-label="Observaciones de Ratón" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q9" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">10</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>TalkBack</h3><p>Registrar versión. Recorrer cabecera, pestañas, salida, estado y teclas. Escuchar la pestaña elegida, ejecutar <code>false</code>, confirmar código 1 y usar las acciones de zoom y desplazamiento</p>
+    <div class="result"><select id="s9" aria-label="Resultado de TalkBack"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n9" aria-label="Observaciones de TalkBack" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q10" data-group="Entrada y accesibilidad" data-state="pending">
+    <div class="row"><span class="num">11</span><span class="small">Entrada y accesibilidad</span></div>
+    <h3>TalkBack en privado</h3><p>Con texto ficticio, comprobar que se oye «Terminal privada», que se omite su salida y que no se ofrece copiar</p>
+    <div class="result"><select id="s10" aria-label="Resultado de TalkBack en privado"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n10" aria-label="Observaciones de TalkBack en privado" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q11" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">12</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Señales</h3><p><code>sleep 60</code> termina con ^C y una pestaña de prueba se cierra con ^D</p>
+    <div class="result"><select id="s11" aria-label="Resultado de Señales"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n11" aria-label="Observaciones de Señales" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q12" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">13</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Tareas</h3><p>La segunda pestaña muestra PRUEBA y guarda código 1 para api</p>
+    <div class="result"><select id="s12" aria-label="Resultado de Tareas"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n12" aria-label="Observaciones de Tareas" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q13" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">14</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Reconexión</h3><p>Mismos PID por pestaña, carpeta conservada y salida pendiente recibida</p>
+    <div class="result"><select id="s13" aria-label="Resultado de Reconexión"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n13" aria-label="Observaciones de Reconexión" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q14" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">15</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Cierre forzado</h3><p>Aviso al abrir, ningún comando repetido, archivo con una sola línea</p>
+    <div class="result"><select id="s14" aria-label="Resultado de Cierre forzado"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n14" aria-label="Observaciones de Cierre forzado" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q15" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">16</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Salida</h3><p><code>exit 17</code> muestra el resultado correcto</p>
+    <div class="result"><select id="s15" aria-label="Resultado de Salida"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n15" aria-label="Observaciones de Salida" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q16" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">17</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Notificación</h3><p>Con permiso concedido se vuelve a la app y se pueden detener las shells</p>
+    <div class="result"><select id="s16" aria-label="Resultado de Notificación"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n16" aria-label="Observaciones de Notificación" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q17" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">18</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Registro</h3><p>En una pestaña con historial, ejecutar <code>sh -c &#x27;exit 17&#x27;</code>, filtrar errores, marcar un favorito y buscarlo después de reiniciar</p>
+    <div class="result"><select id="s17" aria-label="Resultado de Registro"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n17" aria-label="Observaciones de Registro" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q18" data-group="Sesiones y privacidad" data-state="pending">
+    <div class="row"><span class="num">19</span><span class="small">Sesiones y privacidad</span></div>
+    <h3>Modo privado</h3><p>En una pestaña privada ejecutar <code>echo marcador</code>, comprobar que no aparece en el registro, capturas ni recuperación</p>
+    <div class="result"><select id="s18" aria-label="Resultado de Modo privado"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n18" aria-label="Observaciones de Modo privado" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q19" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">20</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Cuatro paneles</h3><p>Anotar los cuatro PID, renombrar, modificar los divisores y verificar <code>stty size</code> en cada panel</p>
+    <div class="result"><select id="s19" aria-label="Resultado de Cuatro paneles"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n19" aria-label="Observaciones de Cuatro paneles" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q20" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">21</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Foco físico</h3><p>Ctrl + Mayús + 1 a 4 y escribir en cada panel. Ninguna tecla debe ir a otra shell. Repetir en ventana múltiple y al rotar</p>
+    <div class="result"><select id="s20" aria-label="Resultado de Foco físico"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n20" aria-label="Observaciones de Foco físico" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q21" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">22</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Panel oculto</h3><p>Lanzar <code>sleep 15; echo listo-$$</code>, ocultar y volver a añadir. Mismo PID y resultado visible</p>
+    <div class="result"><select id="s21" aria-label="Resultado de Panel oculto"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n21" aria-label="Observaciones de Panel oculto" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q22" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">23</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Proyectos</h3><p>Crear las carpetas de la guía, guardar los cuatro paneles, reiniciar y abrir el proyecto. Comprobar rutas, foco y proporciones</p>
+    <div class="result"><select id="s22" aria-label="Resultado de Proyectos"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n22" aria-label="Observaciones de Proyectos" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q23" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">24</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Documentos</h3><p>Exportar TOML, abrir con un editor, cambiar el nombre, importar y verificar la vista previa. Cancelar ambos selectores y repetir con un proveedor externo</p>
+    <div class="result"><select id="s23" aria-label="Resultado de Documentos"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n23" aria-label="Observaciones de Documentos" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q24" data-group="Paneles y proyectos" data-state="pending">
+    <div class="row"><span class="num">25</span><span class="small">Paneles y proyectos</span></div>
+    <h3>Arranque</h3><p>Importar la plantilla Equipo. Abrir sin comandos y después autorizar una vez. Confirmar la ruta y NEBULA solo en la segunda apertura. Comprobar que Restaurar omite esas órdenes</p>
+    <div class="result"><select id="s24" aria-label="Resultado de Arranque"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n24" aria-label="Observaciones de Arranque" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q25" data-group="Herramientas y archivos" data-state="pending">
+    <div class="row"><span class="num">26</span><span class="small">Herramientas y archivos</span></div>
+    <h3>Desarrollo local</h3><p>En modo avión seguir la guía sin conexión. Verificar las herramientas, editar, ejecutar Python, hacer commit y validar el bundle en Linux</p>
+    <div class="result"><select id="s25" aria-label="Resultado de Desarrollo local"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n25" aria-label="Observaciones de Desarrollo local" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q26" data-group="Herramientas y archivos" data-state="pending">
+    <div class="row"><span class="num">27</span><span class="small">Herramientas y archivos</span></div>
+    <h3>Catálogo</h3><p>Retirar y reactivar Python, abrir otra pestaña y comprobar que se conserva el repositorio</p>
+    <div class="result"><select id="s26" aria-label="Resultado de Catálogo"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n26" aria-label="Observaciones de Catálogo" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q27" data-group="Herramientas y archivos" data-state="pending">
+    <div class="row"><span class="num">28</span><span class="small">Herramientas y archivos</span></div>
+    <h3>Archivos</h3><p>Editar un nombre Unicode, provocar un conflicto desde otra pestaña y usar Copia. Comprobar ambas versiones y probar rotación mientras se edita</p>
+    <div class="result"><select id="s27" aria-label="Resultado de Archivos"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n27" aria-label="Observaciones de Archivos" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q28" data-group="Herramientas y archivos" data-state="pending">
+    <div class="row"><span class="num">29</span><span class="small">Herramientas y archivos</span></div>
+    <h3>Proveedor</h3><p>Exportar un bundle a Descargas y a un proveedor externo, importarlo en otra carpeta y verificarlo con Git. Retirar acceso y cancelar otra transferencia</p>
+    <div class="result"><select id="s28" aria-label="Resultado de Proveedor"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n28" aria-label="Observaciones de Proveedor" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q29" data-group="Conexión y copias" data-state="pending">
+    <div class="row"><span class="num">30</span><span class="small">Conexión y copias</span></div>
+    <h3>SSH</h3><p>Seguir la guía SSH. Verificar la huella en otro canal, registrar la clave pública, comprobar entrada y giro, interrumpir la red y reconectar manualmente</p>
+    <div class="result"><select id="s29" aria-label="Resultado de SSH"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n29" aria-label="Observaciones de SSH" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q30" data-group="Conexión y copias" data-state="pending">
+    <div class="row"><span class="num">31</span><span class="small">Conexión y copias</span></div>
+    <h3>SFTP</h3><p>Subir y descargar un archivo de prueba, comparar las huellas y comprobar el rechazo de un destino existente. Retirar la autorización del servidor y borrar el perfil</p>
+    <div class="result"><select id="s30" aria-label="Resultado de SFTP"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n30" aria-label="Observaciones de SFTP" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q31" data-group="Conexión y copias" data-state="pending">
+    <div class="row"><span class="num">32</span><span class="small">Conexión y copias</span></div>
+    <h3>Copia y recuperación</h3><p>Con datos de prueba, completar la guía de copias en dos dispositivos. Registrar memoria, tiempo y sumas. Rechazar una contraseña incorrecta y comprobar el conflicto de nombre. Conservar la instalación original</p>
+    <div class="result"><select id="s31" aria-label="Resultado de Copia y recuperación"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n31" aria-label="Observaciones de Copia y recuperación" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q32" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">33</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Salida larga</h3><p>En una sola pestaña ejecutar <code>echo inicio-$$; seq 1 100000; echo fin-$$</code>. Buscar la marca inicial con el PID de la última línea. Desplazar, desconectar y volver. Confirmar la misma fila y el PID. Registrar PSS antes y después, con teclado táctil y físico</p>
+    <div class="result"><select id="s32" aria-label="Resultado de Salida larga"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n32" aria-label="Observaciones de Salida larga" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q33" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">34</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Historial en segundo plano</h3><p>Con datos de ensayo, recorrer varias páginas de salida, buscar una marca y anotar PID y posición. Enviar la app al fondo, usar otra app y volver. Registrar PSS y comprobar la marca, el desplazamiento y el PID si sigue viva la shell. Indicar si hubo aviso de memoria o interrupción del proceso</p>
+    <div class="result"><select id="s33" aria-label="Resultado de Historial en segundo plano"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n33" aria-label="Observaciones de Historial en segundo plano" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q34" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">35</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Veinte pestañas</h3><p>Con datos de ensayo abrir progresivamente 20 shells. Registrar PSS, comprobar el límite al intentar la 21, buscar con Ctrl + Mayús + K y comprobar los PID tras desconectar. Interrumpir si Android muestra avisos de memoria</p>
+    <div class="result"><select id="s34" aria-label="Resultado de Veinte pestañas"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n34" aria-label="Observaciones de Veinte pestañas" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q35" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">36</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Rendimiento</h3><p>Adjuntar informes validados del protocolo de medición con PSS, CPU, temperatura, batería, Hz y revisión. Anotar si el panel tiene refresco variable</p>
+    <div class="result"><select id="s35" aria-label="Resultado de Rendimiento"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n35" aria-label="Observaciones de Rendimiento" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q36" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">37</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Estabilidad de ocho horas</h3><p>Completar el diagnóstico de jornada y adjuntar el informe validado, anotaciones de interacción y registro de fallos</p>
+    <div class="result"><select id="s36" aria-label="Resultado de Estabilidad de ocho horas"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n36" aria-label="Observaciones de Estabilidad de ocho horas" maxlength="400" placeholder="Observación o referencia"></div></article>
+<article id="q37" data-group="Carga y estabilidad" data-state="pending">
+    <div class="row"><span class="num">38</span><span class="small">Carga y estabilidad</span></div>
+    <h3>Parada explícita</h3><p>Sin aviso de interrupción después de detener todas las sesiones</p>
+    <div class="result"><select id="s37" aria-label="Resultado de Parada explícita"><option value="pending">Pendiente</option><option value="pass">Correcto</option><option value="fail">Fallo</option><option value="blocked">Bloqueado</option></select>
+    <input id="n37" aria-label="Observaciones de Parada explícita" maxlength="400" placeholder="Observación o referencia"></div></article></section></main>
+<script>
+const el=id=>document.getElementById(id)
+const names=["Arquitectura", "Diagnóstico", "Entrada", "Informe por panel", "Pegado", "Tamaño", "Texto e IME", "Teclado físico", "Ratón", "TalkBack", "TalkBack en privado", "Señales", "Tareas", "Reconexión", "Cierre forzado", "Salida", "Notificación", "Registro", "Modo privado", "Cuatro paneles", "Foco físico", "Panel oculto", "Proyectos", "Documentos", "Arranque", "Desarrollo local", "Catálogo", "Archivos", "Proveedor", "SSH", "SFTP", "Copia y recuperación", "Salida larga", "Historial en segundo plano", "Veinte pestañas", "Rendimiento", "Estabilidad de ocho horas", "Parada explícita"]
+const ids=['form','model','android','channel','keyboard','display','revision','apk','context']
+const states=['pending','pass','fail','blocked']
+const schema='nebula-arm64-manual-v1'
+let dirty=false
+function snapshot(){
+ return {schema,device:Object.fromEntries(ids.map(id=>[id,el(id).value])),tests:names.map((name,i)=>({name,state:el('s'+i).value,note:el('n'+i).value}))}
+}
+function valid(doc){
+ if(!doc||doc.schema!==schema||!doc.device||!Array.isArray(doc.tests)||doc.tests.length!==names.length)return false
+ return ids.every(id=>{const val=doc.device[id],field=el(id)
+  return typeof val==='string'&&!/[\r\n]/.test(val)&&(field.options?Array.from(field.options).some(o=>o.value===val):val.length<=field.maxLength)
+ }) && doc.tests.every((r,i)=>r&&r.name===names[i]&&states.includes(r.state)&&typeof r.note==='string'&&r.note.length<=400&&!/[\r\n]/.test(r.note))
+}
+function update(){
+ const counts={pending:0,pass:0,fail:0,blocked:0}
+ let visible=0
+ names.forEach((_,i)=>{
+  const card=el('q'+i),state=el('s'+i).value
+  counts[state]++
+  card.dataset.state=state
+  card.hidden=!!((el('group').value&&el('group').value!==card.dataset.group)||(el('filter').value&&el('filter').value!==state))
+  if(!card.hidden)visible++
+ })
+ states.forEach(k=>el(k).textContent=counts[k])
+ const done=names.length-counts.pending
+ el('progress').value=done
+ el('total').textContent=done+' de '+names.length+' registradas'
+ el('visible').textContent=visible+' visibles'
+}
+function restore(doc){
+ if(!valid(doc))throw Error()
+ ids.forEach(id=>el(id).value=doc.device[id])
+ doc.tests.forEach((r,i)=>{el('s'+i).value=r.state;el('n'+i).value=r.note})
+ el('group').value=el('filter').value=''
+ update()
+ dirty=false
+}
+function edited(){dirty=true;el('notice').textContent='Cambios sin guardar'}
+ids.forEach(id=>el(id).oninput=edited)
+names.forEach((_,i)=>{
+ el('s'+i).onchange=()=>{edited();update()}
+ el('n'+i).oninput=edited
+})
+el('filter').onchange=el('group').onchange=update
+el('open').onclick=()=>el('read').click()
+el('read').onchange=async function(){
+ const file=this.files[0];this.value=''
+ if(!file)return
+ try{
+  if(file.size>150000)throw Error()
+  const doc=JSON.parse(await file.text())
+  if(!valid(doc))throw Error()
+  if(dirty&&!confirm('¿Reemplazar las anotaciones sin guardar?'))return
+  restore(doc)
+  el('notice').textContent='Ficha cargada'
+ }catch{el('notice').textContent='Archivo incompatible. Se conservan las anotaciones actuales.'}
+}
+el('save').onclick=()=>{
+ const doc=snapshot()
+ const link=document.createElement('a')
+ const url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'}))
+ link.href=url
+ link.download='Nebula-'+(doc.device.form||'ARM64')+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(url),10000)
+ dirty=false
+ const identified=ids.every(id=>doc.device[id].trim())&&/^[a-f0-9]{40}$/.test(doc.device.revision)&&/^[a-f0-9]{64}$/.test(doc.device.apk)
+ el('notice').textContent='Comprueba la descarga antes de cerrar.'+(identified?'':' Faltan datos de identificación o huellas válidas.')
+}
+el('print').onclick=()=>{
+ el('equipment').open=true
+ names.forEach((_,i)=>{
+  const card=el('q'+i),note=card.querySelector('.printNote')||document.createElement('p')
+  note.className='printNote';note.hidden=true;note.textContent=el('n'+i).value
+  card.appendChild(note)
+ })
+ window.print()
+}
+window.onbeforeunload=event=>{if(dirty){event.preventDefault();event.returnValue=true}}
+update()
+</script></body></html>

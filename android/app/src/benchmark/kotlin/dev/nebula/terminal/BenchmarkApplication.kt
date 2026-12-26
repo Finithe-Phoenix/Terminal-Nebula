@@ -11,8 +11,17 @@ import android.view.ViewTreeObserver
 
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
-    private var eager = false
-    internal override val initialPanels get() = if (eager) 4 else 1
+    private var early = true
+    internal override val prepareLayout get() = early
+    private var measured = false
+
+    internal override fun layoutReady(early: Boolean, service: Long, opening: Long, opened: Long) {
+        if (sample < 0) return
+        val delivered = SystemClock.elapsedRealtimeNanos()
+        check(early == prepareLayout && !measured)
+        measured = true
+        Log.i("NebLaunch", "layout $sample $early $service $opening $opened $delivered")
+    }
     private var startedAt = 0L
     private var sample = -1
     private var createdAt = 0L
@@ -29,7 +38,7 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
     override fun onActivityPreCreated(activity: Activity, state: Bundle?) {
         if (activity !is MainActivity) return
         createdAt = SystemClock.elapsedRealtimeNanos()
-        eager = activity.intent.getBooleanExtra("eager", false)
+        early = activity.intent.getBooleanExtra("early", true)
         sample = activity.intent.getIntExtra("sample", -1)
         main = activity
     }
@@ -73,7 +82,7 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
                 if (focused == 0L) focused = SystemClock.elapsedRealtimeNanos()
                 check(if (hot) firstShell === shell else firstShell == null)
                 val count = grid.allocated
-                check(count == initialPanels)
+                check(count == 1 && measured)
                 firstShell = shell
                 val tree = root.viewTreeObserver
                 tree.removeOnWindowFocusChangeListener(focus)

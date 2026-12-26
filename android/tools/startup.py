@@ -61,12 +61,12 @@ def timing(sample, defer, start, ready):
                 elapsed_ns=commit - start)
 
 
-def panel_timing(sample, start, ready):
+def panel_timing(sample, start, ready, *, single=False):
     pid, hot, count, *times = ready
     created, started, resumed, first, seen, focused, prompt, committed = map(int, times)
     start, pid, count = int(start), int(pid), int(count)
     if (hot != str(bool(sample % 2)).lower() or pid <= 0
-            or count != (1 if sample // 2 % 4 in (1, 2) else 4)):
+            or count != (1 if single or sample // 2 % 4 in (1, 2) else 4)):
         raise ValueError("Unexpected lifecycle, process or terminal count")
     if not (0 < start <= started <= resumed <= first <= seen <= prompt <= committed
             and resumed <= focused <= prompt and 0 < created <= started):
@@ -79,12 +79,31 @@ def panel_timing(sample, start, ready):
                 commit_ns=committed, elapsed_ns=committed - start)
 
 
-def launch(sample, eager):
+def layout_timing(sample, start, ready, layout):
+    row = panel_timing(sample, start, ready, single=True)
+    row["early"] = sample // 2 % 4 in (1, 2)
+    if row["hot"]:
+        if layout is not None:
+            raise ValueError("Unexpected layout read during reattachment")
+        return row
+    mode, *times = layout
+    service, opening, opened, delivered = map(int, times)
+    if (mode != str(row["early"]).lower()
+            or not row["created_ns"] <= opening <= opened <= delivered <= row["seen_ns"]
+            or not row["created_ns"] <= service <= delivered
+            or not row["early"] and opening < service):
+        raise ValueError("Invalid layout mode or clock order")
+    row.update(service_ns=service, opening_ns=opening, opened_ns=opened, delivered_ns=delivered)
+    return row
+
+
+def launch(sample, early):
     adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample),
-        "--ez", "eager", str(eager).lower())
+        "--ez", "early", str(early).lower())
     start = log(rf"^start {sample} (\d+)$")
     ready = log(rf"^ready {sample} (\d+) (true|false) ([14])" + r" (\d+)" * 8 + "$")
-    row = panel_timing(sample, start, ready)
+    layout = None if sample % 2 else log(rf"^layout {sample} (true|false)" + r" (\d+)" * 4 + "$")
+    row = layout_timing(sample, start, ready, layout)
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
     focus = adb("shell", "dumpsys", "window", "windows")
@@ -138,15 +157,28 @@ def summary(rows):
 
 
 def panel_summary(rows):
+    return stages(rows, False)
+
+
+def layout_summary(rows):
+    return stages(rows, True)
+
+
+def stages(rows, layout):
     if len(rows) != PAIRS * 2:
         raise ValueError("Incomplete sequence")
     for i, row in enumerate(rows):
-        if any(type(v) is not (bool if k == "hot" else int) for k, v in row.items()):
+        if any(type(v) is not (bool if k in ("hot", "early") else int) for k, v in row.items()):
             raise ValueError("Invalid measurement type")
         fields = [row[k] for k in ("created_ns", "started_ns", "resumed_ns", "first_pass_ns",
                                     "seen_ns", "focus_ns", "prompt_ns", "commit_ns")]
-        expected = panel_timing(i, row["start_ns"],
-                                [row["app_pid"], str(row["hot"]).lower(), row["allocated"], *fields])
+        ready = [row["app_pid"], str(row["hot"]).lower(), row["allocated"], *fields]
+        if layout:
+            opening = None if i % 2 else [str(row["early"]).lower(), row["service_ns"],
+                       row["opening_ns"], row["opened_ns"], row["delivered_ns"]]
+            expected = layout_timing(i, row["start_ns"], ready, opening)
+        else:
+            expected = panel_timing(i, row["start_ns"], ready)
         if row["shell_pid"] <= 0 or row != dict(expected, shell_pid=row["shell_pid"]):
             raise ValueError("Inconsistent startup record")
         if i % 2:
@@ -156,22 +188,28 @@ def panel_summary(rows):
         if i and rows[i-1]["commit_ns"] >= row["start_ns"]:
             raise ValueError("Overlapping launches")
     result = {}
-    for count in (4, 1):
+    groups = {False: "service", True: "early"} if layout else {4: "four", 1: "one"}
+    for mode, label in groups.items():
         for hot in (False, True):
-            cell = [row for row in rows if row["allocated"] == count and row["hot"] == hot]
-            name = ("four" if count == 4 else "one") + ("_hot" if hot else "_cold")
+            cell = [row for row in rows if row["early" if layout else "allocated"] == mode and row["hot"] == hot]
+            name = label + ("_hot" if hot else "_cold")
             data = distribution(row["elapsed_ns"] for row in cell)
             for stage in ("started", "resumed", "first_pass", "seen", "focus", "prompt"):
                 data[stage] = distribution(row[stage + "_ns"] - row["start_ns"] for row in cell)
             if not hot:
                 data["create_to_start"] = distribution(row["started_ns"] - row["created_ns"] for row in cell)
+                if layout:
+                    data["database_open"] = distribution(r["opened_ns"] - r["opening_ns"] for r in cell)
+                    data["service_wait"] = distribution(r["delivered_ns"] - r["service_ns"] for r in cell)
+                    data["open_before_service"] = sum(r["opened_ns"] <= r["service_ns"] for r in cell)
             result[name] = data
     return result
 
 
 def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
-    analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary}.get(record.get("protocol"))
+    analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
+               "layout-open-v1": layout_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -191,22 +229,22 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="panel-count-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="layout-open-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
-        eager = pair % 4 in (0, 3)
+        early = pair % 4 in (1, 2)
         if adb("shell", "pm", "clear", PACKAGE) != "Success":
             raise RuntimeError("Cannot prepare empty benchmark install")
         adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
         if adb("shell", "pidof " + PACKAGE + " || true"):
             raise RuntimeError("Cold process still running")
         for sample in (pair * 2, pair * 2 + 1):
-            item = launch(sample, eager)
+            item = launch(sample, early)
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = panel_summary(records)
+    result["summary"] = layout_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

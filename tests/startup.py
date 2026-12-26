@@ -102,6 +102,32 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload, protocol="panel-count-v1", samples=current, summary=by_panel)))
     assert probe["review"](report, apk, "abc") == by_panel
     print("Panel startup OK: observed 4/1/1/4 surfaces, creation, focus, PTY and identity")
+    layout = []
+    for r in current:
+        n, t = r["sample"], r["start_ns"]
+        early = r["allocated"] == 1
+        rec = dict(r, allocated=1, early=early)
+        if not r["hot"]:
+            rec.update(service_ns=t+3, opening_ns=t+(1 if early else 3),
+                       opened_ns=t+(2 if early else 4), delivered_ns=t+(3 if early else 5))
+        layout.append(rec)
+    analyze = probe["layout_summary"]
+    by_layout = analyze(layout)
+    assert set(by_layout) == {"service_cold", "early_cold", "service_hot", "early_hot"}
+    assert by_layout["service_cold"]["open_before_service"] == 0
+    assert by_layout["early_cold"]["open_before_service"] == 30
+    assert by_layout["service_cold"]["service_wait"]["median_ms"] == 2e-6
+    assert "database_open" not in by_layout["early_hot"]
+    for i, key, val in [(0,"allocated",4), (1,"early",True), (2,"early",1), (2,"early",False),
+                        (0,"opening_ns",layout[0]["service_ns"]-1), (0,"opened_ns",0),
+                        (0,"delivered_ns",layout[0]["seen_ns"]+1), (1,"delivered_ns",1),
+                        (3,"app_pid",0), (5,"shell_pid",900), (0,"service_ns",0)]:
+        invalid = layout.copy()
+        invalid[i] = dict(layout[i], **{key: val})
+        rejects(analyze, invalid)
+    report.write_text(json.dumps(dict(payload, protocol="layout-open-v1", samples=layout, summary=by_layout)))
+    assert probe["review"](report, apk, "abc") == by_layout
+    print("Layout startup OK: one surface, service/early/early/service, database order, focus and PTY")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 

@@ -155,8 +155,8 @@ del commit correspondiente.
 
 En la [comparación anterior](4c275af/README.md) aplazar el primer
 dibujo no mejoró de forma consistente el tiempo hasta el primer prompt
-con foco. Desde 0.4.19, el protocolo `panel-count-v1` dibuja de inmediato
-en ambos modos. La referencia crea cuatro vistas de terminal desde el
+con foco. En [0.4.19](3790145/README.md) el protocolo `panel-count-v1` dibujó de inmediato
+en ambos modos. La referencia creaba cuatro vistas de terminal desde el
 inicio. La alternativa crea una vista y añade las demás cuando se divide
 la pantalla. Ambos modos abren una sola shell. Solo la [variante de
 medición](../android/app/src/benchmark/kotlin/dev/nebula/terminal/BenchmarkApplication.kt)
@@ -164,6 +164,18 @@ acepta la selección de la referencia. En el piloto se crean las vistas a
 demanda y se reutilizan durante la vida de la actividad. Ocultar un panel
 conserva el proceso. La medición de arranque no cubre el coste de abrir la
 primera división.
+
+En 0.4.20 el protocolo `layout-open-v1` usa una sola vista en ambos modos.
+En la referencia se abre la base SQLite al crear el servicio. En la
+alternativa se solicita la apertura una vez, en el primer arranque de
+la actividad, mientras se prepara la interfaz. La apertura, las
+migraciones y la consulta se ejecutan en el mismo hilo de trabajo que
+ordena las escrituras y los cierres. La consulta de pestañas guardadas
+siempre espera a que exista el servicio. Si falla la apertura o la
+lectura, las nuevas sesiones quedan temporales y se preserva la base.
+La variante de medición permite alternar los modos. El piloto solicita
+la apertura anticipada. En un regreso con el servicio vivo se reutiliza
+el mismo estado.
 
 El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
 CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba
@@ -187,8 +199,13 @@ El artefacto `emulator-startup` contiene `startup.json`. Las marcas de
 tiempo están en nanosegundos. El resumen usa milisegundos. Un cambio
 de identidad, una muestra ausente o un error de foco invalida la serie.
 El campo `allocated` indica el número real de vistas en el primer cuadro
-utilizable. Se comprueba el orden 4, 1, 1, 4 para cada bloque de cuatro
-parejas. En frío, `create_to_start` mide el intervalo entre las llamadas
+utilizable. En 0.4.20 siempre vale uno. Cada bloque usa el orden servicio, anticipada,
+anticipada, servicio. En frío, `database_open` mide el tiempo que tarda
+SQLite en abrir la base y `service_wait` el tiempo desde la creación del
+servicio hasta la entrega del resultado en el hilo principal, incluida
+la lectura de pestañas. `open_before_service` cuenta las aperturas de la
+base terminadas al llegar a ese punto de creación del servicio.
+En frío, `create_to_start` mide el intervalo entre las llamadas
 previas a crear e iniciar la actividad, incluida la construcción de la
 interfaz. `first_pass_ns` marca el primer predibujo. `seen_ns` marca
 la primera vez que el predibujo ve el prompt en la terminal seleccionada.

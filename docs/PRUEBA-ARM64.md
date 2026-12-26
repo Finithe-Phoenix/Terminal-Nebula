@@ -1,5 +1,8 @@
 # Prueba del piloto en un dispositivo físico ARM64
 
+Puedes descargar la [ficha interactiva](46defc8/Ficha-ARM64.html) y abrirla sin conexión.
+Guarda los resultados de cada equipo en un JSON independiente.
+
 Usa datos ficticios en un dispositivo de prueba. Conserva los proyectos de
 cualquier instalación anterior antes de cambiarla. Si la firma es incompatible,
 interrumpe la actualización. Desinstalar borra los datos privados.
