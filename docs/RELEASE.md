@@ -16,7 +16,10 @@ de instalación.
    compilan desde la misma revisión. Se usa Rust 1.101.0, Cargo.lock,
    NDK 27.3.13750724, SDK 35, Build Tools 35.0.0, JDK 17, Gradle 8.11.1,
    AGP 8.9.2 y Kotlin 2.1.20. El [script de compilación](../android/tools/release-build.sh)
-   registra la versión efectiva de las herramientas. Para repetirlo usa
+   registra la versión efectiva de las herramientas y fija
+   `SOURCE_DATE_EPOCH` a la fecha de la revisión en segundos UTC. Así los
+   recursos de traducción incorporados por Rust usan la misma marca
+   temporal aunque Cargo los extraiga en instantes diferentes. Para repetirlo usa
    dos clones limpios en Linux con esas herramientas, `ANDROID_HOME`,
    Rustup, Python 3.10 o posterior, GNU Make, curl y las licencias del SDK
    aceptadas. Revisa el código de la revisión antes de ejecutarlo.

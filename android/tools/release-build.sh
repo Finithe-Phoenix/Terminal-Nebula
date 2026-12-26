@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
 export RUSTUP_TOOLCHAIN=1.101.0
+# rust-embed records creation times for the localization files in age.
+# Choose the revision timestamp rather than the Cargo extraction time.
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+[[ "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]]
+export SOURCE_DATE_EPOCH
 if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
     sdkmanager --install "ndk;27.3.13750724"
 fi
@@ -17,6 +22,7 @@ python3 android/tools/verify-apk.py "$out/app-release-unsigned.apk"
     sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256
     {
         git rev-parse HEAD
+        echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
         rustc -V
         cargo -V
         java -version 2>&1
