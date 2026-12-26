@@ -10,7 +10,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from screen_capture import capture
+from screen_capture import capture, confirm_detached
 
 evidence = Path("evidence")
 package = "dev.nebula.terminal.debug"
@@ -86,6 +86,10 @@ def foreground():
     (evidence / "service.txt").write_text(services)
     assert "SessionService" in services and "isForeground=true" in services, services
     return services
+
+
+def detached(label):
+    confirm_detached(adb, foreground, package, evidence / (label + ".txt"))
 
 
 def restore():
@@ -305,6 +309,9 @@ def offline_tools():
     assert info["commands"]["git"] == info["commands"]["python3"] == "apk"
     assert len(info["commands"]) >= 90 and set(info["commands"].values()) <= {"apk", "system", "toybox", None}
     (evidence / "linux.json").write_bytes(inventory)
+    if info["commands"]["rev"]:
+        command("echo nebula | neb linux rev", "aluben")
+        record("NEBULA_REV_OK " + info["commands"]["rev"])
     script = Path("examples/linux.sh").read_bytes()
     subprocess.run(["adb", "shell", "-T", "run-as", package, "sh", "-c",
                     shlex.quote("set -C; cat > files/linux.sh")],
@@ -790,15 +797,7 @@ wait(f"PID-{first}")
 type_line("sleep 12; echo ALIVE-$$")
 tap("Opciones", "content-desc")
 tap("Desconectar")
-time.sleep(1)
-service = foreground()
-assert "hasBound=true" not in service, service
-# dumpsys activity activities also prints historical transitions. Only inspect
-# actual activity instances listed in the task stacks.
-active = adb("shell", "dumpsys", "activity", "top").decode()
-records = re.findall(r"(?m)^\s*ACTIVITY [^\n]+", active)
-(evidence / "detached.txt").write_text("\n".join(records))
-assert records and not any(package in row for row in records), records
+detached("detached")
 adb("shell", "input keyevent KEYCODE_SLEEP")
 time.sleep(3)
 power = adb("shell", "dumpsys", "power").decode()

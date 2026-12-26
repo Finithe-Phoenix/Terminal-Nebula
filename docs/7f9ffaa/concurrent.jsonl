@@ -1,0 +1,22 @@
+{"turn": 0, "start_ms": 0, "round_ms": 111, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 39}
+{"turn": 1, "start_ms": 30001, "round_ms": 128, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 42}
+{"turn": 2, "start_ms": 60001, "round_ms": 111, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 42}
+{"turn": 3, "start_ms": 90000, "round_ms": 134, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 35}
+{"turn": 4, "start_ms": 120000, "round_ms": 116, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 37}
+{"turn": 5, "start_ms": 150000, "round_ms": 100, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 32}
+{"turn": 6, "start_ms": 180000, "round_ms": 118, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 31}
+{"turn": 7, "start_ms": 210000, "round_ms": 78, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 36}
+{"turn": 8, "start_ms": 240001, "round_ms": 102, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 35}
+{"turn": 9, "start_ms": 270001, "round_ms": 149, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 36}
+{"turn": 10, "start_ms": 300000, "round_ms": 136, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 32}
+{"turn": 11, "start_ms": 330000, "round_ms": 197, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 39}
+{"turn": 12, "start_ms": 360000, "round_ms": 123, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 41}
+{"turn": 13, "start_ms": 390000, "round_ms": 114, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 24}
+{"turn": 14, "start_ms": 420000, "round_ms": 102, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 45}
+{"turn": 15, "start_ms": 450000, "round_ms": 147, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 26}
+{"turn": 16, "start_ms": 480000, "round_ms": 100, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 34}
+{"turn": 17, "start_ms": 510001, "round_ms": 135, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 33}
+{"turn": 18, "start_ms": 540001, "round_ms": 190, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 51}
+{"turn": 19, "start_ms": 570000, "round_ms": 144, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 43}
+{"turn": 20, "start_ms": 600000, "round_ms": 115, "tasks": 20, "ok": 12, "absent": 4, "exit17": 4, "max_task_ms": 21}
+{"binary": "640c8de5570cbef29923692e45fa7d54d282e89a4e29b8edc41a761128abbc3b", "rounds": 21, "tasks": 420, "elapsed_ms": 600128, "db": "ok"}

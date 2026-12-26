@@ -1,4 +1,5 @@
 """Collect a new Android accessibility hierarchy without reusing a prior frame."""
+import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -30,3 +31,23 @@ def capture(adb, output):
             if output is not None:
                 output.write_bytes(data)
             return nodes
+
+
+def confirm_detached(adb, foreground, package, output, *, attempts=12):
+    """Wait for both activity destruction and client unbinding on a CI emulator."""
+    lines = []
+    for index in range(attempts):
+        # Activity history can still name an already destroyed component.
+        # Check live activity records and the actual service binding together.
+        active = adb("shell", "dumpsys", "activity", "top").decode(errors="replace")
+        records = re.findall(r"(?m)^[ \t]*ACTIVITY [^\n]+", active)
+        has_app = any(package in row for row in records)
+        service = foreground()
+        bound = "hasBound=true" in service
+        lines.append(f"probe={index+1} records={len(records)} activity={int(has_app)} bound={int(bound)}")
+        output.write_text("\n".join(lines + records) + "\n")
+        if records and not has_app and not bound:
+            return
+        if index + 1 < attempts:
+            time.sleep(.4)
+    raise RuntimeError("Android UI still present or service still bound. See " + output.name)

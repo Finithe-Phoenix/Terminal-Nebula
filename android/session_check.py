@@ -79,9 +79,10 @@ def run(ui):
 
     def sample(stage, completed):
         require(idle["read"]("pidof", "-s", ui.package) == app, "app restarted")
-        ui.foreground()
         if stage == "detached":
-            require(ui.component.encode() not in adb("shell", "dumpsys activity activities"), "UI present")
+            ui.detached(f"detached-{completed}")
+        else:
+            ui.foreground()
         pss = idle["metrics"]["memory"](idle["read"]("dumpsys", "meminfo", app))
         processes = [dict(pid=int(pid), start=idle["identity"](pid, None if pid == app else app)[0])
                      for pid in [app, *shells]]
@@ -135,7 +136,6 @@ def run(ui):
         progress(n)
         ui.tap("Opciones", "content-desc")
         ui.tap("Desconectar")
-        time.sleep(1)
         progress(n)
         sample("detached", n)
         progress(n+1)
