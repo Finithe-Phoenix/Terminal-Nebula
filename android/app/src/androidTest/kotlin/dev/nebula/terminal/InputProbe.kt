@@ -432,12 +432,41 @@ class InputProbe : Instrumentation() {
             val privateView = app.currentFocus as TerminalView
             check((privateView.parent.parent as PanelGrid).allocated == 2)
             check(privateView !== normal && privateView.privateTab && !old.commitText("misdirected", 1))
+            val oldPrivate = privateView.onCreateInputConnection(EditorInfo())
+            fun rejected(connection: android.view.inputmethod.InputConnection) {
+                check(!connection.commitText("late", 1))
+                check(!connection.deleteSurroundingText(1, 0))
+                check(!connection.performEditorAction(EditorInfo.IME_ACTION_DONE))
+                check(!connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z)))
+                check(!connection.performContextMenuAction(android.R.id.paste))
+            }
+            repeat(5) {
+                physical(1)
+                check(app.currentFocus === normal)
+                rejected(old)
+                physical(0)
+                check(app.currentFocus === privateView)
+                rejected(oldPrivate)
+            }
             physical(1)
             check(app.currentFocus === normal)
+            val closed = normal.onCreateInputConnection(EditorInfo())
+            closed.closeConnection()
+            rejected(closed)
+            val fresh = normal.onCreateInputConnection(EditorInfo())
+            check(fresh.commitText("echo $((9000+701))", 1))
+            check(fresh.commitText("\n", 1))
+        }
+        ui("new IME connection reaches only the normal pane") {
+            val view = app.currentFocus as? TerminalView ?: return@ui false
+            !view.privateTab && view.contentDescription.contains("9701") &&
+                view.contentDescription.trimEnd().endsWith("nebula $") &&
+                app.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
         }
         TabStore(targetContext).use { db -> check(db.read().none { it.id == 4 }) }
     }
 
+    private var panelReport = ""
     private var inputReport = ""
 
     private fun checkInput(app: Activity, commit: (String) -> Unit, report: File) {
@@ -560,7 +589,10 @@ class InputProbe : Instrumentation() {
             until("foreground after new tab") { notices.activeNotifications.size == 1 }
             checkCommands(app, ::commit)
             checkImmediateSwitch(app)
-            if (app.resources.configuration.screenWidthDp >= 800) checkPanelPrivacy(app)
+            if (app.resources.configuration.screenWidthDp >= 800) {
+                checkPanelPrivacy(app)
+                panelReport = "NEBULA_IME_ROUNDTRIP_OK 5 normal 5 private closed fresh\n"
+            }
             val notice = notices.activeNotifications.single().notification
             check(notice.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
             val action = notice.actions.single()
@@ -747,7 +779,7 @@ class InputProbe : Instrumentation() {
             return
         }
         val outcome = runCatching { if (files) checkFiles() else if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK\nNEBULA_INPUT_REPORT\n${inputReport}NEBULA_INPUT_END"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK\n${panelReport}NEBULA_INPUT_REPORT\n${inputReport}NEBULA_INPUT_END"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

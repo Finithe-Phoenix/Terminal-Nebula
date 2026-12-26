@@ -17,6 +17,17 @@ import android.view.Window
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
     private var measured = false
+    private var controls = 0
+    private var square = 0
+
+    // One mode per four-launch block. Other benchmark runs have no sample.
+    internal override fun keyRadius(radius: Int): Int {
+        if (sample < 0) return radius
+        val result = if ((sample / 4) % 4 in 1..2) 0 else radius
+        controls++
+        if (result == 0) square++
+        return result
+    }
 
     internal override fun layoutReady(service: Long, opening: Long, opened: Long, loaded: Long,
                                       count: Int, previousExit: Int?) {
@@ -81,7 +92,11 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
                 val now = SystemClock.elapsedRealtimeNanos()
                 if (firstPass == 0L) {
                     firstPass = now
-                    if (!hot) observeFirstDraw(root.viewTreeObserver, id)
+                    if (!hot) {
+                        check(controls > 0 && (square == 0 || square == controls))
+                        Log.i("NebLaunch", "caps $id $controls $square")
+                        observeFirstDraw(root.viewTreeObserver, id)
+                    }
                 }
                 val view = activity.currentFocus as? TerminalView
                 val grid = view?.parent?.parent as? PanelGrid ?: return true

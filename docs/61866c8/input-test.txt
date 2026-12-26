@@ -1,0 +1,11 @@
+NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK
+NEBULA_INPUT_REPORT
+{"arch":"x86_64","mode":"input","os":"android","schema":1,"slot":1}
+{"step":"utf8"}
+{"step":"tab"}
+{"step":"left"}
+{"step":"ctrl"}
+{"step":"paste"}
+{"after":[19,97],"before":[21,106],"step":"resize"}
+{"complete":true}
+NEBULA_INPUT_END

@@ -1,0 +1,5 @@
+Pilot installed alongside release. Separate UID and clean project directory.
+dev.nebula.terminal.pilot API 35 x86_64. Installed. Task exit 17 and file written.
+Different signer rejected. Previous UID and SHA-256 intact.
+Same signer accepted. UID, folder, single write and task result preserved.
+NEBULA_RELEASE_OK

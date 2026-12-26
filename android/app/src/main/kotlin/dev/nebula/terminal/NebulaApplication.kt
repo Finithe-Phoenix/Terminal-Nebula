@@ -5,6 +5,7 @@ import kotlin.concurrent.thread
 
 open class NebulaApplication : Application() {
     private var started = false
+    internal open fun keyRadius(radius: Int) = radius
     internal open fun layoutReady(service: Long, opening: Long, opened: Long, loaded: Long,
                                   count: Int, previousExit: Int?) {}
 

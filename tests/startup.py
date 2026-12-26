@@ -198,6 +198,36 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload,protocol="first-frame-v2",samples=frames,summary=stats4)))
     assert probe["review"](report, apk, "abc") == stats4
     print("Rendering OK: first window report, drops, unsupported metrics and cold-only fields")
+    shapes = []
+    for i in range(240):
+        frame = frames[i % 120]
+        square = i // 4 % 4 in (1,2)
+        rec = dict(frame, sample=i)
+        if i >= 120:
+            for k in ("created","start","started","resumed","first_pass","seen","focus","prompt",
+                      "commit","service","opening","opened","loaded","delivered","draw","returned","first_commit"):
+                if k+"_ns" in rec:
+                    rec[k+"_ns"] += 120_000_000_000
+        if not rec["hot"]:
+            rec.update(key_count=14, square_count=14 if square else 0, frame_draw_ns=9 if square else 8)
+        shapes.append(rec)
+    analyze = probe["key_summary"]
+    stats5 = analyze(shapes)
+    assert len(stats5)==8 and all(s["n"]==30 for s in stats5.values())
+    assert stats5["rounded_saved_cold"]["frame_draw"]["median_ms"] == 8e-6
+    assert stats5["square_empty_cold"]["frame_draw"]["median_ms"] == 9e-6
+    assert "frame_draw" not in stats5["rounded_saved_hot"]
+    for i,key,value in [(0,"square_count",14),(4,"square_count",0),(6,"square_count",True),
+                         (1,"key_count",14),(8,"key_count",13),(12,"key_count",15),
+                         (4,"start_ns",shapes[3]["commit_ns"]),(16,"frame_first",0),
+                         (121,"sample",1),(122,"shell_pid",shapes[120]["shell_pid"])]:
+        invalid=shapes.copy()
+        invalid[i]=dict(shapes[i], **{key:value})
+        rejects(analyze, invalid)
+    rejects(analyze, shapes[:-1])
+    report.write_text(json.dumps(dict(payload,protocol="key-shape-v1",samples=shapes,summary=stats5)))
+    assert probe["review"](report, apk, "abc") == stats5
+    print("Button shape OK: 240 launches, ABBA blocks, actual controls, first frame, live and cold checks")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 

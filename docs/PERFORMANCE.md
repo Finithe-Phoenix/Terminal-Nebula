@@ -233,6 +233,32 @@ duración no disponible (−1) reduce el número de muestras válidas de esa
 etapa y se omiten su mediana y p95 si hay menos de 30. Un cero informado
 por el emulador tampoco demuestra ausencia de trabajo en una GPU física.
 
+### Comparación de fondos de teclas y pestañas
+
+La [prueba de 0.4.23](61866c8/README.md) midió 120,73 ms de mediana
+en la emisión de órdenes gráficas en frío con datos guardados. En 0.4.24
+`key-shape-v1` compara los fondos redondeados actuales con los mismos
+fondos sin radio. Se mantienen la paleta, los textos, las dimensiones,
+la respuesta al toque y el número de controles. Las dos variantes evitan
+crear fondos transparentes que iban a sustituirse durante la construcción
+de los controles. El piloto conserva los fondos redondeados.
+
+Cada una de las 15 rondas repite cuatro bloques en el orden redondeado,
+recto, recto y redondeado. Cada bloque sigue los cuatro pasos de
+`first-frame-v2`. Son 240 aperturas y 30 muestras por combinación de
+apariencia, estado inicial y ciclo de vida. La APK de medición registra
+cuántos fondos pidió la cabecera y la barra de teclas antes del primer
+dibujo y cuántos recibieron radio cero. El verificador exige un recuento
+constante, el modo correcto, la marca de primer dibujo en cada arranque
+en frío, una sola vista, foco, la ejecución de una orden y las mismas
+garantías de persistencia. El número incluye teclas fuera del ancho visible.
+
+La medida principal es el p95 hasta poder escribir en frío con datos
+previos. Se revisan también las otras tres condiciones, el foco y las
+fases de dibujo. Una mejora en una fase aislada es insuficiente para
+cambiar la apariencia del piloto. Antes de adoptar un cambio hay que
+comprobar que el efecto se repita y validar en dispositivos ARM64.
+
 El reloj monotónico del dispositivo marca el instante anterior a
 `startActivity` en un proceso externo. El valor final procede de
 `registerFrameCommitCallback` para un cuadro con el prompt de la shell

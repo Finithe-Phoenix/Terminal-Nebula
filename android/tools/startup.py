@@ -210,6 +210,37 @@ def render_summary(rows):
     return stats
 
 
+def key_summary(rows):
+    """The shape stays fixed for two cold starts and both live returns."""
+    if len(rows) != 4 * PAIRS:
+        raise ValueError("Incomplete button-shape comparison")
+    groups = {"rounded": [], "square": []}
+    controls = None
+    previous = 0
+    for i, r in enumerate(rows):
+        if (not isinstance(r, dict) or type(r.get("sample")) is not int or r["sample"] != i
+                or type(r.get("start_ns")) is not int or r["start_ns"] <= previous
+                or type(r.get("commit_ns")) is not int):
+            raise ValueError("Incorrect trial order or clock")
+        previous = r["commit_ns"]
+        square = i // 4 % 4 in (1, 2)
+        entries = groups["square" if square else "rounded"]
+        record = dict(r, sample=len(entries))
+        if i % 2 == 0:
+            count = record.pop("key_count", None)
+            flat = record.pop("square_count", None)
+            if type(count) is not int or type(flat) is not int or count <= 0 or flat != (count if square else 0):
+                raise ValueError("Invalid control count or appearance")
+            if controls is None:
+                controls = count
+            if controls != count or r.get("frame_first") != 1:
+                raise ValueError("Unequal controls or missing first frame")
+        entries.append(record)
+    # Each partition has the same four-step sequence as first-frame-v2.
+    return {shape+"_"+name:data for shape, group in groups.items()
+            for name, data in render_summary(group).items()}
+
+
 def launch(sample):
     adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample))
     start = log(rf"^start {sample} (\d+)$")
@@ -220,6 +251,8 @@ def launch(sample):
         draw = [*log(rf"^draw {sample} (\d+) (\d+) (\d+)$"), log(rf"^first {sample} (\d+)$")]
     row = cycle_timing(sample, start, ready, layout, draw)
     if not row["hot"]:
+        caps = log(rf"^caps {sample} (\d+) (\d+)$")
+        row["key_count"], row["square_count"] = map(int, caps)
         metrics = log(rf"^render {sample}" + r" (-?\d+)" * len(RENDER_FIELDS) + "$")
         row.update(zip(RENDER_FIELDS, map(int, metrics), strict=True))
     # Validate actual keyboard routing, shell execution and state after the timer.
@@ -358,7 +391,8 @@ def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
     analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
                "layout-open-v1": layout_summary, "layout-open-v2": storage_summary,
-               "first-frame-v1": cycle_summary, "first-frame-v2": render_summary}.get(record.get("protocol"))
+               "first-frame-v1": cycle_summary, "first-frame-v2": render_summary,
+               "key-shape-v1": key_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -378,10 +412,10 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="first-frame-v2", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="key-shape-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
-    for pair in range(PAIRS):
+    for pair in range(PAIRS * 2):
         if pair % 2 == 0:
             if adb("shell", "pm", "clear", PACKAGE) != "Success":
                 raise RuntimeError("Cannot prepare empty benchmark install")
@@ -395,7 +429,7 @@ def run():
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = render_summary(records)
+    result["summary"] = key_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

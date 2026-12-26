@@ -1,0 +1,8 @@
+Four distinct PIDs in grid order: ['7666', '4476', '8344', '8347']
+Independent PTY sizes after dragging, first and last: [(8, 59), (6, 42)]
+Hidden job completed with its original PID and activity badge
+All four PIDs and input targets retained after rotation
+Live grid reattached
+Cold restore retained names, focus and divider positions in new shells
+UI save, CLI list and export of four named panes with focus, split ratios and folders
+Android freeform task, four visible prompts and keyboard targets: ['10067', '10063', '10069', '10083']

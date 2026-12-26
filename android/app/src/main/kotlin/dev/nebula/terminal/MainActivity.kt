@@ -87,12 +87,16 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         setTextColor(color)
     }
-    private fun key(s: String, action: () -> Unit) = label(s, 14f, Color.WHITE).apply {
+    private fun controlBackground(color: Int, radius: Int) =
+        keycap(color, (application as NebulaApplication).keyRadius(radius))
+
+    private fun key(s: String, fill: Int? = Color.TRANSPARENT, radiusDp: Int = 8,
+                    action: () -> Unit) = label(s, 14f, Color.WHITE).apply {
         minWidth = dp(48)
         setPadding(dp(8), 0, dp(8), 0)
         setSingleLine()
         minHeight = dp(48)
-        background = keycap(Color.TRANSPARENT, dp(8))
+        if (fill != null) background = controlBackground(fill, dp(radiusDp))
         setOnClickListener { action() }
         // The terminal must remain the only keyboard target on a resize.
         isFocusable = false
@@ -244,7 +248,7 @@ class MainActivity : Activity() {
         tools.removeAllViews()
         toolStrip.setBackgroundColor(panel)
         for (k in appearance.keys) {
-            val button = key(k.label) {
+            val button = key(k.label, colors.key, 9) {
                 when (k) {
                     ExtraKey.LEFT -> terminal.arrow("D")
                     ExtraKey.UP -> terminal.arrow("A")
@@ -258,7 +262,6 @@ class MainActivity : Activity() {
                 }
             }.apply {
                 contentDescription = k.description
-                background = keycap(colors.key, dp(9))
                 setTextColor(when (k) {
                     ExtraKey.BREAK -> mint
                     ExtraKey.PASTE, ExtraKey.ESC -> violet
@@ -622,7 +625,7 @@ class MainActivity : Activity() {
         for ((index, shell) in shells.withIndex()) {
             val selected = current === shell
             val existing = tabs.getChildAt(index) as? TextView
-            val tab = existing ?: key("") { activate(shell) }.apply {
+            val tab = existing ?: key("", fill = null) { activate(shell) }.apply {
                 tag = shell
                 setPadding(dp(17), 0, dp(17), 0)
                 minHeight = dp(48)
@@ -652,7 +655,7 @@ class MainActivity : Activity() {
             if (existing == null || restyle || tab.isSelected != selected) {
                 tab.isSelected = selected
                 tab.setTextColor(if (selected) violet else muted)
-                tab.background = keycap(if (selected) colors.active else Color.TRANSPARENT, dp(10))
+                tab.background = controlBackground(if (selected) colors.active else Color.TRANSPARENT, dp(10))
             }
             if (selected) tab.post {
                 if (tab.isSelected) tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height))

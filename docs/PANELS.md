@@ -12,6 +12,21 @@ También puedes pulsar **Ctrl + Mayús + P**. Hay hasta 20 pestañas por
 servicio y cuatro paneles visibles a la vez. Una pestaña puede contener una shell
 local o una [conexión SSH](SSH.md).
 
+Desde 0.4.24, al salir de un panel se invalida su conexión anterior con
+el teclado en pantalla. Si vuelves inmediatamente al mismo panel, la
+terminal pide una conexión nueva. Así se evita que lleguen tarde texto,
+borrados, Intro, eventos de tecla o solicitudes de pegado de la conexión
+antigua. Cerrar explícitamente una conexión también la invalida. La
+shell y su contenido se conservan.
+
+Para comprobarlo en una tableta, deja visibles una terminal normal y otra
+privada. Con datos de prueba, cambia rápidamente de una a otra con
+**Ctrl + Mayús + 1** y **Ctrl + Mayús + 2**. Vuelve a la inicial, abre
+el teclado en pantalla y escribe `echo prueba`. Verifica que la orden
+aparezca una sola vez y solo en el panel seleccionado. Comprueba también
+el borrado y repite después de girar la pantalla. El [ensayo automático](../android/app/src/androidTest/kotlin/dev/nebula/terminal/InputProbe.kt)
+conserva las conexiones antiguas para intentar usarlas tras volver al panel.
+
 ## Cambiar de sesión sin recorrer toda la barra
 
 Abre **Paneles → Buscar pestaña** o pulsa **Ctrl + Mayús + K**. El contador

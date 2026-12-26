@@ -20,14 +20,29 @@ internal class TerminalView(context: Context) : View(context) {
     var select: () -> Unit = {}
     private val hardware = HardwareText()
     var activeCursor = true
-        set(value) { if (field != value) { hardware.reset(); field = value; invalidate() } }
+        set(value) {
+            if (field == value) return
+            // Two visible panes can keep their shells while focus goes A-B-A
+            // in a single input turn. Never revive the previous IME binding.
+            if (!value) generation++
+            hardware.reset()
+            field = value
+            invalidate()
+            if (value) restartKeyboard()
+        }
     private var generation = 0
     fun rebind() {
         hardware.reset()
         generation++
         clearBlocks()
-        if (hasFocus()) post {
-            if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+        if (hasFocus()) restartKeyboard()
+    }
+
+    private fun restartKeyboard() {
+        val expected = generation
+        post {
+            if (expected == generation && activeCursor && hasFocus() && isAttachedToWindow)
+                context.getSystemService(InputMethodManager::class.java).restartInput(this)
         }
     }
     var privateTab = false
@@ -332,7 +347,12 @@ internal class TerminalView(context: Context) : View(context) {
             EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         val binding = generation
         return object : BaseInputConnection(this, false) {
-            private fun current() = binding == generation && activeCursor && hasFocus()
+            private var closed = false
+            private fun current() = !closed && binding == generation && activeCursor && hasFocus()
+            override fun closeConnection() {
+                closed = true
+                super.closeConnection()
+            }
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 if (!current()) return false
                 hardware.reset()
