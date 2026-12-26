@@ -384,7 +384,7 @@ internal class TerminalView(context: Context) : View(context) {
     override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_KEYBOARD) &&
             event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 && !event.isMetaPressed &&
-            (event.isPrintingKey || keyCode == KeyEvent.KEYCODE_SPACE ||
+            (TerminalKeys.supports(keyCode) || event.isPrintingKey || keyCode == KeyEvent.KEYCODE_SPACE ||
                 keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
                 keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_TAB)) {
             if (event.action == KeyEvent.ACTION_UP) return true
@@ -416,29 +416,21 @@ internal class TerminalView(context: Context) : View(context) {
             output((keyCode - KeyEvent.KEYCODE_A + 1).toChar().toString())
             return true
         }
-        val direction = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> "A"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "B"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "C"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "D"
-            else -> null
+        if (event.isMetaPressed && TerminalKeys.supports(keyCode)) return super.onKeyDown(keyCode, event)
+        if (TerminalKeys.supports(keyCode)) {
+            output(TerminalKeys.encode(keyCode, event.isShiftPressed, event.isAltPressed,
+                event.isCtrlPressed, (frame?.modes ?: 0) and 2 != 0))
+            return true
         }
-        if (direction != null) {
-            val modifier = 1 + (if (event.isShiftPressed) 1 else 0) +
-                (if (event.isAltPressed) 2 else 0) + (if (event.isCtrlPressed) 4 else 0)
-            if (modifier == 1) arrow(direction) else output("\u001b[1;$modifier$direction")
+        if (event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && keyCode == KeyEvent.KEYCODE_SPACE) {
+            output("\u0000")
             return true
         }
         val value = when (keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "\r"
             KeyEvent.KEYCODE_DEL -> "\u007f"
-            KeyEvent.KEYCODE_FORWARD_DEL -> "\u001b[3~"
             KeyEvent.KEYCODE_ESCAPE -> "\u001b"
             KeyEvent.KEYCODE_TAB -> if (event.isShiftPressed) "\u001b[Z" else "\t"
-            KeyEvent.KEYCODE_MOVE_HOME -> "\u001b[H"
-            KeyEvent.KEYCODE_MOVE_END -> "\u001b[F"
-            KeyEvent.KEYCODE_PAGE_UP -> "\u001b[5~"
-            KeyEvent.KEYCODE_PAGE_DOWN -> "\u001b[6~"
             else -> {
                 if (event.isMetaPressed) return super.onKeyDown(keyCode, event)
                 val text = hardware.printable(event) ?: return super.onKeyDown(keyCode, event)

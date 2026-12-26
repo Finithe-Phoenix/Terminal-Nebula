@@ -144,6 +144,14 @@ pues las sesiones vivas Android las gestiona el servicio de la aplicación.
   Las flechas con Ctrl, Mayús o Alt usan el formato xterm. Comprueba
   tu distribución con la [prueba por panel](DOCTOR.md#entrada-por-panel).
 
+- **⋮ → Teclas de función** muestra F1 a F12 para la sesión activa.
+  Desliza para recorrer la barra y pulsa **ABC** para volver. La tecla F11
+  física sin modificadores alterna la pantalla completa. La F11 táctil
+  llega al programa. Inicio, Fin, Insert, Supr, Re Pág, Av Pág y las teclas
+  de función admiten Mayús, Alt y Ctrl con secuencias xterm. Ctrl+Espacio
+  envía el byte cero cuando Android entrega la combinación a la app.
+  [Comprobar las teclas en el PTY](DOCTOR.md#teclas-especiales).
+
 ## Desconectar y volver a las mismas shells
 
 Escribe `echo $$` y anota el PID de la shell. Ejecuta `sleep 15; echo listo-$$`,

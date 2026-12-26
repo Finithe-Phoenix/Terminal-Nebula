@@ -1,0 +1,41 @@
+Terminal input: slot=1; echo begin-$slot-$$
+Terminal input: slot=2; echo begin-$slot-$$
+Terminal input: slot=3; echo begin-$slot-$$
+Terminal input: slot=4; echo begin-$slot-$$
+Terminal input: mkdir work && cd work && git init -q -b main && echo git-$?
+Terminal input: neb new checks && echo task-$?
+start · 0/11 · 31138 KiB
+Terminal input: neb doctor --10m session.jsonl
+detached · 1/11 · 32443 KiB
+detached · 2/11 · 32178 KiB
+Terminal input: echo 1 >> steps && git add steps && echo git-1-$(git show :steps | wc -l)
+Terminal input: echo return1-$slot-$$
+Terminal input: python3 -c 'print("unit1-"+str(1*7))'
+Terminal input: echo return1-$slot-$$
+Terminal input: neb run checks sh -c 'exit 17'
+Terminal input: echo status1-$?
+Terminal input: echo return1-$slot-$$
+detached · 4/11 · 36126 KiB
+detached · 5/11 · 33823 KiB
+Terminal input: echo 2 >> steps && git add steps && echo git-2-$(git show :steps | wc -l)
+Terminal input: echo return2-$slot-$$
+Terminal input: python3 -c 'print("unit2-"+str(2*7))'
+Terminal input: echo return2-$slot-$$
+Terminal input: neb run checks sh -c 'exit 17'
+Terminal input: echo status2-$?
+Terminal input: echo return2-$slot-$$
+detached · 7/11 · 36055 KiB
+detached · 8/11 · 34099 KiB
+Terminal input: echo 3 >> steps && git add steps && echo git-3-$(git show :steps | wc -l)
+Terminal input: echo return3-$slot-$$
+Terminal input: python3 -c 'print("unit3-"+str(3*7))'
+Terminal input: echo return3-$slot-$$
+Terminal input: neb run checks sh -c 'exit 17'
+Terminal input: echo status3-$?
+Terminal input: echo return3-$slot-$$
+Terminal input: echo finish-$slot-$$
+Terminal input: echo finish-$slot-$$
+Terminal input: echo finish-$slot-$$
+Terminal input: echo finish-$slot-$$
+finish · 11/11 · 35776 KiB
+NEBULA_SESSION_OK {"cycles": 11, "doctor_ms": 600168, "max_cycle_ms": 661, "returns": 3, "peak_sampled_app_pss_kib": 36126}

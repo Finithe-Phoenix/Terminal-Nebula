@@ -19,13 +19,13 @@ arch = platform.machine()
 group = threading.Barrier(4, timeout=8)
 
 
-def probe(slot, fail=""):
-    name = f"p{slot}{fail}.jsonl"
+def probe(slot, fail="", mode="input"):
+    name = f"p{slot}{fail}{'k' if mode == 'keys' else ''}.jsonl"
     master, slave = pty.openpty()
     termios.tcsetwinsize(slave, (10, 40))
     original = termios.tcgetattr(slave)
     result = b""
-    proc = subprocess.Popen([exe, "doctor", "--input", str(slot), name], cwd=root,
+    proc = subprocess.Popen([exe, "doctor", "--" + mode, str(slot), name], cwd=root,
                             stdin=slave, stdout=slave, stderr=slave)
 
     def expect(text):
@@ -39,42 +39,56 @@ def probe(slot, fail=""):
         os.write(master, data)
 
     try:
-        expect(f"café{slot} + Intro")
-        if fail == "cancel":
-            send(b"\x03")
-        elif fail == "wrong":
-            send(b"private-sentinel\r")
-        elif fail == "misdirected":
-            send("café2\r".encode())
-        else:
-            if not fail:
-                group.wait()
-            for b in (("cafe\u0301" if slot == 2 else "café") + str(slot) + "\r").encode():
-                send(bytes([b]))
-                time.sleep(.003)
-            expect("Pulsa Tab")
-            send(b"\t")
-            expect("Flecha izquierda")
-            send(b"\033OD" if slot == 3 else b"\033[D")
-            expect("Pulsa Ctrl+A")
-            send(b"\x01")
-            expect("Pega dos")
-            if fail == "markers":
-                send(b"#1\r#2")
+        if mode == "keys":
+            expect(f"Pulsa {slot}")
+            if fail == "misdirected":
+                send(b"2")
             else:
-                send(b"\033[200~#1")
-                send(b"\n#2\033[201~")
-                expect("Cambia tama")
-                if fail != "resize":
-                    termios.tcsetwinsize(slave, (11 + slot, 40))
-                send(b"\r")
+                group.wait()
+                send(str(slot).encode())
+                for prompt, seq in (("Pulsa F1", b"\033OP"), ("Mayús+F5", b"\033[15;2~"),
+                                    ("Ctrl+Inicio", b"\033[1;5H"), ("Pulsa Insert", b"\033[2~"),
+                                    ("Alt+Supr", b"\033[3;3~"), ("Ctrl+Espacio", b"\0"),
+                                    ("Pulsa F12", b"\033[24~"), ("Toca F11", b"\033[23~")):
+                    expect(prompt)
+                    send(seq)
+        else:
+            expect(f"café{slot} + Intro")
+            if fail == "cancel":
+                send(b"\x03")
+            elif fail == "wrong":
+                send(b"private-sentinel\r")
+            elif fail == "misdirected":
+                send("café2\r".encode())
+            else:
+                if not fail:
+                    group.wait()
+                for b in (("cafe\u0301" if slot == 2 else "café") + str(slot) + "\r").encode():
+                    send(bytes([b]))
+                    time.sleep(.003)
+                expect("Pulsa Tab")
+                send(b"\t")
+                expect("Flecha izquierda")
+                send(b"\033OD" if slot == 3 else b"\033[D")
+                expect("Pulsa Ctrl+A")
+                send(b"\x01")
+                expect("Pega dos")
+                if fail == "markers":
+                    send(b"#1\r#2")
+                else:
+                    send(b"\033[200~#1")
+                    send(b"\n#2\033[201~")
+                    expect("Cambia tama")
+                    if fail != "resize":
+                        termios.tcsetwinsize(slave, (11 + slot, 40))
+                    send(b"\r")
         if fail in ("wrong", "misdirected", "markers"):
             expect("Ctrl+C para salir")
             send(b"private-sentinel\r")
             send(b"\x03")
         expect("\033[?2004l")
         if not fail:
-            expect(f"Entrada OK · {slot}")
+            expect(f"Entrada OK · {slot}" if mode == "input" else f"Teclas OK · {slot}")
         assert proc.wait(timeout=5) == int(bool(fail))
         assert original == termios.tcgetattr(slave)
         path = root / name
@@ -90,9 +104,9 @@ def probe(slot, fail=""):
         os.close(master)
 
 
-def reject(*reports):
+def reject(*reports, mode="input"):
     try:
-        validate(reports, "linux", arch)
+        validate(reports, "linux", arch, mode)
     except ValueError:
         return
     raise AssertionError("accepted a broken report")
@@ -103,6 +117,15 @@ with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(4) as pool:
         data = list(pool.map(probe, range(1, 5)))
     assert len(validate(data, "linux", arch)["panels"]) == 4
+    with ThreadPoolExecutor(4) as pool:
+        keys = list(pool.map(lambda slot: probe(slot, mode="keys"), range(1, 5)))
+    assert len(validate(keys, "linux", arch, "keys")["panels"]) == 4
+    reject(*keys)
+    reject(*data, mode="keys")
+    reject(*keys[1:], keys[1], mode="keys")
+    reject(keys[0].replace(b'"f12"', b'"f1"'), mode="keys")
+    reject(probe(1, "misdirected", "keys"), mode="keys")
+    print("Keys OK: 4 PTYs, xterm, Ctrl+Space, slot, cancellation and report isolation")
     raw = data[0]
     assert validate([raw], "linux", arch)["panels"][1]["after"] == [12, 40]
     reject(*data[:3])

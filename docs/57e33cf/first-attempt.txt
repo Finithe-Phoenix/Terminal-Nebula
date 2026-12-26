@@ -1,0 +1,9 @@
+java.lang.IllegalStateException: Timeout: project prompt
+	at dev.nebula.terminal.InputProbe.until(InputProbe.kt:40)
+	at dev.nebula.terminal.InputProbe.ui(InputProbe.kt:175)
+	at dev.nebula.terminal.InputProbe.checkWorkspaces$ready(InputProbe.kt:696)
+	at dev.nebula.terminal.InputProbe.checkWorkspaces$send(InputProbe.kt:700)
+	at dev.nebula.terminal.InputProbe.checkWorkspaces$request(InputProbe.kt:708)
+	at dev.nebula.terminal.InputProbe.checkWorkspaces(InputProbe.kt:715)
+	at dev.nebula.terminal.InputProbe.onStart(InputProbe.kt:781)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2594)

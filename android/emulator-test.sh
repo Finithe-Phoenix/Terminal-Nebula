@@ -179,7 +179,10 @@ if [[ ${NEBULA_TABLET:-} == true ]]; then
   grep -q "NEBULA_IME_ROUNDTRIP_OK" evidence/input-test.txt
 fi
 awk '/NEBULA_INPUT_END/{show=0} show{print} /NEBULA_INPUT_REPORT/{show=1}' evidence/input-test.txt > evidence/input.jsonl
-python3 android/tools/check-input.py evidence/input.jsonl --arch "$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/^arm64-v8a$/aarch64/')"
+arch="$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/^arm64-v8a$/aarch64/')"
+python3 android/tools/check-input.py evidence/input.jsonl --arch "$arch"
+awk '/NEBULA_KEYS_END/{show=0} show{print} /NEBULA_KEYS_REPORT/{show=1}' evidence/input-test.txt > evidence/keys.jsonl
+python3 android/tools/check-input.py evidence/keys.jsonl --mode keys --arch "$arch"
 adb shell am force-stop dev.nebula.terminal.debug
 adb shell am instrument -w -e projects true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/workspace-test.txt
 grep -q "NEBULA_WORKSPACES_OK" evidence/workspace-test.txt

@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --10m INFORME.jsonl | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl";
+pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --10m INFORME.jsonl | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl\nneb doctor --keys PANEL INFORME.jsonl";
 const PERIOD: Duration = Duration::from_secs(60);
 const MAX_DELAY: Duration = Duration::from_secs(15);
 
@@ -215,11 +215,11 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
         ));
     }
     let (test, mut report) = match args {
-        [flag, panel, name] if flag == "--input" => {
+        [flag, panel, name] if flag == "--input" || flag == "--keys" => {
             let Some(slot @ ("1" | "2" | "3" | "4")) = panel.to_str() else {
                 return Err(io::Error::other(HELP));
             };
-            return crate::input::run(slot.as_bytes()[0] - b'0', name);
+            return crate::input::run(slot.as_bytes()[0] - b'0', name, flag == "--keys");
         }
         [] => (Mode::Quick, None),
         [name] => (Mode::Quick, Some(new_report(name)?)),

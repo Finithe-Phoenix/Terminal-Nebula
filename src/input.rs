@@ -66,7 +66,7 @@ fn expect(options: &[&[u8]]) -> io::Result<()> {
     Err(io::Error::new(io::ErrorKind::TimedOut, "tiempo agotado"))
 }
 
-pub fn run(slot: u8, name: &OsString) -> io::Result<i32> {
+pub fn run(slot: u8, name: &OsString, keys: bool) -> io::Result<i32> {
     let stdin = io::stdin();
     if !stdin.is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("se necesita una terminal interactiva"));
@@ -75,9 +75,10 @@ pub fn run(slot: u8, name: &OsString) -> io::Result<i32> {
     let mut raw = old.clone();
     termios::cfmakeraw(&mut raw);
     let mut file = Some(new_report(name)?);
+    let mode = if keys { "keys" } else { "input" };
     record(
         &mut file,
-        json!({"schema":1, "mode":"input", "slot":slot, "arch":env::consts::ARCH, "os":env::consts::OS}),
+        json!({"schema":1, "mode":mode, "slot":slot, "arch":env::consts::ARCH, "os":env::consts::OS}),
     )?;
     termios::tcsetattr(&stdin, SetArg::TCSAFLUSH, &raw)?;
     let guard = Raw(old);
@@ -91,6 +92,22 @@ pub fn run(slot: u8, name: &OsString) -> io::Result<i32> {
         expect(options).map_err(|e| io::Error::other(format!("{name} · {e}")))?;
         record(&mut file, json!({"step":name}))
     };
+    if keys {
+        step("slot", &format!("Pulsa {slot}"), &[&[b'0' + slot]])?;
+        step("f1", "Pulsa F1", &[b"\x1bOP"])?;
+        step("shift_f5", "Mayús+F5", &[b"\x1b[15;2~"])?;
+        step("ctrl_home", "Ctrl+Inicio", &[b"\x1b[1;5H"])?;
+        step("insert", "Pulsa Insert", &[b"\x1b[2~"])?;
+        step("alt_delete", "Alt+Supr", &[b"\x1b[3;3~"])?;
+        step("ctrl_space", "Ctrl+Espacio", &[b"\0"])?;
+        step("f12", "Pulsa F12", &[b"\x1b[24~"])?;
+        step("touch_f11", "Toca F11", &[b"\x1b[23~"])?;
+        drop(out);
+        drop(guard);
+        record(&mut file, json!({"complete":true}))?;
+        println!("Teclas OK · {slot}");
+        return Ok(0);
+    }
     step(
         "utf8",
         &format!("{text} + Intro"),

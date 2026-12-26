@@ -19,6 +19,8 @@ class InputProbe : Instrumentation() {
     private var performance = false
     private var files = false
     private var projects = false
+    private var projectSamples = 0
+    private var longestPromptMs = 0L
     private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
         upgrade = arguments?.getString("upgrade")
@@ -467,6 +469,69 @@ class InputProbe : Instrumentation() {
     }
 
     private var panelReport = ""
+    private var keyReport = ""
+
+    private fun checkFunctionKeys(app: Activity, commit: (String) -> Unit, report: File) {
+        val shortcuts = listOf("OP", "OQ", "OR", "OS", "[15~", "[17~", "[18~", "[19~", "[20~", "[21~", "[23~", "[24~")
+        val before = Appearance.read(app)
+        runOnMainSync {
+            val view = TerminalView(app)
+            val out = StringBuilder()
+            view.output = { out.append(it) }
+            fun key(code: Int, meta: Int = 0) {
+                check(view.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)))
+            }
+            for (n in shortcuts.indices) key(KeyEvent.KEYCODE_F1 + n)
+            check(out.toString() == shortcuts.joinToString("") { "\u001b$it" })
+            out.clear()
+            key(KeyEvent.KEYCODE_F4, KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON)
+            key(KeyEvent.KEYCODE_F11, KeyEvent.META_CTRL_ON)
+            key(KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+            key(KeyEvent.KEYCODE_MOVE_END)
+            check(out.toString() == "\u001b[1;4S\u001b[23;5~\u001b[6;6~\u001b[F")
+            check(TerminalKeys.encode(KeyEvent.KEYCODE_MOVE_HOME, application = true) == "\u001bOH")
+        }
+        fun prompt(text: String) = ui("keys $text") {
+            app.hasWindowFocus() && app.currentFocus?.contentDescription?.contains(text) == true
+        }
+        fun press(text: String, code: Int, meta: Int = 0) {
+            prompt(text)
+            runOnMainSync {
+                val view = app.currentFocus as TerminalView
+                val now = SystemClock.uptimeMillis()
+                val event = KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+                check(view.dispatchKeyEventPreIme(event))
+                check(view.dispatchKeyEventPreIme(KeyEvent.changeAction(event, KeyEvent.ACTION_UP)))
+            }
+        }
+        commit("neb doctor --keys 1 " + report.name)
+        commit("\n")
+        press("Pulsa 1", KeyEvent.KEYCODE_1)
+        press("Pulsa F1", KeyEvent.KEYCODE_F1)
+        press("Mayús+F5", KeyEvent.KEYCODE_F5, KeyEvent.META_SHIFT_ON)
+        press("Ctrl+Inicio", KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.META_CTRL_ON)
+        press("Pulsa Insert", KeyEvent.KEYCODE_INSERT)
+        press("Alt+Supr", KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.META_ALT_ON)
+        press("Ctrl+Espacio", KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)
+        press("Pulsa F12", KeyEvent.KEYCODE_F12)
+        prompt("Toca F11")
+        click("⋮")
+        ui("function keys row") {
+            val row = visible("Teclas de función") ?: return@ui false
+            val list = row.parent as? android.widget.ListView ?: return@ui false
+            val i = list.getPositionForView(row)
+            list.performItemClick(row, i, list.getItemIdAtPosition(i))
+        }
+        click("F11")
+        click("ABC")
+        prompt("Teclas OK")
+        ui("shell ready after keys") { app.currentFocus?.contentDescription?.trimEnd()?.endsWith("nebula $") == true }
+        check(Appearance.read(app) == before)
+        check(report.length() in 1..1024)
+        keyReport = report.readText()
+    }
+
     private var inputReport = ""
 
     private fun checkInput(app: Activity, commit: (String) -> Unit, report: File) {
@@ -541,6 +606,7 @@ class InputProbe : Instrumentation() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val suffix = SystemClock.elapsedRealtimeNanos()
         val report = File(app.filesDir, "input-$suffix.jsonl")
+        val keys = File(app.filesDir, "keys-$suffix.jsonl")
         val accent = File(app.filesDir, "test-accent-$suffix")
         val pasted = File(app.filesDir, "test-paste-$suffix")
         fun commit(text: String) {
@@ -557,6 +623,7 @@ class InputProbe : Instrumentation() {
             }
             checkAppearance(app, ::commit)
             checkInput(app, ::commit, report)
+            checkFunctionKeys(app, ::commit, keys)
             commit("echo café > ${accent.name}")
             commit("\n")
             until("UTF-8 data") { accent.exists() && accent.readText().trim() == "café" }
@@ -609,6 +676,7 @@ class InputProbe : Instrumentation() {
         } finally {
             runOnMainSync { if (!app.isFinishing) app.finish() }
             report.delete()
+            keys.delete()
             accent.delete()
             pasted.delete()
         }
@@ -693,8 +761,24 @@ class InputProbe : Instrumentation() {
         check(runCatching { bridge.workspace(home.path,"import","",data) }.isFailure)
         val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        fun ready() = ui("project prompt") {
-            app.hasWindowFocus() && app.currentFocus?.contentDescription?.contains("nebula $") == true
+        fun ready() {
+            val start = SystemClock.elapsedRealtime()
+            var last = "no sample"
+            try {
+                ui("project prompt") {
+                    projectSamples++
+                    val focus = app.currentFocus
+                    val view = focus as? TerminalView
+                    val prompt = focus?.contentDescription?.contains("nebula $") == true
+                    last = "window=${app.hasWindowFocus()} focus=${focus?.javaClass?.simpleName} frame=${view?.frame != null} " +
+                        "size=${view?.width}/${view?.height} shown=${view?.isShown} prompt=$prompt " +
+                        "finishing=${app.isFinishing} destroyed=${app.isDestroyed} recovery=${visible("Sesiones interrumpidas") != null}"
+                    app.hasWindowFocus() && prompt
+                }
+            } catch (e: IllegalStateException) {
+                throw IllegalStateException("project prompt samples=$projectSamples $last", e)
+            }
+            longestPromptMs = maxOf(longestPromptMs, SystemClock.elapsedRealtime() - start)
         }
         fun send(cmd: String) {
             ready()
@@ -779,7 +863,7 @@ class InputProbe : Instrumentation() {
             return
         }
         val outcome = runCatching { if (files) checkFiles() else if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK\n${panelReport}NEBULA_INPUT_REPORT\n${inputReport}NEBULA_INPUT_END"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK\nNEBULA_PROJECT_FOCUS samples=$projectSamples max_ms=$longestPromptMs" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK\n${panelReport}NEBULA_KEYS_REPORT\n${keyReport}NEBULA_KEYS_END\nNEBULA_INPUT_REPORT\n${inputReport}NEBULA_INPUT_END"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

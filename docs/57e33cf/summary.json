@@ -1,0 +1,47 @@
+{
+  "29": {
+    "cycles": 11,
+    "doctor_ms": 600168,
+    "max_cycle_ms": 661,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 36126,
+    "detached_seconds": [
+      57.5,
+      54.46,
+      57.46
+    ],
+    "pids": [
+      4354,
+      4959,
+      4958,
+      4961
+    ]
+  },
+  "35": {
+    "cycles": 11,
+    "doctor_ms": 600158,
+    "max_cycle_ms": 306,
+    "returns": 3,
+    "peak_sampled_app_pss_kib": 52232,
+    "detached_seconds": [
+      54.49,
+      54.5,
+      57.5
+    ],
+    "pids": [
+      3401,
+      3782,
+      3786,
+      3784
+    ]
+  },
+  "linux": {
+    "arch": "x86_64",
+    "mode": "10m",
+    "os": "linux",
+    "rounds": 11,
+    "schema": 1,
+    "elapsed_ms": 600089,
+    "max_cycle_ms": 88
+  }
+}

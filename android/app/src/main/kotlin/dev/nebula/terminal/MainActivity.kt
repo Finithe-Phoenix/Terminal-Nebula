@@ -245,6 +245,31 @@ class MainActivity : Activity() {
             contentDescription = "Opciones"
             textSize = 21f
         })
+        renderTools(false)
+        grid.configure(appearance)
+        refreshTabs(restyle = true)
+        updateStatus()
+        applyFullscreen()
+    }
+
+    private fun renderTools(functions: Boolean) {
+        toolStrip.scrollTo(0, 0)
+        if (functions) {
+            tools.removeAllViews()
+            for (n in 0..12) {
+                val button = key(if (n == 0) "ABC" else "F$n", colors.key, 9) {
+                    if (n == 0) renderTools(false)
+                    else send(TerminalKeys.encode(KeyEvent.KEYCODE_F1 + n - 1))
+                }.apply {
+                    contentDescription = if (n == 0) "Volver a teclas rápidas" else "Enviar F$n"
+                    setTextColor(if (n == 0) mint else colors.text)
+                }
+                tools.addView(button, LinearLayout.LayoutParams(-2, -2).apply {
+                    setMargins(dp(2), dp(4), dp(2), dp(4))
+                })
+            }
+            return
+        }
         tools.removeAllViews()
         toolStrip.setBackgroundColor(panel)
         for (k in appearance.keys) {
@@ -272,10 +297,6 @@ class MainActivity : Activity() {
                 setMargins(dp(2), dp(4), dp(2), dp(4))
             })
         }
-        grid.configure(appearance)
-        refreshTabs(restyle = true)
-        updateStatus()
-        applyFullscreen()
     }
 
     @Suppress("DEPRECATION")
@@ -310,7 +331,7 @@ class MainActivity : Activity() {
     private fun handleShortcut(event: KeyEvent): Boolean {
         val code = event.keyCode
         when {
-            code == KeyEvent.KEYCODE_F11 -> if (event.repeatCount == 0) {
+            code == KeyEvent.KEYCODE_F11 && event.hasNoModifiers() -> if (event.repeatCount == 0) {
                 appearance = appearance.copy(immersive = !appearance.immersive)
                 appearance.save(this)
                 applyFullscreen()
@@ -755,6 +776,7 @@ class MainActivity : Activity() {
         if (resources.configuration.screenWidthDp < 900) actions["Archivos"] = { openFiles() }
         actions["SSH y SFTP"] = { ssh.list() }
         if (current?.searchable == true) actions["Buscar en salida"] = { findOutput() }
+        actions["Teclas de función"] = { renderTools(true) }
         actions["Pegar"] = { confirmPaste(null) }
         actions["Seleccionar salida"] = { selectOutput() }
         actions["Desconectar"] = { finishAndRemoveTask() }
@@ -795,7 +817,7 @@ class MainActivity : Activity() {
         // A transient zero-height layout while rotating with the IME up can
         // move focus to a toolbar. Never let Space/Enter operate a tab button.
         if (::grid.isInitialized && !terminal.hasFocus() &&
-            (event.isPrintingKey || event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            (event.isPrintingKey || TerminalKeys.supports(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_ENTER ||
              event.keyCode == KeyEvent.KEYCODE_SPACE || event.keyCode == KeyEvent.KEYCODE_DEL)) {
             terminal.requestFocus()
             if (event.action == KeyEvent.ACTION_UP || terminal.dispatchKeyEvent(event)) return true

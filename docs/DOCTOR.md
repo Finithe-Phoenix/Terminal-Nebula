@@ -42,6 +42,7 @@ que cualquier orden, su invocación puede quedar en una pestaña con historial.
 
 ## Ensayo de diez minutos
 
+Consulta los [resultados en Android 10 y 15](57e33cf/README.md).
 Desde 0.4.25 puedes comprobar el comportamiento del equipo con la
 misma cadencia de la jornada larga. En una pestaña normal ejecuta
 
@@ -202,3 +203,24 @@ orden, el cambio de tamaño y la presencia de paneles distintos al
 recibir cuatro archivos. Se puede simular la entrada y editar el JSON.
 El informe por sí solo no acredita un teclado físico, el origen de los
 eventos, la simultaneidad ni la identidad del dispositivo.
+
+## Teclas especiales
+
+Desde 0.4.26, conecta el teclado físico, abre una terminal normal y ejecuta
+
+~~~sh
+cd "$HOME"
+neb doctor --keys 1 teclas1.jsonl
+~~~
+
+Espera cada indicación. Pulsa el número del panel, F1, Mayús+F5, Ctrl+Inicio, Insert, Alt+Supr, Ctrl+Espacio y F12, en ese orden. Para el último paso abre **⋮ → Teclas de función** y toca **F11** en la barra de Nebula. Desliza la barra horizontalmente si hace falta. **ABC** devuelve las teclas configuradas. El mensaje de éxito es «Teclas OK · 1».
+
+El diagnóstico compara los bytes en el PTY sin guardar el texto recibido. Ctrl+C cancela. Si una combinación abre un menú del sistema o cambia el idioma del teclado, anótalo con el modelo y la distribución. Android puede interceptarla antes de que llegue a la app. Usa otro nombre de archivo para repetir la prueba.
+
+Para probar el foco, inicia el diagnóstico en los cuatro paneles cambiando el número y el nombre de archivo en cada uno. Alterna el foco al completar cada paso. Exporta los informes y compruébalos en el ordenador desde la raíz del repositorio.
+
+~~~sh
+python3 android/tools/check-input.py --mode keys teclas1.jsonl teclas2.jsonl teclas3.jsonl teclas4.jsonl
+~~~
+
+Se acepta un informe o cuatro con identificadores distintos. El verificador exige Android ARM64 por defecto. El informe documenta los bytes reconocidos. Hace falta registrar por separado el origen físico de las pulsaciones. Conserva también la [prueba de escritura, pegado y tamaño](#entrada-por-panel).

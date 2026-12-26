@@ -22,6 +22,7 @@ por dispositivo.
 | Pegado | Copiar dos líneas de prueba, cancelar y verificar que no se ejecutan, repetir aceptando | Pendiente |
 | Tamaño | `stty size` refleja giros y aparición del teclado | Pendiente |
 | Texto e IME | Con escala de sistema 130 % y 200 %, activar Noto Sans Mono, pellizcar y comprobar la línea activa tras `seq 1 60` con teclado visible en ambas orientaciones | Pendiente |
+| Teclas especiales | [Comprobar en cuatro paneles](DOCTOR.md#teclas-especiales) la entrega de las combinaciones físicas y de F11 táctil | Pendiente |
 | Teclado físico | Ctrl + Mayús + T abre una pestaña, Ctrl + Tab vuelve a la primera, F11 conserva el foco y `echo $$` devuelve el PID esperado | Pendiente |
 | Ratón | Rueda desplaza, Ctrl + rueda cambia el tamaño y botón derecho permite seleccionar en pestaña normal | Pendiente |
 | TalkBack | Registrar versión. Recorrer cabecera, pestañas, salida, estado y teclas. Escuchar la pestaña elegida, ejecutar `false`, confirmar código 1 y usar las acciones de zoom y desplazamiento | Pendiente |

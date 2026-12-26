@@ -418,6 +418,28 @@ def panels():
         assert f"p{i}-{ids[i]}" in text
         assert not any(f"p{k}-{ids[k]}" in text for k in range(4) if i != k)
     save("panels")
+    # Four real PTYs wait concurrently. A wrong target consumes the wrong
+    # sequence, and the expected process cannot produce its own response.
+    for i in range(4):
+        focus(i)
+        type_line("python3 -c 'import sys,tty,termios;old=tty.setraw(0);"
+                  f"print(77{i},sys.argv[1],flush=True);v=sys.stdin.buffer.read(3);"
+                  "termios.tcsetattr(0,0,old);print(v.hex())' $$")
+        wait(f"77{i} {ids[i]}")
+    tap("Opciones", "content-desc")
+    tap("Teclas de función")
+    wait("^Enviar F4$", "content-desc")
+    for i in (1, 3, 0, 2):
+        focus(i)
+        tap(f"Enviar F{i+1}", "content-desc")
+        expected = f"1b4f5{i}"
+        hit = wait(expected)
+        assert hit.get("focused") == "true" and f"77{i} {ids[i]}" in hit.get("content-desc")
+    for i, view in enumerate(grid(4)):
+        assert re.findall("1b4f5[0-3]", view.get("content-desc")) == [f"1b4f5{i}"]
+    save("function-keys")
+    tap("Volver a teclas rápidas", "content-desc")
+    record("Touch F1-F4 delivered 1b4f50, 1b4f51, 1b4f52, 1b4f53 to four distinct Python readers")
     drag("Ajustar columnas", 95, 0)
     drag("Ajustar filas", 0, 38)
     resized = grid(4)
