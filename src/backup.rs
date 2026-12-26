@@ -4,7 +4,10 @@ use crate::{
     files,
     workspace::{Catalog, Pane, Profile, Workspace, valid_name},
 };
-use age::{Decryptor, Encryptor, Identity, Recipient, scrypt, secrecy::SecretString};
+use age::{
+    Decryptor, Encryptor, Identity, Recipient, scrypt,
+    secrecy::{ExposeSecret, SecretString},
+};
 use nix::{
     dir::Dir,
     fcntl::{AtFlags, OFlag, openat},
@@ -381,6 +384,12 @@ fn collect(home: &Path, name: &str, settings: Settings) -> io::Result<Manifest> 
 }
 
 fn seal(home: &Path, manifest: &Manifest, pass: SecretString, doc: &mut File) -> io::Result<()> {
+    check(
+        pass.expose_secret().chars().count() >= 12
+            && !pass.expose_secret().trim().is_empty()
+            && !pass.expose_secret().contains('\0'),
+        "Usa una contraseña de al menos 12 caracteres",
+    )?;
     let metadata = doc.metadata()?;
     check(
         metadata.is_file() && metadata.len() == 0,
@@ -719,6 +728,18 @@ mod tests {
         assert!(!summary.to_string().contains("sensitive"));
         let path = store.0.join("demo.age");
         let mut doc = File::create_new(&path)?;
+        for invalid in ["", "short", "            ", "\0\0\0\0\0\0\0\0\0\0\0\0"] {
+            assert!(
+                seal(
+                    home,
+                    &backup,
+                    SecretString::from(invalid.to_owned()),
+                    &mut doc
+                )
+                .is_err()
+            );
+            assert_eq!(doc.metadata()?.len(), 0);
+        }
         seal(home, &backup, sample(), &mut doc)?;
         assert!(seal(home, &backup, sample(), &mut doc).is_err());
         let bytes = fs::read(&path)?;

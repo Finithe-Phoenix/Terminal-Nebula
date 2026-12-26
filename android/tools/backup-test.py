@@ -71,7 +71,9 @@ def password(value, index=0):
 
 
 def hide_ime():
-    if b"mInputShown=true" in adb("shell", "dumpsys input_method"):
+    # Never send Back on API 29. Its input_method service can report an old
+    # IME while the app window has already regained focus.
+    if API >= 35 and b"mInputShown=true" in adb("shell", "dumpsys input_method"):
         adb("shell", "input keyevent BACK")
         time.sleep(.6)
 
@@ -85,11 +87,9 @@ def launch():
         adb("shell", "pm grant " + PKG + " android.permission.POST_NOTIFICATIONS")
     adb("shell", "am start -W -n " + PKG + "/dev.nebula.terminal.MainActivity")
     wait(r"nebula \$", "content-desc")
-    hide_ime()
 
 
 def projects():
-    hide_ime()
     tap("Paneles", "content-desc")
     tap("Proyectos")
 
@@ -103,7 +103,8 @@ def choose():
     tap("Restaurar copia")
     pattern = r"^Nebula-Equipo\.age(?:\.bin)?$"
     time.sleep(1)
-    if not any(re.match(pattern, n.get("text", "")) for n in nodes()):
+    tree = nodes()
+    if not any(re.match(pattern, n.get("text", "")) for n in tree):
         click(wait("(?i)show roots|show navigation drawer|mostrar raíces|mostrar navegación", "content-desc"))
         click(wait("(?i)^(downloads|descargas)$"))
     click(wait(pattern))

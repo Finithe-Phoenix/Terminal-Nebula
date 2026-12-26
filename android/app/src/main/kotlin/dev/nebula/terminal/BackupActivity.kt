@@ -109,7 +109,7 @@ class BackupActivity : Activity() {
         it.filters = arrayOf(InputFilter.LengthFilter(if (secret) 512 else 40))
         body.addView(it)
     }
-    private fun wipe() {
+    @Synchronized private fun wipe() {
         pass.fill(0)
         pass = ByteArray(0)
         pending = null
@@ -251,13 +251,17 @@ class BackupActivity : Activity() {
         val repeat = if (uri == null) field("Repetir contraseña") else null
         val error = line("", 14, colors.danger)
         action(if (uri == null) "Elegir destino" else "Verificar copia", true) {
-            if (first.text.isEmpty() || (repeat != null && first.text.length < 12)) {
+            if (first.text.isBlank() || first.text.contains('\u0000') ||
+                (repeat != null && Character.codePointCount(first.text, 0, first.text.length) < 12)) {
                 error.text = "Escribe una contraseña válida"
                 return@action
             }
-            val secret = bytes(first)
+            val secret = runCatching { bytes(first) }.getOrNull() ?: run {
+                error.text = "La contraseña contiene texto no válido"
+                return@action
+            }
             if (repeat != null) {
-                val again = bytes(repeat)
+                val again = runCatching { bytes(repeat) }.getOrElse { ByteArray(0) }
                 val same = java.security.MessageDigest.isEqual(secret, again)
                 again.fill(0)
                 if (!same) {
@@ -288,9 +292,14 @@ class BackupActivity : Activity() {
         val doc = contentResolver.openFileDescriptor(uri, if (write) "rw" else "r")
             ?: throw java.io.IOException("Documento no disponible")
         return doc.use {
-            val data = JSONObject(bridge.backup(home, args.toString(), pass, it.fd))
-            it.checkError()
-            data
+            // Activity destruction may wipe the UI copy while a provider is opening.
+            val key = synchronized(this) { pass.copyOf() }
+            try {
+                check(key.isNotEmpty())
+                val data = JSONObject(bridge.backup(home, args.toString(), key, it.fd))
+                it.checkError()
+                data
+            } finally { key.fill(0) }
         }
     }
 
