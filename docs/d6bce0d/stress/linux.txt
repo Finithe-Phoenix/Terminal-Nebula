@@ -1,0 +1,5 @@
+round=1 simultaneous_stalls=20 unique_payloads=20 exact_bytes=5120000 min_paused_at=128000 max_paused_at=128000 responsive=20 remaining_children=0 elapsed_ms=730
+round=2 simultaneous_stalls=20 unique_payloads=20 exact_bytes=5120000 min_paused_at=128000 max_paused_at=128000 responsive=20 remaining_children=0 elapsed_ms=626
+round=3 simultaneous_stalls=20 unique_payloads=20 exact_bytes=5120000 min_paused_at=128000 max_paused_at=128000 responsive=20 remaining_children=0 elapsed_ms=491
+round=4 simultaneous_stalls=20 unique_payloads=20 exact_bytes=5120000 min_paused_at=128000 max_paused_at=128000 responsive=20 remaining_children=0 elapsed_ms=525
+round=5 simultaneous_stalls=20 unique_payloads=20 exact_bytes=5120000 min_paused_at=128000 max_paused_at=128000 responsive=20 remaining_children=0 elapsed_ms=502

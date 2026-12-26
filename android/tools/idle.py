@@ -109,11 +109,83 @@ def review(record, apk, commit, api):
     return result
 
 
+def load_summary(idle, report, raw):
+    """Separate the one-minute output series from the ten-minute idle budget."""
+    check = runpy.run_path(str(Path(__file__).with_name("check-load.py")))
+    work = check["validate"](raw, 60, "android", "x86_64")
+    require(set(report) == {"protocol", "commit", "api", "apk_sha256", "resumed", "samples", "lines_sha256"})
+    require(report["protocol"] == "emulator-lines-v1" and report["resumed"] is True)
+    require(report["lines_sha256"] == hashlib.sha256(raw).hexdigest())
+    require(all(report[k] == idle[k] for k in ("commit", "api", "apk_sha256")))
+    rows = report["samples"]
+    require(type(rows) is list and len(rows) == 6)
+    base = idle["samples"][-1]
+    for i, row in enumerate(rows):
+        require(set(row) == (set(base) - {"elapsed_ms"}) | {"before_boot_ms", "after_boot_ms"})
+        require(all(type(v) is int and v >= 0 for v in row.values()) and row["pss_kib"] > 0)
+        offset = row["before_boot_ms"] - work["start_boot_ms"] - i*10000
+        require(1000 <= offset <= 8500 and 0 <= row["after_boot_ms"] - row["before_boot_ms"] <= 5000)
+        if i:
+            require(rows[i-1]["after_boot_ms"] < row["before_boot_ms"])
+        for name in ("app", "shell"):
+            key = name + "_ticks"
+            require(row[name+"_start"] == base[name+"_start"])
+            require(row[key] >= (rows[i-1] if i else base)[key])
+    check["cover"](work, rows[0]["before_boot_ms"], rows[-1]["after_boot_ms"])
+    interval = (rows[-1]["before_boot_ms"] - rows[0]["before_boot_ms"])/1000
+    delta = rows[-1]["app_ticks"] - rows[0]["app_ticks"]
+    return dict(lines=work["lines"], max_end_offset_ms=work["max_end_offset_ms"], samples=len(rows),
+                sampled_seconds=interval, app_peak_pss_kib=max(r["pss_kib"] for r in rows),
+                app_cpu_percent=round(100*delta/idle["ticks_per_second"]/interval, 4))
+
+
+def output_load(ui, shell, idle):
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and read("getprop", "ro.kernel.qemu") == "1")
+    app = read("pidof", "-s", package)
+    require(app.isdecimal() and shell.isdecimal() and app != shell)
+    ui.type_line("neb doctor --load-1m lines.jsonl")
+    anchor = uptime_ms()
+    deadline = time.monotonic()+90
+
+    def wait_ms(ms):
+        now = uptime_ms()
+        while now < anchor+ms:
+            require(time.monotonic() < deadline)
+            time.sleep((anchor+ms-now)/1000)
+            now = uptime_ms()
+        return now
+
+    rows = []
+    for i in range(6):
+        before = wait_ms(4000 + 10000*i)
+        row = snapshot(app, shell)
+        rows.append(dict(row, before_boot_ms=before, after_boot_ms=uptime_ms()))
+        print(f"Load {i+1}/6 · {row['pss_kib']} KiB", flush=True)
+    wait_ms(61500)
+    ui.wait("Carga OK")
+    ui.save("loaded")
+    ui.type_line("echo LOAD-$$")
+    ui.wait(rf"LOAD-{shell}\b")
+    ui.foreground()
+    raw = ui.adb("exec-out", "run-as", package, "cat", "files/lines.jsonl")
+    (ui.evidence/"lines.jsonl").write_bytes(raw)
+    report = dict(protocol="emulator-lines-v1", commit=idle["commit"], api=idle["api"],
+                  apk_sha256=idle["apk_sha256"], lines_sha256=hashlib.sha256(raw).hexdigest(),
+                  samples=rows, resumed=True)
+    (ui.evidence/"load.json").write_text(json.dumps(report, indent=2)+"\n")
+    print("NEBULA_OUTPUT_LOAD_OK", load_summary(idle, report, raw), flush=True)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description="Review recorded emulator data without ADB")
     cli.add_argument("report", type=Path)
     cli.add_argument("apk", type=Path)
     cli.add_argument("commit")
     cli.add_argument("api", type=int)
+    cli.add_argument("--load", type=Path, help="Carpeta con load.json y lines.jsonl")
     args = cli.parse_args()
-    print(json.dumps(review(json.loads(args.report.read_text()), args.apk, args.commit, args.api)))
+    idle = json.loads(args.report.read_text())
+    print(json.dumps(review(idle, args.apk, args.commit, args.api)))
+    if args.load:
+        print(json.dumps(load_summary(idle, json.loads((args.load/"load.json").read_text()),
+                                      (args.load/"lines.jsonl").read_bytes())))

@@ -79,7 +79,8 @@ if [[ ${NEBULA_IDLE:-} == true || ${NEBULA_JOURNEY:-} == true || ${NEBULA_SESSIO
   adb shell am start -W -n "$app/dev.nebula.terminal.MainActivity"
   python3 android/terminal-test.py --idle | tee evidence/idle.txt
   grep -q NEBULA_IDLE_OK evidence/idle.txt
-  python3 android/tools/idle.py evidence/idle.json "$dir/debug/app-debug.apk" "$GITHUB_SHA" "$api"
+  grep -q NEBULA_OUTPUT_LOAD_OK evidence/idle.txt
+  python3 android/tools/idle.py evidence/idle.json "$dir/debug/app-debug.apk" "$GITHUB_SHA" "$api" --load evidence
   exit 0
 fi
 adb install -r "$dir/$variant/app-$variant.apk"

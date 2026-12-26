@@ -14,6 +14,7 @@ CHANNELS["release"] = BASE
 PACKAGE = CHANNELS["debug"]
 DURATIONS = {"smoke": 5, "idle": 600, "energy-idle": 1800, "energy-load": 1800}
 PROTOCOL = "nebula-android-metrics-v2"
+LOAD_PROTOCOL = "nebula-android-load-v3"
 
 
 def digest(apk):
@@ -115,6 +116,10 @@ def summarize(samples, hz):
     }
 
 
+def uptime_ms():
+    return round(float(read("cat", "/proc/uptime").split()[0]) * 1000)
+
+
 def measure(scenario, refresh, commit, channel="debug", apk=None, form=None):
     package = CHANNELS[channel]
     duration = DURATIONS[scenario]
@@ -148,9 +153,13 @@ def measure(scenario, refresh, commit, channel="debug", apk=None, form=None):
         "model": model, "soc": read("getprop", "ro.soc.model") or None,
         "samples": [],
     }
+    if scenario == "energy-load":
+        result["protocol"] = LOAD_PROTOCOL
     for target in range(0, duration + 1, 5 if scenario == "smoke" else 30):
         if target:
             time.sleep(max(0, start + target - time.monotonic()))
+        if scenario == "energy-load":
+            before = uptime_ms()
         if not focused(package):
             raise RuntimeError("Mantén la terminal del canal elegido visible y con el foco")
         identity, ticks = process(package, pid)
@@ -166,6 +175,10 @@ def measure(scenario, refresh, commit, channel="debug", apk=None, form=None):
             "pss_kib": memory(read("dumpsys", "meminfo", pid)),
             **battery(read("dumpsys", "battery")),
         }
+        if scenario == "energy-load":
+            sample.update(before_boot_ms=before, after_boot_ms=uptime_ms())
+            if not 0 <= sample["after_boot_ms"] - before <= 10_000:
+                raise RuntimeError("La lectura de contadores tardó demasiado")
         if scenario.startswith("energy-") and (sample["powered"] is not False
                 or sample["remaining_uah"] is None or sample["battery_c"] is None):
             raise RuntimeError("Se necesita contador de carga, temperatura y alimentación externa desconectada")

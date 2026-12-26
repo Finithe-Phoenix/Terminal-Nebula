@@ -40,7 +40,9 @@ def numeric(n):
 
 
 def validate(report, scenario, checksum, commit, channel):
-    require(type(report) is dict and set(report) == HEADER and report["protocol"] == metrics["PROTOCOL"])
+    under_load = scenario == "energy-load"
+    protocol = metrics["LOAD_PROTOCOL" if under_load else "PROTOCOL"]
+    require(type(report) is dict and set(report) == HEADER and report["protocol"] == protocol)
     require(report["scenario"] == scenario and report["package"] == metrics["CHANNELS"][channel])
     require(re.fullmatch("[0-9a-f]{64}", checksum) and report["apk_sha256"] == checksum, "APK distinta")
     pattern = "[0-9a-f]{7,40}" if scenario == "smoke" else "[0-9a-f]{40}"
@@ -62,10 +64,21 @@ def validate(report, scenario, checksum, commit, channel):
     samples = report["samples"]
     step = 5 if scenario == "smoke" else 30
     require(type(samples) is list and len(samples) == 1 + metrics["DURATIONS"][scenario] // step)
+    fields = SAMPLE | {"before_boot_ms", "after_boot_ms"} if under_load else SAMPLE
     for i, row in enumerate(samples):
-        require(type(row) is dict and set(row) == SAMPLE)
+        require(type(row) is dict and set(row) == fields)
+        if under_load:
+            before, after = row["before_boot_ms"], row["after_boot_ms"]
+            require(positive(before) and positive(after) and 0 <= after-before <= 10000)
+            if i:
+                require(samples[i-1]["after_boot_ms"] < before)
         t = row["seconds"]
         require(numeric(t) and i * step <= t <= i * step + (10 if i else 0), "Muestra fuera de plazo")
+        if under_load:
+            # The CPU sample lies between the two device timestamps. Allow
+            # centisecond rounding and small clock drift between host/device.
+            require(before - samples[0]["after_boot_ms"] - 1000 <= t*1000 <=
+                    after - samples[0]["before_boot_ms"] + 1000, "Relojes incoherentes")
         require(positive(row["pss_kib"]) and type(row["cpu_ticks"]) is int and 0 <= row["cpu_ticks"] < 2**63)
         if i:
             require(row["cpu_ticks"] >= samples[i-1]["cpu_ticks"], "El contador de CPU retrocedió")
@@ -94,7 +107,10 @@ def validate(report, scenario, checksum, commit, channel):
     return result
 
 
-def review(first, second, scenario, checksum, commit, channel):
+def review(first, second, scenario, checksum, commit, channel, workload=None):
+    require(scenario in ("idle", "smoke", "energy-idle"))
+    paired = scenario == "energy-idle"
+    require((second is not None) == paired and (workload is not None) == paired)
     result = validate(first, scenario, checksum, commit, channel)
     output = dict(package=first["package"], apk_sha256=checksum, commit_reported=commit,
                   emulator_reported=first["emulator_reported"], form_reported=first["form_reported"],
@@ -102,7 +118,11 @@ def review(first, second, scenario, checksum, commit, channel):
     if second is not None:
         require(scenario == "energy-idle", "Orden esperado de las series de energía incorrecto")
         load_summary = validate(second, "energy-load", checksum, commit, channel)
-        require(all(first[k] == second[k] for k in HEADER - {"scenario", "samples", "summary"}),
+        check = runpy.run_path(str(Path(__file__).with_name("check-load.py")))
+        work = check["validate"](workload, 1920, "android", "aarch64")
+        check["cover"](work, second["samples"][0]["before_boot_ms"], second["samples"][-1]["after_boot_ms"])
+        output["workload"] = work
+        require(all(first[k] == second[k] for k in HEADER - {"protocol", "scenario", "samples", "summary"}),
                 "No coinciden los datos del dispositivo, versión o frecuencia")
         require(abs(result["battery_start_c"] - load_summary["battery_start_c"]) <= 2,
                 "Diferencia inicial de batería superior a 2 °C")
@@ -119,16 +139,21 @@ if __name__ == "__main__":
     parser.add_argument("scenario", choices=["smoke", "idle", "energy"])
     parser.add_argument("report", type=Path)
     parser.add_argument("--load", type=Path)
+    parser.add_argument("--workload", type=Path, help="Informe de neb doctor --load")
     parser.add_argument("--channel", choices=metrics["CHANNELS"], required=True)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--commit", required=True)
     args = parser.parse_args()
-    if (args.scenario == "energy") != bool(args.load):
-        parser.error("Solo energy requiere el informe de reposo seguido de --load con el de carga")
+    if (args.scenario == "energy") != bool(args.load) or bool(args.load) != bool(args.workload):
+        parser.error("Para energy añade --load con la medición ADB y --workload con el informe de la terminal")
+    raw = None
     try:
+        if args.workload:
+            with args.workload.open("rb") as f:
+                raw = f.read(32769)
         report = review(load(args.report), load(args.load) if args.load else None,
                         "energy-idle" if args.load else args.scenario,
-                        metrics["digest"](args.apk), args.commit, args.channel)
+                        metrics["digest"](args.apk), args.commit, args.channel, raw)
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, ValueError, RecursionError, OverflowError, TypeError):
         sys.exit("Revisión fallida. Comprueba APK, canal, revisión, muestras y condiciones de la prueba")

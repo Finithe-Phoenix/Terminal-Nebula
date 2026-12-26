@@ -40,6 +40,37 @@ variables, números de serie ni datos de proyectos. Conserva el informe en
 privado hasta revisarlo. El modo privado rechaza el diagnóstico. Al igual
 que cualquier orden, su invocación puede quedar en una pestaña con historial.
 
+## Carga de salida
+
+En una pestaña normal de prueba con 0.4.28 o posterior ejecuta
+
+~~~sh
+cd "$HOME"
+neb doctor --load-1m minuto.jsonl
+~~~
+
+Durante un minuto se escribe la secuencia de 1 a 1 000 una vez por segundo.
+Se esperan 60 000 líneas y el mensaje «Carga OK». El ensayo desplaza la
+salida anterior. Usa una terminal dedicada y mantén la app visible. Ctrl+C
+interrumpe la prueba. El informe incompleto se rechaza y para repetir se
+necesita otro nombre.
+
+Para revisar el informe de Android ARM64 en un ordenador, exporta el
+archivo con **Archivos** y ejecuta desde la raíz del repositorio
+
+~~~sh
+python3 android/tools/check-load.py minuto.jsonl --seconds 60
+~~~
+
+La variante larga, `neb doctor --load carga.jsonl`, dura 32 minutos y
+se usa para la [comparación de batería](PERFORMANCE.md#energía).
+Ambas variantes requieren salida a una terminal. Guardan arquitectura,
+sistema operativo, tiempo desde el arranque y tiempos de escritura del
+generador. No registran texto de la sesión. La escritura en el PTY y
+la presentación de un cuadro en pantalla son mediciones diferentes.
+El informe se completa al finalizar. Si se pierde un intervalo de un
+segundo, se interrumpe la prueba sin emitir de golpe los lotes atrasados.
+
 ## Ensayo de diez minutos
 
 Consulta los [resultados en Android 10 y 15](57e33cf/README.md).

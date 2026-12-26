@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --10m INFORME.jsonl | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl\nneb doctor --keys PANEL INFORME.jsonl";
+pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --10m INFORME.jsonl | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl\nneb doctor --keys PANEL INFORME.jsonl\nneb doctor --load-1m INFORME.jsonl | neb doctor --load INFORME.jsonl";
 const PERIOD: Duration = Duration::from_secs(60);
 const MAX_DELAY: Duration = Duration::from_secs(15);
 
@@ -191,6 +191,58 @@ fn wait_until(deadline: Duration) -> io::Result<()> {
     }
 }
 
+// Reproducible terminal output, independent of Toybox, shell loops or
+// external processes. Keep timings in memory so sampling does not measure
+// one filesystem sync per burst. The header alone never proves completion.
+fn output_load(name: &OsString, seconds: u32) -> io::Result<i32> {
+    use std::io::IsTerminal;
+    if !io::stdout().is_terminal() {
+        return Err(io::Error::other("se necesita una terminal de salida"));
+    }
+    let mut file = Some(new_report(name)?);
+    let mut block = Vec::with_capacity(4096);
+    for line in 1..=1000 {
+        writeln!(block, "{line}")?;
+    }
+    record(
+        &mut file,
+        json!({"schema":1, "mode":"lines-v1", "seconds":seconds,
+        "lines_per_second":1000, "arch":env::consts::ARCH, "os":env::consts::OS}),
+    )?;
+    let mut out = io::stdout().lock();
+    let mut ends = Vec::with_capacity(seconds as usize);
+    let start = boot_time()?;
+    for tick in 0..seconds {
+        let due = start + Duration::from_secs(tick.into());
+        wait_until(due)?;
+        let limit = due + Duration::from_secs(1);
+        if boot_time()? < limit {
+            out.write_all(&block)?;
+            out.flush()?;
+            let now = boot_time()?;
+            if now < limit {
+                ends.push((now - start).as_millis() as u64);
+                continue;
+            }
+        }
+        record(&mut file, json!({"failed":"schedule", "second":tick}))?;
+        return Err(io::Error::other("carga interrumpida o fuera de plazo"));
+    }
+    wait_until(start + Duration::from_secs(seconds.into()))?;
+    let elapsed = (boot_time()? - start).as_millis() as u64;
+    if elapsed >= (seconds as u64 + 1) * 1000 {
+        record(&mut file, json!({"failed":"schedule", "second":seconds}))?;
+        return Err(io::Error::other("fin de la carga fuera de plazo"));
+    }
+    record(
+        &mut file,
+        json!({"complete":true, "start_boot_ms":start.as_millis() as u64,
+        "elapsed_ms":elapsed, "ends_ms":ends}),
+    )?;
+    writeln!(out, "Carga OK · {} líneas", seconds * 1000)?;
+    Ok(0)
+}
+
 #[derive(Clone, Copy)]
 enum Mode {
     Quick,
@@ -221,6 +273,9 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
             };
             return crate::input::run(slot.as_bytes()[0] - b'0', name, flag == "--keys");
         }
+        [flag, name] if flag == "--load-1m" => return output_load(name, 60),
+        // Leave two minutes of margin around the 30-minute ADB series.
+        [flag, name] if flag == "--load" => return output_load(name, 1920),
         [] => (Mode::Quick, None),
         [name] => (Mode::Quick, Some(new_report(name)?)),
         [flag, name] if flag == "--10m" => (Mode::TenMinutes, Some(new_report(name)?)),

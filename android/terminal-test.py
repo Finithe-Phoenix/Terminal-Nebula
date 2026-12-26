@@ -574,7 +574,8 @@ if "--idle" in sys.argv:
         raise RuntimeError("Only supported on disposable GitHub emulators")
     first = pid()
     foreground()
-    report = runpy.run_path("android/tools/idle.py")["measure"](first)
+    idle = runpy.run_path("android/tools/idle.py")
+    report = idle["measure"](first)
     wait_for_terminal_focus()
     type_line("echo AFTER-$$")
     wait(rf"AFTER-{first}\b")
@@ -582,6 +583,7 @@ if "--idle" in sys.argv:
     report["resumed"] = True
     (evidence / "idle.json").write_text(json.dumps(report, indent=2) + "\n")
     print("NEBULA_IDLE_OK", report["summary"])
+    idle["output_load"](sys.modules[__name__], first, report)
     sys.exit()
 offline_tools()
 if "--tablet" in sys.argv:

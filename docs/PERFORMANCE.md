@@ -514,20 +514,38 @@ brillo, red, modo de energía, orientación y refresco. Empieza en reposo.
 python3 android/tools/device-metrics.py energy-idle "${identidad[@]}" "${equipo[@]}" > bateria-reposo.json
 ~~~
 
-Deja que la batería vuelva a una temperatura inicial comparable. Para
-la segunda serie inicia esta carga en Nebula justo antes de medir y
-detenla con Ctrl+C al terminar.
+Deja que la batería vuelva a una temperatura inicial comparable.
+Desde 0.4.28 la segunda serie usa el [generador de salida](DOCTOR.md#carga-de-salida)
+de Rust. En una pestaña de prueba de Nebula, desde HOME, ejecuta
 
 ~~~sh
-while true; do seq 1 1000; sleep 1; done
+neb doctor --load carga.jsonl
 ~~~
 
-Desde el ordenador ejecuta
+Al ver las primeras líneas, espera unos cinco segundos. Inicia la medición
+desde el ordenador dentro del primer minuto y deja la terminal en primer
+plano hasta que aparezca «Carga OK». La prueba de 32 minutos emite 1 920 000
+líneas y termina sola. No cierres la sesión al terminar los 30 minutos de ADB.
 
 ~~~bash
 python3 android/tools/device-metrics.py energy-load "${identidad[@]}" "${equipo[@]}" > bateria-carga.json
-python3 android/tools/check-metrics.py energy bateria-reposo.json --load bateria-carga.json "${identidad[@]}"
 ~~~
+
+Exporta `carga.jsonl` desde Archivos cuando haya terminado el generador.
+Guarda los tres informes juntos y revisa la cobertura desde el ordenador.
+
+~~~bash
+python3 android/tools/check-metrics.py energy bateria-reposo.json \
+  --load bateria-carga.json --workload carga.jsonl "${identidad[@]}"
+~~~
+
+La serie de carga v3 registra el reloj del dispositivo antes y después
+de cada muestra. El verificador cruza esos intervalos con los tiempos de
+escritura medidos con CLOCK_BOOTTIME. Exige un segundo de margen en cada
+extremo, las 1 920 ráfagas en plazo y que los relojes sean coherentes.
+Los ensayos anteriores con el bucle externo de seq carecen de estos tiempos.
+Consérvalos por separado. Para una comparación v3 hay que repetir la serie
+de carga. Los formatos de reposo y de la prueba de acceso se conservan.
 
 El verificador exige 61 muestras por serie, el mismo perfil y una
 diferencia inicial de hasta 2 °C como criterio provisional de comparación.
@@ -538,6 +556,36 @@ negativa por variación entre ensayos. La temperatura es la de la batería.
 Confirma manualmente que se mantuvieron la carga, el mismo equipo físico
 y las condiciones de pantalla y red. Los informes JSON permiten comprobar
 la coherencia de los datos y no certifican su origen.
+
+### Ensayo breve de salida en emuladores
+
+En Android 10 y 15, después de medir diez minutos de reposo, CI conserva
+la shell y ejecuta el ensayo de 60 segundos. Toma seis muestras de PSS y
+CPU del proceso principal, aproximadamente en los segundos 4, 14, 24,
+34, 44 y 54. La CPU corresponde al intervalo entre la primera y la última
+muestra. Se comprueban el inicio de ambos procesos, el identificador de
+la revisión, el SHA-256 de la APK, la huella del informe y la respuesta
+del mismo PID al terminar. Estas cifras describen los emuladores. El
+presupuesto de reposo se evalúa solo sobre sus 21 muestras originales.
+
+Para revisar un artefacto descomprimido en el directorio actual se
+necesitan el instalador de depuración de esa ejecución, la revisión y
+el nivel de API correspondiente.
+
+~~~sh
+python3 android/tools/idle.py idle.json app-debug.apk "$REVISION" 35 --load .
+~~~
+
+La [prueba de Linux](../tests/output_load.py) comprueba todos los bytes,
+incluidos los retornos de carro añadidos por la PTY, y detiene el proceso
+del control negativo para verificar el rechazo de un segundo perdido.
+Puedes repetir la serie completa en una carpeta nueva con
+
+~~~sh
+cargo build --release --locked
+python3 tests/output_load.py --long --save prueba-carga
+python3 android/tools/check-load.py prueba-carga/lines.jsonl --seconds 1920 --os linux --arch x86_64
+~~~
 
 ## Verificación de herramientas en Linux ARM64
 

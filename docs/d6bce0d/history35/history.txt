@@ -1,0 +1,15 @@
+NEBULA_LAYOUT_V3_OK
+NEBULA_DAMAGED_DB_PRESERVED tabs history read write
+pss_prompt_kib=44469
+poll_60ms_burst_ms=1483
+pss_burst_kib=49713
+poll_60ms_dialog_to_match_ms=299
+initial_offset=99974 pss_search_kib=52415
+native_search_delta_bytes=1240672
+offset=99974 resize_delta=0
+simulated_trim_count=1 trimmed_capacity_bytes=271265
+pss_before_trim_kib=53986 pss_after_trim_kib=54111 native_trim_delta_bytes=-9776
+scroll=500 reattached=true status_return=true same_pid=true
+NEBULA_LONG_HISTORY_OK
+NEBULA_INPUT_PRESSURE_OK bytes=256000 batches=8 utf8=true exact=true queued_batches=5 rejected_before_and_after_reattach=true same_pid=true
+NEBULA_RAW_OK keys=9 cancel=true same_pid=true

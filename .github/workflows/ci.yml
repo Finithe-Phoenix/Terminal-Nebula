@@ -20,6 +20,7 @@ jobs:
       - run: cargo test --locked --release --lib --features backup backup
       - run: cargo build --locked --release
       - run: python3 tests/device_metrics.py
+      - run: python3 tests/output_load.py
       - run: python3 tests/idle.py
       - run: python3 tests/session_check.py
       - run: python3 tests/journey.py
@@ -226,6 +227,7 @@ jobs:
           {
             python3 tests/doctor.py
             python3 tests/input.py
+            python3 tests/output_load.py
             python3 tests/task_json.py
             python3 tests/parallel_tasks.py
             python3 tests/interactive.py

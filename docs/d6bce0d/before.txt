@@ -1,0 +1,1 @@
+stalled reader batch=5 bytes=32000 IOException=Demasiada entrada pendiente

@@ -1,5 +1,8 @@
 """Test the emulator idle review without a running emulator or ADB."""
 import hashlib
+import json
+from copy import deepcopy
+from types import SimpleNamespace
 import importlib.util
 import os
 from pathlib import Path
@@ -81,3 +84,57 @@ for bad in (stat(42, 1), stat(42, 41, "Z"), stat(44, 41)):
 with patch.object(idle, "read", return_value="0"), patch.dict(os.environ, GITHUB_ACTIONS="true"):
     reject(idle.measure, "42")
 print("Idle emulator review OK · 21 samples, 600 s, stable processes, foreground, CPU, PSS and build identity")
+
+# Exercise the sample window, identity hand-off and offline verification
+# without labelling this synthetic series as a battery measurement.
+
+def simulated_load(api):
+    record = fixture(api)
+    clock = [1000.0]
+    log = []
+    raw = (json.dumps(dict(os="android", arch="x86_64", schema=1, mode="lines-v1",
+                           seconds=60, lines_per_second=1000)) + "\n" +
+           json.dumps(dict(complete=True, start_boot_ms=1000000, elapsed_ms=60002,
+                           ends_ms=[n*1000+12 for n in range(60)])) + "\n").encode()
+    last = record["samples"][-1]
+
+    def wait(duration):
+        clock[0] += duration
+
+    def sample(app, child):
+        assert (app, child) == ("41", "42")
+        wait(.2)
+        return dict(app_start=last["app_start"], shell_start=last["shell_start"],
+                    app_ticks=last["app_ticks"]+round((clock[0]-1000)*5), shell_ticks=last["shell_ticks"],
+                    pss_kib=41000)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        ui = SimpleNamespace(type_line=log.append, wait=log.append, save=log.append,
+                             foreground=lambda: None, adb=lambda *args: raw, evidence=root)
+        with patch.object(idle, "read", side_effect=["1", "41"]), patch("builtins.print"), \
+             patch.object(idle, "uptime_ms", side_effect=lambda: round(clock[0]*1000)), \
+             patch.object(idle.time, "sleep", side_effect=wait), patch.object(idle, "snapshot", side_effect=sample), \
+             patch.dict(os.environ, GITHUB_ACTIONS="true"):
+            idle.output_load(ui, "42", record)
+        assert log[0] == "neb doctor --load-1m lines.jsonl" and log[-1] == r"LOAD-42\b"
+        data = json.loads((root/"load.json").read_text())
+        assert raw == (root/"lines.jsonl").read_bytes()
+        assert idle.load_summary(record, data, raw) == dict(lines=60000, samples=6, sampled_seconds=50,
+                max_end_offset_ms=12, app_cpu_percent=5, app_peak_pss_kib=41000)
+        for change in [dict(resumed=False), dict(api=11), dict(commit="x"*40), dict(lines_sha256="0"*64),
+                       dict(samples=data["samples"][:-1]), dict(extra=0)]:
+            reject(idle.load_summary, record, dict(data, **change), raw)
+        for change in [dict(app_start=1234), dict(app_ticks=4), dict(before_boot_ms=42),
+                       dict(after_boot_ms=1070000), dict(pss_kib=False), dict(extra=2)]:
+            invalid = deepcopy(data)
+            invalid["samples"][2].update(change)
+            reject(idle.load_summary, record, invalid, raw)
+        reject(idle.load_summary, record, data, raw.replace(b'1000000', b'2000000'))
+        reject(idle.load_summary, record, data, raw.replace(b'1000000', b'1000001'))
+        altered = raw.replace(b'1000000', b'2000000')
+        reject(idle.load_summary, record, dict(data, lines_sha256=hashlib.sha256(altered).hexdigest()), altered)
+
+for api in (29, 35):
+    simulated_load(api)
+print("Synthetic output windows OK: 6 samples, 60000 lines, PTY continuity, process clocks and rejection of mismatched reports")
