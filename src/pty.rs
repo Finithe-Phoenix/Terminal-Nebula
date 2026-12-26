@@ -3,7 +3,6 @@ use nix::{
     errno::Errno,
     libc,
     poll::{PollFd, PollFlags, PollTimeout, poll},
-    pty::Winsize,
     sys::{
         signal::{SigSet, Signal},
         signalfd::{SfdFlags, SignalFd},
@@ -33,17 +32,7 @@ impl Drop for Mask {
     }
 }
 
-pub(crate) fn size() -> io::Result<Winsize> {
-    let mut ws = Winsize {
-        ws_row: 0,
-        ws_col: 0,
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    // SAFETY: TIOCGWINSZ writes into a live, correctly sized winsize.
-    Errno::result(unsafe { libc::ioctl(0, libc::TIOCGWINSZ, &mut ws) })?;
-    Ok(ws)
-}
+pub(crate) use crate::tty_size as size;
 
 pub fn shell(dir: &Path) -> io::Result<ExitStatus> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {

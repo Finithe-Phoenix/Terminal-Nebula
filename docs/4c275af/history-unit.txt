@@ -1,0 +1,11 @@
+running 8 tests
+test terminal::history::tests::misses_and_wraps_preserve_selection_and_live_input ... ok
+test terminal::history::tests::pressure_during_alternate_screen_preserves_private_styles_and_wraps ... ok
+test terminal::history::tests::physical_rows_match_every_viewport_without_moving_the_cursor ... ok
+test terminal::history::tests::long_history_wraps_without_truncating_the_high_bit ... ok
+test terminal::history::tests::search_across_boundary_and_visible_rows_in_both_directions ... ok
+test terminal::history::tests::keyboard_resize_changes_distance_but_trim_keeps_the_archived_match ... ok
+test terminal::history::tests::pressure_preserves_recent_and_archived_matches_and_append ... ok
+test terminal::history::tests::private_disabled_and_long_lines_obey_byte_quota ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 2.11s

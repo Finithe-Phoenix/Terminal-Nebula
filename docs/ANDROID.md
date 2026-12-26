@@ -137,6 +137,12 @@ pues las sesiones vivas Android las gestiona el servicio de la aplicación.
 - Al terminar una shell, la barra muestra su estado final. La combinación
   física Ctrl+Shift+C abre el selector de salida en pestañas no privadas.
   Ctrl+Shift+V muestra el pegado.
+- Con teclado físico, Android puede entregar el acento y la letra por
+  separado. La composición pendiente se descarta al cambiar de panel.
+  Alt derecho conserva los símbolos de AltGr cuando los distingue la
+  distribución de Android. Alt izquierdo envía Escape antes de la letra.
+  Las flechas con Ctrl, Mayús o Alt usan el formato xterm. Comprueba
+  tu distribución con la [prueba por panel](DOCTOR.md#entrada-por-panel).
 
 ## Desconectar y volver a las mismas shells
 

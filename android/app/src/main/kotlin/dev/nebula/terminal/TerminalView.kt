@@ -18,10 +18,12 @@ internal class TerminalView(context: Context) : View(context) {
     var scroll: (Int) -> Unit = {}
     var copy: () -> Unit = {}
     var select: () -> Unit = {}
+    private val hardware = HardwareText()
     var activeCursor = true
-        set(value) { if (field != value) { field = value; invalidate() } }
+        set(value) { if (field != value) { hardware.reset(); field = value; invalidate() } }
     private var generation = 0
     fun rebind() {
+        hardware.reset()
         generation++
         clearBlocks()
         if (hasFocus()) post {
@@ -317,6 +319,11 @@ internal class TerminalView(context: Context) : View(context) {
         const val ACTION_MINUS = 0x01020002
     }
 
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, old: Rect?) {
+        super.onFocusChanged(gainFocus, direction, old)
+        if (!gainFocus) hardware.reset()
+    }
+
     override fun onCheckIsTextEditor() = true
     override fun onCreateInputConnection(info: EditorInfo): InputConnection {
         info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
@@ -328,6 +335,7 @@ internal class TerminalView(context: Context) : View(context) {
             private fun current() = binding == generation && activeCursor && hasFocus()
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 if (!current()) return false
+                hardware.reset()
                 val s = text?.toString().orEmpty()
                 if (s == "\n" || s == "\r\n") output("\r")
                 else if (s.any { it.code < 32 }) paste(s)
@@ -366,7 +374,18 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (shortcut(event)) return true
+        if (KeyEvent.isModifierKey(keyCode)) return super.onKeyDown(keyCode, event)
+        if (shortcut(event)) { hardware.reset(); return true }
+        val rightAlt = event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0
+        if (!event.isMetaPressed && (!event.isCtrlPressed || rightAlt) &&
+            (event.isPrintingKey || keyCode == KeyEvent.KEYCODE_SPACE)) {
+            val text = hardware.printable(event)
+            if (text != null) {
+                if (text.isNotEmpty()) output(text)
+                return true
+            }
+        }
+        hardware.reset()
         if (event.isCtrlPressed && event.isShiftPressed && keyCode == KeyEvent.KEYCODE_V) {
             paste(null); return true
         }
@@ -377,11 +396,20 @@ internal class TerminalView(context: Context) : View(context) {
             output((keyCode - KeyEvent.KEYCODE_A + 1).toChar().toString())
             return true
         }
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> "A"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "B"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "C"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "D"
+            else -> null
+        }
+        if (direction != null) {
+            val modifier = 1 + (if (event.isShiftPressed) 1 else 0) +
+                (if (event.isAltPressed) 2 else 0) + (if (event.isCtrlPressed) 4 else 0)
+            if (modifier == 1) arrow(direction) else output("\u001b[1;$modifier$direction")
+            return true
+        }
         val value = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> return true.also { arrow("A") }
-            KeyEvent.KEYCODE_DPAD_DOWN -> return true.also { arrow("B") }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> return true.also { arrow("C") }
-            KeyEvent.KEYCODE_DPAD_LEFT -> return true.also { arrow("D") }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "\r"
             KeyEvent.KEYCODE_DEL -> "\u007f"
             KeyEvent.KEYCODE_FORWARD_DEL -> "\u001b[3~"
@@ -392,9 +420,10 @@ internal class TerminalView(context: Context) : View(context) {
             KeyEvent.KEYCODE_PAGE_UP -> "\u001b[5~"
             KeyEvent.KEYCODE_PAGE_DOWN -> "\u001b[6~"
             else -> {
-                val code = event.unicodeChar
-                if (code <= 0 || event.isMetaPressed) return super.onKeyDown(keyCode, event)
-                String(Character.toChars(code))
+                if (event.isMetaPressed) return super.onKeyDown(keyCode, event)
+                val text = hardware.printable(event) ?: return super.onKeyDown(keyCode, event)
+                if (text.isNotEmpty()) output(text)
+                return true
             }
         }
         output(if (event.isAltPressed) "\u001b$value" else value)

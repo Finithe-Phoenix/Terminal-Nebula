@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nebula · Arranque en Android 15</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1040px;background:#0b0d17;color:#f1f3fb;font:16px/1.55 system-ui,sans-serif;padding:clamp(16px,4vw,46px)}
+a{color:#93efdc}header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#b7b6db;font:600 14px ui-monospace,monospace}
+h1{font-size:clamp(31px,5vw,46px);line-height:1.12;letter-spacing:-.035em;margin:32px 0 15px}
+h2{line-height:1.25;font-size:22px;margin-top:32px}
+p{color:#c9cce0;max-width:77ch;margin:10px 0 20px}
+.controls{display:flex;gap:18px;flex-wrap:wrap;margin:20px 0}label{display:flex;flex-direction:column;flex:1;gap:6px;min-width:176px;font-size:14px;color:#cbcde1}
+select{color:#f7f7ff;background:#1b1d30;padding:10px;border:1px solid #484b68;border-radius:6px;font:inherit}select:focus-visible{outline:3px solid #91e8dd}
+figure{margin:0;background:#131624;border:1px solid #292e41;border-radius:14px;padding:clamp(8px,2vw,22px)}
+figcaption,small{color:#b4bad2;font-size:14px}
+svg{width:100%;display:block}svg text{fill:#cdd1ed;font:14px ui-monospace,monospace}
+table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:clamp(12px,2.2vw,16px)}
+td,th{padding:10px 4px;border-bottom:1px solid #353751}td:first-child,th:first-child{text-align:left}th{color:#c9cce0;font-weight:500}
+#read{color:#f4f5ff;font-weight:500}b{color:#eef1ff}
+aside{border-left:3px solid #ac9afa;padding-left:18px;color:#c9cce0;margin:28px 0}
+footer{font:14px/1.6 ui-monospace,monospace;color:#c4c6df;border-top:1px solid #353751;padding-top:16px;margin-top:32px}
+@media(max-width:530px){.controls{gap:8px}label{min-width:135px}figure{margin:0 -6px}svg text{font-size:18px}}
+</style>
+<header><span style="color:#8ef2d8">▸ NEBULA / 0.4.16</span><span>H18 · Android 15 emulado · x86_64</span></header>
+<h1>¿Cuándo se puede escribir?</h1>
+<p>Dos ensayos de 120 aperturas. Comparamos el dibujo inmediato de la terminal con una espera breve para evitar un primer cuadro vacío. La prueba exige un prompt visible, foco de teclado y un cuadro enviado al sistema gráfico.</p>
+<div class="controls">
+<label>Inicio<select id="heat"><option value="0">En frío</option><option value="1">Volver a la sesión</option></select></label>
+<label>Serie<select id="run"><option value="all">Ambas</option><option>1882b3d</option><option>4c275af</option></select></label>
+<label>Tiempo desde la apertura<select id="stage"><option value="9">Cuadro utilizable</option><option value="8">Foco de ventana</option><option value="7">Prompt observado</option><option value="5">Primer intento de dibujo</option><option value="6">Primer dibujo permitido</option></select></label>
+</div>
+<figure>
+<table><thead><tr><th>Modo</th><th>Muestras</th><th>Mediana</th><th>p95</th></tr></thead><tbody id="cells"></tbody></table>
+<svg role="img" aria-label="Distribución de tiempos en milisegundos para las dos modalidades" id="plot"></svg>
+<figcaption>Cada punto representa una apertura. La barra vertical de color indica la mediana y el rombo indica el percentil 95. Los valores más bajos indican menos espera.</figcaption>
+</figure>
+<p aria-live="polite" id="read"></p>
+<aside>En frío se abre una instalación de prueba sin datos. En el retorno se verifica que sobrevivan la misma actividad, los dos procesos y una variable de la shell. Ambos modos permiten dibujar de inmediato al volver. El límite para aplazar el primer dibujo en frío es de seis intentos, siempre dentro de los primeros 100 ms desde el primer intento.</aside>
+<h2>Cómo leer los tiempos</h2>
+<p>El inicio se mide justo antes de solicitar la apertura. El prompt se observa en el predibujo de la terminal seleccionada. La ventana puede recibir el foco antes o después. El cuadro utilizable requiere ambas condiciones. El tiempo de presentación física de la pantalla queda fuera del ensayo.</p>
+<p>La tabla agrega las muestras originales. El p95 es el dato en la posición superior del 95 % de los valores ordenados. En cada bloque de cuatro lanzamientos en frío el primero y el último usan dibujo inmediato. Los dos intermedios prueban el aplazamiento. El resultado de un emulador compartido no permite predecir la velocidad en una tableta ARM64.</p>
+<footer>GitHub Actions · <a href="https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/runs/51929555191">1882b3d</a> · <a href="https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/runs/51931676077">4c275af</a> · <a href="https://github.com/Finithe-Phoenix/Terminal-Nebula/blob/4c275af/docs/PERFORMANCE.md">Protocolo</a></footer>
+<script>
+const data=/*RESULTS*/;
+const $=id=>document.getElementById(id), fmt=n=>n.toFixed(2).replace('.',',');
+function draw(){
+ const hot=+$('heat').value, tag=$('run').value, i=+$('stage').value;
+ const sel=data.filter(r=>r[2]===hot&&(tag==='all'||tag===r[0])), goal=hot?150:500;
+ const w=Math.max(320,$('plot').clientWidth||800), h=248, margin=31;
+ const raw=Math.max(...sel.map(r=>r[i]),i===9?goal:0);
+ const unit=raw>900?500:raw>400?200:raw>200?100:50, max=Math.ceil(raw/unit)*unit;
+ const x=n=>margin+n/max*(w-2*margin);
+ $('plot').setAttribute('viewBox','0 0 '+w+' '+h);
+ let svg='',table='',notes=[];
+ for(let v=0;v<=max;v+=unit){
+  svg+='<path stroke="#33394d" d="M'+x(v)+' 25v178"/><text x="'+x(v)+'" y="228" text-anchor="middle">'+v+'</text>';
+ }
+ if(i===9) svg+='<path stroke="#ffcf87" stroke-dasharray="5 5" d="M'+x(goal)+' 12v194"/>';
+ for(const [m,c,y,name] of [[0,'#7fead0',64,'Inmediato'],[1,'#c2a2ff',157,'Aplazado']]){
+  const a=sel.filter(r=>r[3]===m).map(r=>r[i]).sort((a,b)=>a-b),n=a.length;
+  const med=(a[n/2-1]+a[n/2])/2, p=a[Math.ceil(.95*n)-1];
+  table+='<tr><td style="color:'+c+'">'+name+'</td><td>'+n+'</td><td>'+fmt(med)+' ms</td><td>'+fmt(p)+' ms</td></tr>';
+  svg+='<g fill="'+c+'"><text x="4" y="'+(y-38)+'">'+name+'</text>';
+  a.forEach((v,j)=>{svg+='<circle cx="'+x(v)+'" cy="'+(y+((j*7)%11-5)*5)+'" r="3" opacity=".67"><title>'+fmt(v)+' ms</title></circle>'});
+  svg+='<path stroke="'+c+'" stroke-width="3" d="M'+x(med)+' '+(y-29)+'v58"/><path d="M'+x(p)+' '+(y-8)+'l8 8-8 8-8-8z"/></g>';
+  notes.push(a.filter(v=>v<goal).length+' de '+n);
+ }
+ $('cells').innerHTML=table;$('plot').innerHTML=svg;
+ $('read').textContent=i===9?'Por debajo de '+goal+' ms (línea discontinua) hubo '+notes[0]+' aperturas inmediatas y '+notes[1]+' aplazadas.':'Estos tiempos describen una etapa. El presupuesto se aplica al cuadro utilizable completo.';
+}
+document.querySelectorAll('select').forEach(s=>s.addEventListener('change',draw));window.addEventListener('resize',draw);draw();
+</script></html>

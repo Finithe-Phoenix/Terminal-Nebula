@@ -143,6 +143,26 @@ impl Buffer {
             .next_back()
             .map_or(0, |(i, _)| i)
     }
+    fn word(&mut self, forward: bool) {
+        // Walk Unicode scalar boundaries, skipping separators before a word.
+        let mut found = false;
+        while let Some(c) = if forward {
+            self.text[self.at..].chars().next()
+        } else {
+            self.text[..self.at].chars().next_back()
+        } {
+            let word = c.is_alphanumeric() || c == '_';
+            if found && !word {
+                break;
+            }
+            found |= word;
+            if forward {
+                self.at += c.len_utf8();
+            } else {
+                self.at -= c.len_utf8();
+            }
+        }
+    }
     fn vertical(&mut self, up: bool) {
         let count = self.text[self.start()..self.at].chars().count();
         if up {
@@ -248,6 +268,7 @@ pub fn run(name: &OsStr) -> io::Result<i32> {
                         match c {
                             b'A' => b.vertical(true),
                             b'B' => b.vertical(false),
+                            b'C' | b'D' if seq == "1;5" => b.word(c == b'C'),
                             b'C' => b.at += b.text[b.at..].chars().next().map_or(0, char::len_utf8),
                             b'D' => b.left(),
                             b'H' => b.at = b.start(),

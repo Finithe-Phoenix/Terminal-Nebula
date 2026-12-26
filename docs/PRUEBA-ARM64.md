@@ -15,6 +15,7 @@ por dispositivo.
 | Arquitectura | `neb --version` muestra aarch64 y `uname -m` identifica el kernel | Pendiente |
 | Diagnóstico | En menú, 20/20 · PTY OK | Pendiente |
 | Entrada | Escribir `echo café` y confirmar el acento, probar teclas físicas y virtuales | Pendiente |
+| Informe por panel | Seguir la [prueba de entrada](DOCTOR.md#entrada-por-panel) con el teclado físico, guardar los cuatro informes y anotar distribución y cambios de foco | Pendiente |
 | Pegado | Copiar dos líneas de prueba, cancelar y verificar que no se ejecutan, repetir aceptando | Pendiente |
 | Tamaño | `stty size` refleja giros y aparición del teclado | Pendiente |
 | Texto e IME | Con escala de sistema 130 % y 200 %, activar Noto Sans Mono, pellizcar y comprobar la línea activa tras `seq 1 60` con teclado visible en ambas orientaciones | Pendiente |

@@ -93,3 +93,69 @@ al retirar Git se interrumpe la prueba. La [prueba de Linux](../tests/doctor.py)
 ejercita cuatro clientes simultáneos, interrupción, aislamiento de tareas
 y un calendario simulado para probar el verificador. La simulación queda
 fuera de los resultados de ocho horas.
+
+## Entrada por panel
+
+Desde el piloto 0.4.17 se puede revisar la entrada sin ADB, red, Git ni
+Python. Usa una pestaña normal de prueba en una carpeta privada. Antes de
+empezar, copia estas dos líneas sin salto final.
+
+```
+#1
+#2
+```
+
+Ejecuta las siguientes órdenes en el primer panel.
+
+```sh
+cd "$HOME"
+neb doctor --input 1 p1.jsonl
+```
+
+1. Escribe **café1** y pulsa Intro. El texto escrito permanece oculto.
+   También se admite el acento combinado. Cada paso tiene tres minutos.
+2. Cuando lo pida, pulsa Tab, luego la flecha izquierda y después Ctrl+A.
+   Espera a ver la siguiente instrucción antes de pulsar otra tecla.
+3. Usa **Pegar** y confirma las dos líneas. El diagnóstico comprueba que
+   llegaron dentro de los marcadores de pegado de la terminal. No pulses
+   Intro al pegar.
+4. Cuando aparezca **Cambia tamaño**, gira el dispositivo, ajusta el
+   divisor o cambia el zoom hasta cambiar filas o columnas. Pulsa Intro.
+   Se espera **Entrada OK · 1** y código 0.
+
+Para cancelar, pulsa Ctrl+C. Una entrada equivocada pide Ctrl+C para
+descartar el resto de las pulsaciones antes de volver a la shell. Si
+caduca el tiempo, comprueba dónde está el prompt antes de seguir.
+El informe incompleto se conserva. Repite con otro nombre. Las pruebas
+de Ctrl+C sobre un proceso, Ctrl+D al salir y cancelación del pegado
+se realizan por separado en la [ficha física](PRUEBA-ARM64.md).
+
+### Cuatro procesos en la tableta
+
+Inicia una prueba en cada panel y cambia el número y el archivo para
+cada uno. Por ejemplo, el cuarto usa `neb doctor --input 4 p4.jsonl`
+y pide **café4**. Alterna con Ctrl + Mayús + 1 a 4 antes de escribir.
+Comprueba que solo avanza el panel elegido. Repite tras rotar y en
+ventana múltiple, con archivos nuevos. Anota qué teclado, distribución
+y método de cambio de foco usaste. Comprueba además `@`, `{`, `}`
+y la barra vertical en el editor. El comportamiento de AltGr depende
+del mapa físico elegido en Android.
+
+Cada informe registra plataforma, arquitectura del ejecutable, número
+elegido, pasos terminados y dos tamaños del PTY en filas y columnas.
+No guarda el contenido escrito o pegado. Una pestaña con historial
+puede conservar la orden de inicio. Revisa los informes antes de
+exportarlos con Archivos. Para validarlos en un equipo con Python
+ejecuta desde el repositorio una de las siguientes órdenes.
+
+```sh
+python3 android/tools/check-input.py p1.jsonl
+python3 android/tools/check-input.py p1.jsonl p2.jsonl p3.jsonl p4.jsonl
+```
+
+Se exige Android aarch64 por defecto. Para Linux x86_64 añade
+`--os linux --arch x86_64`. La validación revisa la estructura, el
+orden, el cambio de tamaño y la presencia de paneles distintos al
+recibir cuatro archivos. Se puede simular la entrada y editar el JSON.
+El informe por sí solo no acredita un teclado físico, el origen de los
+eventos, la simultaneidad ni la identidad del dispositivo.

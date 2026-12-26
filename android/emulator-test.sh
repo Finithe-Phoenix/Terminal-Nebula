@@ -125,6 +125,8 @@ adb shell wm size > evidence/display.txt
 adb shell settings get system font_scale >> evidence/display.txt
 adb shell am instrument -w dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/input-test.txt
 grep -q "NEBULA_DISPLAY_OK" evidence/input-test.txt
+awk '/NEBULA_INPUT_END/{show=0} show{print} /NEBULA_INPUT_REPORT/{show=1}' evidence/input-test.txt > evidence/input.jsonl
+python3 android/tools/check-input.py evidence/input.jsonl --arch "$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/^arm64-v8a$/aarch64/')"
 adb shell am force-stop dev.nebula.terminal.debug
 adb shell am instrument -w -e projects true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/workspace-test.txt
 grep -q "NEBULA_WORKSPACES_OK" evidence/workspace-test.txt

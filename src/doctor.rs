@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --8h INFORME.jsonl";
+pub const HELP: &str = "neb doctor [INFORME.jsonl] | neb doctor --8h INFORME.jsonl\nneb doctor --input PANEL INFORME.jsonl";
 const PERIOD: Duration = Duration::from_secs(60);
 const MAX_DELAY: Duration = Duration::from_secs(15);
 
@@ -140,7 +140,7 @@ print(sqlite3.connect('check.db').execute('select n from t').fetchone()[0])
     Ok(())
 }
 
-fn record(file: &mut Option<File>, value: Value) -> io::Result<()> {
+pub(super) fn record(file: &mut Option<File>, value: Value) -> io::Result<()> {
     if let Some(f) = file {
         writeln!(f, "{value}")?;
         f.sync_data()?;
@@ -148,7 +148,7 @@ fn record(file: &mut Option<File>, value: Value) -> io::Result<()> {
     Ok(())
 }
 
-fn new_report(name: &OsString) -> io::Result<File> {
+pub(super) fn new_report(name: &OsString) -> io::Result<File> {
     let s = name.to_str().unwrap_or_default();
     if !s.ends_with(".jsonl")
         || s.starts_with(['.', '-'])
@@ -183,6 +183,12 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
         ));
     }
     let (long, mut report) = match args {
+        [flag, panel, name] if flag == "--input" => {
+            let Some(slot @ ("1" | "2" | "3" | "4")) = panel.to_str() else {
+                return Err(io::Error::other(HELP));
+            };
+            return crate::input::run(slot.as_bytes()[0] - b'0', name);
+        }
         [] => (false, None),
         [name] => (false, Some(new_report(name)?)),
         [flag, name] if flag == "--8h" => (true, Some(new_report(name)?)),

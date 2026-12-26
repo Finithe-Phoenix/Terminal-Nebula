@@ -398,11 +398,80 @@ class InputProbe : Instrumentation() {
         TabStore(targetContext).use { db -> check(db.read().none { it.id == 4 }) }
     }
 
+    private var inputReport = ""
+
+    private fun checkInput(app: Activity, commit: (String) -> Unit, report: File) {
+        val keys = HardwareText()
+        val dead = KeyCharacterMap.COMBINING_ACCENT or 0x00b4
+        check(keys.compose(dead, false) == "")
+        check(keys.compose('e'.code, false) == "é")
+        check(keys.compose(dead, false) == "")
+        keys.reset()
+        check(keys.compose('e'.code, false) == "e")
+        check(keys.compose('@'.code, true, true, '2'.code) == "@")
+        check(keys.compose('b'.code, true, true, 'b'.code) == "\u001bb")
+        check(keys.compose('b'.code, true) == "\u001bb")
+        runOnMainSync {
+            val view = TerminalView(app)
+            val out = StringBuilder()
+            view.output = { out.append(it) }
+            for (k in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                check(view.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, k, 0, KeyEvent.META_CTRL_ON)))
+            }
+            check(out.toString() == "\u001b[1;5D\u001b[1;5C")
+        }
+        fun prompt(text: String) = ui("doctor $text") {
+            app.hasWindowFocus() && app.currentFocus?.contentDescription?.contains(text) == true
+        }
+        fun key(code: Int, meta: Int = 0) {
+            runOnMainSync {
+                val view = app.currentFocus as TerminalView
+                check(view.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)))
+            }
+        }
+        commit("neb doctor --input 1 " + report.name)
+        commit("\n")
+        prompt("café1 + Intro")
+        commit("café1")
+        key(KeyEvent.KEYCODE_ENTER)
+        prompt("Pulsa Tab")
+        key(KeyEvent.KEYCODE_TAB)
+        prompt("Flecha izquierda")
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        prompt("Pulsa Ctrl+A")
+        key(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)
+        prompt("#1 y #2 sin Intro")
+        commit("#1\n#2")
+        button(android.R.id.button1)
+        prompt("y pulsa Intro")
+        // Change cell geometry through a real shortcut. Wait for the PTY
+        // to acknowledge the new width before submitting the last step.
+        var cols = 0
+        var frame: Frame? = null
+        runOnMainSync {
+            val v = app.currentFocus as TerminalView
+            cols = v.cols
+            frame = v.frame
+        }
+        repeat(3) { key(KeyEvent.KEYCODE_EQUALS, KeyEvent.META_CTRL_ON) }
+        ui("resized terminal frame") {
+            val v = app.currentFocus as? TerminalView ?: return@ui false
+            v.cols != cols && v.frame != null && v.frame !== frame
+        }
+        key(KeyEvent.KEYCODE_ENTER)
+        prompt("Entrada OK")
+        ui("shell ready after input") { app.currentFocus?.contentDescription?.trimEnd()?.endsWith("nebula $") == true }
+        key(KeyEvent.KEYCODE_0, KeyEvent.META_CTRL_ON)
+        check(report.length() in 1..1024)
+        inputReport = report.readText()
+    }
+
     private fun runChecks() {
         checkStorage()
         val app = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val suffix = SystemClock.elapsedRealtimeNanos()
+        val report = File(app.filesDir, "input-$suffix.jsonl")
         val accent = File(app.filesDir, "test-accent-$suffix")
         val pasted = File(app.filesDir, "test-paste-$suffix")
         fun commit(text: String) {
@@ -418,6 +487,7 @@ class InputProbe : Instrumentation() {
                 ready
             }
             checkAppearance(app, ::commit)
+            checkInput(app, ::commit, report)
             commit("echo café > ${accent.name}")
             commit("\n")
             until("UTF-8 data") { accent.exists() && accent.readText().trim() == "café" }
@@ -466,6 +536,7 @@ class InputProbe : Instrumentation() {
             }
         } finally {
             runOnMainSync { if (!app.isFinishing) app.finish() }
+            report.delete()
             accent.delete()
             pasted.delete()
         }
@@ -635,7 +706,7 @@ class InputProbe : Instrumentation() {
             return
         }
         val outcome = runCatching { if (files) checkFiles() else if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK\nNEBULA_INPUT_REPORT\n${inputReport}NEBULA_INPUT_END"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }

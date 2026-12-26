@@ -1,0 +1,51 @@
+{
+  "baseline": {
+    "package": "dev.nebula.terminal",
+    "version_code": 13,
+    "version_name": "0.4.4-backup",
+    "certificate_sha256": "4ae938a0e944b0d1467b674ad8e67ea0ea333be89e3f24c99b71fed1e8736ee1",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": false,
+    "apk_sha256": "9e04ba2a5c365f5a18368a324e4ef50e1e3fab1624138e7315457e1faec6bfdc"
+  },
+  "candidate": {
+    "package": "dev.nebula.terminal",
+    "version_code": 25,
+    "version_name": "0.4.16-arm64",
+    "certificate_sha256": "4ae938a0e944b0d1467b674ad8e67ea0ea333be89e3f24c99b71fed1e8736ee1",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": false,
+    "apk_sha256": "43dc75d9dbf24db0e86ffb05c1055e15ebe752710abd61c502e737a32cf82607",
+    "unsigned_sha256": "29a21fab5c749dcb0e4755abcbd14c3a435d53c6656ff67131f97a9786698347",
+    "permissions": [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.INTERNET",
+      "android.permission.POST_NOTIFICATIONS"
+    ],
+    "unchanged_entries": 658
+  },
+  "same_signer": true,
+  "scope": "temporary CI certificates only",
+  "negative_control": {
+    "package": "dev.nebula.terminal",
+    "version_code": 25,
+    "version_name": "0.4.16-arm64",
+    "certificate_sha256": "40dea27d92614ee6aac895bb8cdb554b29f321032cd1adab8cbc6900bfbd0b32",
+    "min_sdk": 29,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "debug": false,
+    "apk_sha256": "8231791480827c17075ec64fd8507fd11d1bbcb33423ff2ee8353d03984d179b"
+  }
+}

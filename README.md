@@ -24,7 +24,7 @@ toybox
 
 El resultado esperado incluye `Linux`, la ruta del PTY, `NEBULA` y la lista local de utilidades Toybox. La disponibilidad cambia según la imagen de Android. El menú **⋮ → Diagnóstico PTY** conserva la prueba de 20 ciclos.
 
-Escribe `neb doctor` para comprobar PTY, Git, Python, SQLite y la lectura del código de salida. Para recoger resultados del piloto, usa [el diagnóstico con informe](docs/DOCTOR.md).
+Escribe `neb doctor` para comprobar PTY, Git, Python, SQLite y la lectura del código de salida. Para revisar el teclado y el tamaño de una pestaña, usa [la prueba por panel](docs/DOCTOR.md#entrada-por-panel) con `neb doctor --input 1 p1.jsonl`.
 
 Prueba `neb tool verify`, `git --version` y `python3 -V`. Abre `neb edit check.py`, escribe `print("Hola")` y pulsa **Esc** seguido de **W**. Ejecuta `python3 check.py`. La [guía de desarrollo sin conexión](docs/OFFLINE.md) incluye el primer commit y la exportación de un repositorio a Linux.
 

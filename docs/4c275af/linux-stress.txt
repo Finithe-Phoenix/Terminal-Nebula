@@ -1,0 +1,23 @@
+linux x86_64 binary_sha256 ccf70a176f48b9178925c3173ffbc4a1977593be0b9836b2bd1428fa2cc46aac
+elapsed_s=0.238 cycle=1 pids=20 tasks=20 integrity=ok duplicates=0
+elapsed_s=30.245 cycle=2 pids=20 tasks=40 integrity=ok duplicates=0
+elapsed_s=60.198 cycle=3 pids=20 tasks=60 integrity=ok duplicates=0
+elapsed_s=90.225 cycle=4 pids=20 tasks=80 integrity=ok duplicates=0
+elapsed_s=120.237 cycle=5 pids=20 tasks=100 integrity=ok duplicates=0
+elapsed_s=150.212 cycle=6 pids=20 tasks=120 integrity=ok duplicates=0
+elapsed_s=180.181 cycle=7 pids=20 tasks=140 integrity=ok duplicates=0
+elapsed_s=210.189 cycle=8 pids=20 tasks=160 integrity=ok duplicates=0
+elapsed_s=240.221 cycle=9 pids=20 tasks=180 integrity=ok duplicates=0
+elapsed_s=270.172 cycle=10 pids=20 tasks=200 integrity=ok duplicates=0
+elapsed_s=300.174 cycle=11 pids=20 tasks=220 integrity=ok duplicates=0
+elapsed_s=330.229 cycle=12 pids=20 tasks=240 integrity=ok duplicates=0
+elapsed_s=360.201 cycle=13 pids=20 tasks=260 integrity=ok duplicates=0
+elapsed_s=390.205 cycle=14 pids=20 tasks=280 integrity=ok duplicates=0
+elapsed_s=420.202 cycle=15 pids=20 tasks=300 integrity=ok duplicates=0
+elapsed_s=450.232 cycle=16 pids=20 tasks=320 integrity=ok duplicates=0
+elapsed_s=480.300 cycle=17 pids=20 tasks=340 integrity=ok duplicates=0
+elapsed_s=510.186 cycle=18 pids=20 tasks=360 integrity=ok duplicates=0
+elapsed_s=540.185 cycle=19 pids=20 tasks=380 integrity=ok duplicates=0
+elapsed_s=570.173 cycle=20 pids=20 tasks=400 integrity=ok duplicates=0
+elapsed_s=600.255 cycle=21 pids=20 tasks=420 integrity=ok duplicates=0
+Managers reaped and endpoints removed

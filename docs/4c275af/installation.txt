@@ -1,0 +1,4 @@
+API 35 x86_64. Release installed. Task exit 17 and file written.
+Different signer rejected. Previous UID and SHA-256 intact.
+Same signer accepted. UID, folder, single write and task result preserved.
+NEBULA_RELEASE_OK

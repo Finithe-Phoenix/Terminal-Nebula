@@ -1,5 +1,6 @@
 mod doctor;
 mod editor;
+mod input;
 #[cfg(not(feature = "apk-tools"))]
 mod live;
 mod project_cli;
@@ -26,6 +27,19 @@ neb session list
 neb session new|info|attach|detach|stop|capture NOMBRE
 neb session rename NOMBRE NUEVO
 Ctrl+] desconecta el cliente y deja viva la shell.";
+
+pub(crate) fn tty_size() -> io::Result<nix::pty::Winsize> {
+    use nix::{errno::Errno, libc, pty::Winsize};
+    let mut ws = Winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: TIOCGWINSZ writes into a live, correctly sized winsize.
+    Errno::result(unsafe { libc::ioctl(0, libc::TIOCGWINSZ, &mut ws) })?;
+    Ok(ws)
+}
 
 fn run() -> io::Result<i32> {
     let args: Vec<_> = env::args_os().skip(1).collect();

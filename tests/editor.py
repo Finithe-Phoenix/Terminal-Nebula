@@ -58,6 +58,9 @@ def conflict(send, expect):
 
 with tempfile.TemporaryDirectory() as tmp:
     target = Path(tmp) / "código.py"
+    words = target.with_name("words")
+    edit(words, lambda send, _: send("uno café_dos 三\x1b[1;5D\x1b[1;5D!\x1b[1;5C.\x1bw"))
+    assert words.read_text() == "uno !café_dos. 三"
     edit(target, change)
     assert target.read_text() == "print('café')\n"
     assert subprocess.check_output([sys.executable, target]).decode() == "café\n"

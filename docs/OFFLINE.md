@@ -65,6 +65,7 @@ git -C taller-revisado log --oneline -1
 | Guardar y salir | Esc y W | Ctrl + W |
 | Salir | Esc y Q | Ctrl + Q |
 | Descartar cambios | Repetir Esc y Q | Repetir Ctrl + Q |
+| Avanzar o retroceder una palabra | — | Ctrl + derecha o izquierda |
 | Mover el cursor | Flechas de la barra | Flechas, Inicio y Fin |
 
 El asterisco del título indica cambios pendientes. El editor abre texto
