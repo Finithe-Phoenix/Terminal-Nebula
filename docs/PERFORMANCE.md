@@ -65,3 +65,72 @@ Aplicar los [presupuestos de rendimiento](../ROADMAP.md) y el
 y reconexión con 100 000 líneas conservadas y medir por separado
 20 sesiones bajo presión de memoria. Registrar PSS, CPU, consumo,
 temperatura y cuadros perdidos. H18 sigue abierto.
+
+## Medición Android de dibujo completo y reutilización de filas
+
+El trabajo `android-performance` de Actions usa una instalación efímera
+con dos shells. Consulta las [muestras y resultados de Android 15](cc5950d/README.md).
+La vista conserva las listas de dibujo de grupos de cuatro filas con
+`RenderNode`. Android gestiona la caché de glifos. El cursor se dibuja
+aparte. Se descartan los grupos al cambiar la pestaña, la apariencia,
+el tamaño o al separar la vista de la ventana. Las pestañas privadas y
+el dibujo por software usan el camino directo.
+
+El servicio continúa leyendo los PTY ocultos. Retiene la última pantalla
+en formato binario y prepara el texto cuando se muestra. Los cambios de
+directorio, tamaño, distribución y estado final siguen actualizando los
+metadatos. La salida ordinaria evita preparar una escritura de estado
+en cada cuadro.
+
+## Memoria, CPU y batería por ADB
+
+El [recolector de solo lectura](../android/tools/device-metrics.py) usa
+Python 3 y ADB desde un ordenador con un único dispositivo de prueba
+seleccionado. El piloto de depuración debe estar abierto. El script no
+instala la app, envía pulsaciones ni modifica los ajustes del dispositivo.
+Registra el modelo y la versión. Omite identificadores de dispositivo,
+contenido de terminal y volcados completos.
+
+Primero prueba el acceso durante cinco segundos. Sustituye la revisión
+de ejemplo por la de la APK instalada. Para las mediciones largas sustituye
+60 por los Hz de la pantalla. La revisión y la frecuencia son declaradas
+por el operador. Adjunta también el SHA-256 del instalador.
+
+```sh
+python3 android/tools/device-metrics.py smoke --commit cc5950d > acceso.json
+python3 android/tools/device-metrics.py idle --hz 60 --commit cc5950d > reposo.json
+```
+
+Para reposo, usa una sola shell sin carga y la pantalla encendida durante
+diez minutos. El script lee la memoria y los contadores cada 30 segundos.
+La CPU se expresa como porcentaje de un núcleo para el proceso principal.
+Los procesos hijos se excluyen. Los picos de PSS corresponden a las
+muestras recogidas y pueden omitir picos breves. Un cambio de proceso
+invalida el ensayo.
+
+Para comparar consumo, conecta ADB por una red de prueba de confianza,
+desconecta la alimentación externa y realiza dos mediciones de 30 minutos
+en el mismo dispositivo. Mantén iguales brillo, red, refresco, modo de
+energía y orientación. Espera a que el dispositivo vuelva a una temperatura
+inicial comparable. Primero deja la shell en reposo. En el segundo ensayo
+inicia la carga de ejemplo en Nebula inmediatamente antes de medir.
+
+```sh
+python3 android/tools/device-metrics.py energy-idle --hz 60 --commit cc5950d > bateria-reposo.json
+python3 android/tools/device-metrics.py energy-load --hz 60 --commit cc5950d > bateria-carga.json
+```
+
+Carga sintética para ejecutar en la terminal de Nebula. Usa Ctrl+C al
+terminar la medición.
+
+```sh
+while true; do seq 1 1000; sleep 1; done
+```
+
+La descarga en microamperios hora corresponde al dispositivo entero,
+incluidos pantalla y red. La temperatura corresponde a la batería.
+La lectura depende de los contadores que exponga Android. Un resultado
+nulo indica una medición sin resolución suficiente o no disponible.
+Solo `smoke` admite emulación. Para la candidata hará falta repetir las
+mediciones en una compilación de rendimiento y verificar el hardware
+mediante el [protocolo físico](PRUEBA-ARM64.md).

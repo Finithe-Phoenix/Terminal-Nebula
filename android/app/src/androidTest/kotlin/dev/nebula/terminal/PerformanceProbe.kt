@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Debug
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.PixelCopy
@@ -160,6 +161,23 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         }
     }
 
+    private fun liveStats() {
+        // am instrument stops the application before the host gets control back.
+        // Keep only aggregate counters and never attach raw window dumps.
+        for (service in listOf("gfxinfo", "meminfo")) {
+            val command = "dumpsys $service " + runner.targetContext.packageName
+            val fd = runner.uiAutomation.executeShellCommand(command)
+            val rows = ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().useLines { lines ->
+                lines.map { it.trim() }.filter {
+                    it.startsWith("Total frames rendered:") || it.startsWith("Janky frames:") ||
+                        it.startsWith("95th percentile:") || it.startsWith("TOTAL PSS:")
+                }.toList()
+            }
+            check(rows.isNotEmpty()) { "Missing live counters for $service" }
+            rows.forEach { results.appendLine(it) }
+        }
+    }
+
     fun run(): String {
         app = runner.startActivitySync(Intent(runner.targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -179,6 +197,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
             }
             check(series.getValue("echo_cached").sumOf { it.recorded } <
                 series.getValue("echo_direct").sumOf { it.recorded }) { "No reduction in recorded runs" }
+            liveStats()
             return results.appendLine("NEBULA_PERF_OK").toString()
         } finally {
             ui { if (!app.isFinishing) app.finish() }

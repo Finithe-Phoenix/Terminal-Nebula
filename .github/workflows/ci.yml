@@ -19,6 +19,7 @@ jobs:
       - run: cargo clippy --locked --lib --tests --features backup -- -D warnings
       - run: cargo test --locked --release --lib --features backup backup
       - run: cargo build --locked --release
+      - run: python3 tests/device_metrics.py
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
       - run: python3 tests/editor.py

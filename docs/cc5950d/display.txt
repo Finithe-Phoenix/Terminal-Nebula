@@ -1,0 +1,4 @@
+Physical size: 320x640
+Override size: 1200x840
+Physical density: 160
+x86_64

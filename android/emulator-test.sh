@@ -37,8 +37,9 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
     adb shell getprop ro.product.cpu.abi >> evidence/display.txt
     adb shell am instrument -w -e performance true dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe | tee evidence/performance.txt
     grep -q NEBULA_PERF_OK evidence/performance.txt
-    adb shell dumpsys gfxinfo dev.nebula.terminal.debug > evidence/gfxinfo.txt
-    adb shell dumpsys meminfo dev.nebula.terminal.debug > evidence/memory.txt
+    # Separate process, only to check ADB collection on an actual Android image.
+    adb shell am start -W -n dev.nebula.terminal.debug/dev.nebula.terminal.MainActivity
+    python3 android/tools/device-metrics.py smoke --commit "$GITHUB_SHA" > evidence/collector-smoke.json
     exit 0
   fi
   adb shell settings put secure show_ime_with_hard_keyboard 1
