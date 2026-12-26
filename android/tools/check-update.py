@@ -9,22 +9,29 @@ import subprocess
 import sys
 
 
-def parse(badging, certificates):
+def parse_package(badging):
     def field(pattern, text=badging):
         values = re.findall(pattern, text, re.M)
         if len(values) != 1:
             raise ValueError("Metadatos ambiguos o ausentes en la APK")
         return values[0]
 
-    signer = field(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", certificates)
     package, code, name = field(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'")
-    if package not in {"dev.nebula.terminal", "dev.nebula.terminal.debug", "dev.nebula.terminal.benchmark"}:
+    if package not in {"dev.nebula.terminal", "dev.nebula.terminal.pilot",
+                       "dev.nebula.terminal.debug", "dev.nebula.terminal.benchmark"}:
         raise ValueError("Se esperaba una APK de Nebula")
     abis = sorted(set(re.findall(r"'([^']+)'", field(r"^native-code:\s*(.+)$"))))
     if not abis:
         raise ValueError("Sin arquitecturas nativas")
-    return dict(package=package, version_code=int(code), version_name=name, certificate_sha256=signer.lower(),
+    return dict(package=package, version_code=int(code), version_name=name,
                 min_sdk=int(field(r"^sdkVersion:'(\d+)'")), abis=abis, debug="application-debuggable" in badging.splitlines())
+
+
+def parse(badging, certificates):
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", certificates, re.M)
+    if len(signers) != 1:
+        raise ValueError("Se esperaba un único firmante")
+    return dict(**parse_package(badging), certificate_sha256=signers[0].lower())
 
 
 def inspect(path, tools):

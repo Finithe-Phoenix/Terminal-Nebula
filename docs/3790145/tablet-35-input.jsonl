@@ -1,0 +1,8 @@
+{"arch":"x86_64","mode":"input","os":"android","schema":1,"slot":1}
+{"step":"utf8"}
+{"step":"tab"}
+{"step":"left"}
+{"step":"ctrl"}
+{"step":"paste"}
+{"after":[19,97],"before":[21,106],"step":"resize"}
+{"complete":true}

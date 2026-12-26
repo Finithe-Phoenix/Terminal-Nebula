@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile
 
 update = run_path(str(Path(__file__).with_name("check-update.py")))
 PACKAGE = "dev.nebula.terminal"
+PILOT = PACKAGE + ".pilot"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 PERMISSIONS = {"android.permission." + name for name in (
     "INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS")}
@@ -35,13 +36,17 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def manifest(xml):
+def manifest(xml, package=PACKAGE):
+    require(package in (PACKAGE, PILOT), "Canal desconocido")
     root = ET.fromstring(xml)
-    require(root.tag == "manifest" and root.get("package") == PACKAGE, "Paquete inesperado")
+    require(root.tag == "manifest" and root.get("package") == package, "Paquete inesperado")
     require(ANDROID + "sharedUserId" not in root.attrib, "UID compartido")
     require(len(root.findall("application")) == 1 and not root.findall("instrumentation"),
             "Aplicación ambigua o con instrumentación")
     app = root.find("application")
+    if package == PILOT:
+        require(app.get(ANDROID + "label") == "Nebula Piloto", "Etiqueta de piloto incorrecta")
+        require(app.get(ANDROID + "name") == PACKAGE + ".NebulaApplication", "Aplicación de piloto incorrecta")
     require(app.get(ANDROID + "allowBackup") == "false", "Copia automática habilitada")
     for key in ("debuggable", "testOnly", "usesCleartextTraffic"):
         require(app.get(ANDROID + key, "false") == "false", "Atributo no admitido " + key)
@@ -56,7 +61,7 @@ def manifest(xml):
             continue
         name = item.get(ANDROID + "name", "")
         if name.startswith("."):
-            name = PACKAGE + name
+            name = package + name
         require(name.startswith(PACKAGE + "."), "Componente externo")
         key = (item.tag, name.removeprefix(PACKAGE + "."))
         require(key in COMPONENTS and key not in seen and item.get(ANDROID + "exported") == COMPONENTS[key],
@@ -85,24 +90,34 @@ def same_payload(unsigned, signed):
         return len(names)
 
 
-def validate(meta, certificate):
-    require(re.fullmatch("[0-9a-f]{64}", certificate) is not None
-            and meta["certificate_sha256"] == certificate, "Certificado distinto al esperado")
-    require(meta["package"] == PACKAGE and not meta["debug"], "Se esperaba la variante release")
+def compatibility(meta, package):
+    require(package in (PACKAGE, PILOT) and meta["package"] == package and not meta["debug"],
+            "Canal o depuración incorrectos")
     require(meta["abis"] == ["arm64-v8a", "x86_64"] and meta["min_sdk"] == 29, "Cambio de compatibilidad")
 
 
-def verify(unsigned, signed, expected, certificate, sdk):
-    require(digest(unsigned) == expected, "SHA-256 distinto de la compilación verificada")
+def validate(meta, certificate, package=PACKAGE):
+    require(re.fullmatch("[0-9a-f]{64}", certificate) is not None
+            and meta["certificate_sha256"] == certificate, "Certificado distinto al esperado")
+    compatibility(meta, package)
+
+
+def audit(path, sdk, package):
     tools = sdk / "build-tools/35.0.0"
-    meta = update["inspect"](signed, tools)
-    validate(meta, certificate)
-    subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", signed.resolve()], check=True, timeout=60)
+    subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", path.resolve()], check=True, timeout=60)
     analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
     if not analyzer.is_file():
         analyzer = next((sdk / "cmdline-tools").glob("*/bin/apkanalyzer"), analyzer)
-    xml = subprocess.check_output([analyzer, "manifest", "print", signed.resolve()], timeout=90)
-    return dict(**meta, unsigned_sha256=expected, permissions=manifest(xml),
+    xml = subprocess.check_output([analyzer, "manifest", "print", path.resolve()], timeout=90)
+    return manifest(xml, package)
+
+
+def verify(unsigned, signed, expected, certificate, sdk, package=PACKAGE):
+    require(digest(unsigned) == expected, "SHA-256 distinto de la compilación verificada")
+    tools = sdk / "build-tools/35.0.0"
+    meta = update["inspect"](signed, tools)
+    validate(meta, certificate, package)
+    return dict(**meta, unsigned_sha256=expected, permissions=audit(signed, sdk, package),
                 unchanged_entries=same_payload(unsigned, signed))
 
 

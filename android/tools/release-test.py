@@ -15,19 +15,38 @@ import xml.etree.ElementTree as ET
 
 checks = run_path(str(Path(__file__).with_name("check-release.py")))
 require, digest = checks["require"], checks["digest"]
-pkg = checks["PACKAGE"]
-component = pkg + "/" + pkg + ".MainActivity"
+pilot = sys.argv[2:] == ["pilot"]
+prefix = "pilot-" if pilot else ""
+pkg = checks["PILOT" if pilot else "PACKAGE"]
+component = pkg + "/" + checks["PACKAGE"] + ".MainActivity"
 evidence = Path("evidence")
+
+
+def exercise_pilot(first, second, sha, store, cert, password):
+    cli = [sys.executable, "android/tools/sign-pilot.py", first, second, "--sha256", sha]
+    before = json.loads(subprocess.check_output(cli + ["--initial", "--preflight"]))
+    require(before["status"] == "preflight", "Initial inspection failed")
+    previous = prefix + "prior.apk"
+    command = cli + ["--previous", previous, "--certificate", cert, "--keystore", store,
+                     "--alias", "fixture", "--output", prefix + "current.apk"]
+    report = json.loads(subprocess.check_output(command, input=(password + "\n").encode(), timeout=180))
+    require(report["status"] == "signed", "Pilot not signed")
+    (evidence / "pilot-local.json").write_text(json.dumps(report, indent=2) + "\n")
+    for path, expected in [(prefix + "other.apk", "Certificado distinto"),
+                           (prefix + "current.apk", "versión superior")]:
+        attempt = subprocess.run(cli + ["--previous", path, "--certificate", cert, "--preflight"],
+                                 capture_output=True, text=True, timeout=120)
+        require(attempt.returncode and expected in attempt.stderr, "Invalid upgrade accepted")
 
 
 def prepare():
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/35.0.0"
-    old, first, second = [Path("inputs") / name / "app-release-unsigned.apk"
+    old, first, second = [Path(prefix + "inputs") / name / ("app-pilot-unsigned.apk" if pilot else "app-release-unsigned.apk")
                           for name in ("baseline", "first", "second")]
     first_hash = checks["identical"](first, second)
     print("Independent builds identical:", first_hash, flush=True)
-    (evidence / "reproducible.json").write_text(json.dumps({
+    (evidence / (prefix + "reproducible.json")).write_text(json.dumps({
         "revision": os.environ["GITHUB_SHA"], "sha256": first_hash, "bytes": first.stat().st_size,
         "identical": True, "signing": "unsigned",
     }, indent=2) + "\n")
@@ -45,19 +64,23 @@ def prepare():
             cert = subprocess.check_output(["keytool", "-exportcert", "-keystore", store, "-alias", "fixture",
                                             "-storepass:env", "NEBULA_TEST_PASS"], env=env)
             for source, output in ([(first, "other")] if name == "other" else [(old, "prior"), (first, "current")]):
+                if pilot and output == "current":
+                    exercise_pilot(first, second, first_hash, store, hashlib.sha256(cert).hexdigest(),
+                                   env["NEBULA_TEST_PASS"])
+                    continue
                 subprocess.run([tools / "apksigner", "sign", "--ks", store, "--ks-pass", "env:NEBULA_TEST_PASS",
                                 "--ks-key-alias", "fixture", "--v1-signing-enabled", "false",
-                                "--v4-signing-enabled", "false", "--out", output + ".apk", source], env=env,
+                                "--v4-signing-enabled", "false", "--out", prefix + output + ".apk", source], env=env,
                                timeout=120, check=True)
-    new = checks["verify"](first, Path("current.apk"), first_hash, hashlib.sha256(cert).hexdigest(), sdk)
-    prior = checks["update"]["inspect"](Path("prior.apk"), tools)
-    wrong = checks["update"]["inspect"](Path("other.apk"), tools)
+    new = checks["verify"](first, Path(prefix + "current.apk"), first_hash, hashlib.sha256(cert).hexdigest(), sdk, pkg)
+    prior = checks["update"]["inspect"](Path(prefix + "prior.apk"), tools)
+    wrong = checks["update"]["inspect"](Path(prefix + "other.apk"), tools)
     require(wrong["certificate_sha256"] != new["certificate_sha256"], "Negative control failed")
-    checks["same_payload"](old, Path("prior.apk"))
-    checks["same_payload"](first, Path("other.apk"))
+    checks["same_payload"](old, Path(prefix + "prior.apk"))
+    checks["same_payload"](first, Path(prefix + "other.apk"))
     record = checks["update"]["compare"](prior, new)
     record.update(scope="temporary CI certificates only", negative_control=wrong)
-    (evidence / "release-signatures.json").write_text(json.dumps(record, indent=2) + "\n")
+    (evidence / (prefix + "release-signatures.json")).write_text(json.dumps(record, indent=2) + "\n")
     print("Release checks OK:", new["unchanged_entries"], "unchanged signed entries")
 
 
@@ -104,25 +127,34 @@ def device():
     require(adb("shell", "getprop", "ro.kernel.qemu") == "1" and
             adb("shell", "getprop", "ro.build.version.sdk") == "35", "Disposable API 35 emulator required")
     require(not adb("shell", "pm", "list", "packages", "-u", pkg), "Nonempty emulator")
-    record = json.loads((evidence / "release-signatures.json").read_text())
-    for key, path in [("baseline", "prior.apk"), ("candidate", "current.apk"), ("negative_control", "other.apk")]:
+    record = json.loads((evidence / (prefix + "release-signatures.json")).read_text())
+    for key, path in [("baseline", prefix + "prior.apk"), ("candidate", prefix + "current.apk"), ("negative_control", prefix + "other.apk")]:
         require(digest(Path(path)) == record[key]["apk_sha256"], "Package changed")
     adb("shell", "settings put secure show_ime_with_hard_keyboard 0")
-    adb("install", "prior.apk")
+    adb("install", prefix + "prior.apk")
     uid = installed(record["baseline"])
     adb("shell", "pm", "grant", pkg, "android.permission.POST_NOTIFICATIONS")
     adb("shell", "am start -W -n", component)
+    if pilot:
+        production = json.loads((evidence / "release-signatures.json").read_text())["candidate"]
+        other_uid = adb("shell", "pm", "list", "packages", "-U", checks["PACKAGE"]).splitlines()
+        require(any(re.fullmatch(r"package:dev\.nebula\.terminal\s+uid:\d+", line)
+                    and line.split(":")[-1] != uid for line in other_uid), "Expected separate release UID")
+        path = adb("shell", "pm", "path", checks["PACKAGE"]).removeprefix("package:")
+        require(adb("shell", "sha256sum", path).split()[0] == production["apk_sha256"], "Release replaced")
+        enter("test ! -e team && echo PRIVATE-$?", "PRIVATE-0")
+        print("Pilot installed alongside release. Separate UID and clean project directory.", flush=True)
     enter("mkdir team && cd team && neb new api && echo DIR-$?", "DIR-0")
     enter("neb run api sh -c 'exit 17'; echo TASK-$?", "TASK-17")
     enter("echo demo >> count && echo WRITE-$?", "WRITE-0")
     time.sleep(2)
-    print("API 35 x86_64. Release installed. Task exit 17 and file written.", flush=True)
-    attempt = subprocess.run(["adb", "install", "-r", "other.apk"], timeout=120, capture_output=True, text=True)
+    print(pkg, "API 35 x86_64. Installed. Task exit 17 and file written.", flush=True)
+    attempt = subprocess.run(["adb", "install", "-r", prefix + "other.apk"], timeout=120, capture_output=True, text=True)
     require(attempt.returncode != 0 and "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in attempt.stdout + attempt.stderr,
             "Android did not reject the unrelated signer as expected")
     require(installed(record["baseline"]) == uid, "Baseline identity changed")
     print("Different signer rejected. Previous UID and SHA-256 intact.", flush=True)
-    adb("install", "-r", "current.apk")
+    adb("install", "-r", prefix + "current.apk")
     require(installed(record["candidate"]) == uid, "New installation instead of update")
     adb("shell", "am start -W -n", component)
     button = wait("(?i)^restaurar$", "text")
@@ -133,7 +165,7 @@ def device():
     enter("neb list", r"api\s+17\s+\d+ms")
     print("Same signer accepted. UID, folder, single write and task result preserved.", flush=True)
     enter("neb doctor", "Doctor OK")
-    (evidence / "release.png").write_bytes(subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=30))
+    (evidence / (prefix + "release.png")).write_bytes(subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=30))
     logs = adb("logcat", "-b", "events", "-d", "-s", "am_anr:I", "am_crash:I")
     require(pkg + "," not in logs, "Android reported a crash or ANR")
     print("NEBULA_RELEASE_OK")

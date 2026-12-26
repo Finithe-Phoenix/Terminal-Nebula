@@ -12,3 +12,7 @@
 /android/app/src/main/assets/tool-sources/
 /android/app/src/main/assets/ssh-notices.txt
 /android/tools/__pycache__/
+*.p12
+*.pfx
+*.apk
+*.idsig

@@ -31,6 +31,11 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        create("pilot") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".pilot"
+            isDebuggable = false
+        }
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".benchmark"

@@ -4,8 +4,9 @@ Antes de instalar, termina las tareas, guarda el trabajo de los editores y
 verifica una [copia cifrada externa](BACKUPS.md). Exporta los repositorios
 con sus commits y copia por separado los archivos ocultos que necesites.
 Conserva la versión instalada hasta verificar que puedes recuperar el trabajo.
-Las compilaciones piloto utilizan firmas temporales que pueden cambiar
-entre ejecuciones de GitHub Actions.
+Las APK de depuración usan firmas temporales que pueden cambiar entre
+ejecuciones de GitHub Actions. Para pruebas continuas utiliza el
+[canal privado del equipo](PILOT.md) con su propia firma estable.
 
 ## Comparar dos instaladores en el ordenador
 

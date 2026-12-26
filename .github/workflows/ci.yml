@@ -71,6 +71,11 @@ jobs:
           name: nebula-unsigned
           path: android/app/build/outputs/apk/release/
           if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nebula-pilot-unsigned
+          path: android/app/build/outputs/apk/pilot/
+          if-no-files-found: error
       - name: Build and inspect debug and benchmark APKs
         working-directory: android
         run: |
@@ -130,7 +135,9 @@ jobs:
           mkdir -p android/build/downloads
           cp "$GITHUB_WORKSPACE"/android/build/downloads/jsch-*.jar android/build/downloads/
           NEBULA_DOWNLOADS="$GITHUB_WORKSPACE/android/build/downloads" android/build-native.sh
-          (cd android && ./gradlew :app:assembleDebug :app:packageRelease)
+          # Version 13 predates the pilot. Add only its test package suffix.
+          sed -i '/^    buildTypes {$/a\        create("pilot") { initWith(getByName("release")); applicationIdSuffix = ".pilot" }' android/app/build.gradle.kts
+          (cd android && ./gradlew :app:assembleDebug :app:packageRelease :app:packagePilot)
           old=android/app/build/outputs/apk/debug/app-debug.apk
           python3 android/tools/verify-apk.py "$old"
           python3 android/tools/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -149,6 +156,11 @@ jobs:
           name: nebula-unsigned-baseline
           path: upgrade-base/android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nebula-pilot-unsigned-baseline
+          path: upgrade-base/android/app/build/outputs/apk/pilot/app-pilot-unsigned.apk
+          if-no-files-found: error
   release-rebuild:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -164,6 +176,11 @@ jobs:
         with:
           name: nebula-unsigned-repeat
           path: android/app/build/outputs/apk/release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nebula-pilot-unsigned-repeat
+          path: android/app/build/outputs/apk/pilot/
           if-no-files-found: error
   linux-arm64:
     needs: release-rebuild
@@ -243,6 +260,18 @@ jobs:
         with:
           name: nebula-unsigned-baseline
           path: inputs/baseline
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: nebula-pilot-unsigned
+          path: pilot-inputs/first
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: nebula-pilot-unsigned-repeat
+          path: pilot-inputs/second
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: nebula-pilot-unsigned-baseline
+          path: pilot-inputs/baseline
       - name: Compare unsigned builds and sign temporary fixtures
         run: |
           set -euo pipefail
@@ -250,9 +279,14 @@ jobs:
             (cd "inputs/$input" && sha256sum -c app-release-unsigned.apk.sha256)
           done
           diff -u inputs/{first,second}/toolchain.txt
+          for input in first second; do
+            (cd "pilot-inputs/$input" && sha256sum -c app-pilot-unsigned.apk.sha256)
+            cmp "inputs/$input/toolchain.txt" "pilot-inputs/$input/toolchain.txt"
+          done
           mkdir -p evidence
           cp inputs/first/toolchain.txt evidence/
           python3 android/tools/release-test.py prepare
+          python3 android/tools/release-test.py prepare pilot
       - name: Enable KVM on the disposable runner
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -263,6 +297,8 @@ jobs:
           script: |
             python3 android/tools/release-test.py device > evidence/installation.txt
             grep NEBULA_RELEASE_OK evidence/installation.txt
+            python3 android/tools/release-test.py device pilot > evidence/pilot-installation.txt
+            grep NEBULA_RELEASE_OK evidence/pilot-installation.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

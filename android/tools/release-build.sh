@@ -14,7 +14,7 @@ if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
 fi
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
 android/build-native.sh
-(cd android && ./gradlew --no-build-cache :app:packageRelease)
+(cd android && ./gradlew --no-build-cache :app:packageRelease :app:packagePilot)
 out=android/app/build/outputs/apk/release
 python3 android/notices.py --verify "$out/app-release-unsigned.apk"
 python3 android/tools/verify-apk.py "$out/app-release-unsigned.apk"
@@ -33,3 +33,9 @@ python3 android/tools/verify-apk.py "$out/app-release-unsigned.apk"
         grep Pkg.Revision "$ANDROID_HOME/platforms/android-35/source.properties"
     } > toolchain.txt
 )
+
+pilot=android/app/build/outputs/apk/pilot
+python3 android/notices.py --verify "$pilot/app-pilot-unsigned.apk"
+python3 android/tools/verify-apk.py "$pilot/app-pilot-unsigned.apk"
+cp "$out/toolchain.txt" "$pilot/"
+(cd "$pilot" && sha256sum app-pilot-unsigned.apk > app-pilot-unsigned.apk.sha256)

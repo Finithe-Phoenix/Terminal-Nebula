@@ -1,5 +1,8 @@
 # Preparar y verificar una entrega Android
 
+Para distribuir pruebas internas usa [Nebula Piloto](PILOT.md), con su
+propio identificador y firma independiente.
+
 Esta ruta prepara la variante `release` de Nebula para la firma del
 propietario. La APK sin firmar no se instala. Los certificados de ensayo
 de Actions son temporales. El piloto interactivo de depuración sigue
