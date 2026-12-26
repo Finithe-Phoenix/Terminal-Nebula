@@ -243,7 +243,7 @@ la respuesta al toque y el número de controles. Las dos variantes evitan
 crear fondos transparentes que iban a sustituirse durante la construcción
 de los controles. El piloto conserva los fondos redondeados.
 
-Cada una de las 15 rondas repite cuatro bloques en el orden redondeado,
+En el protocolo inicial cada una de las 15 rondas repite cuatro bloques en el orden redondeado,
 recto, recto y redondeado. Cada bloque sigue los cuatro pasos de
 `first-frame-v2`. Son 240 aperturas y 30 muestras por combinación de
 apariencia, estado inicial y ciclo de vida. La APK de medición registra
@@ -252,6 +252,17 @@ dibujo y cuántos recibieron radio cero. El verificador exige un recuento
 constante, el modo correcto, la marca de primer dibujo en cada arranque
 en frío, una sola vista, foco, la ejecución de una orden y las mismas
 garantías de persistencia. El número incluye teclas fuera del ancho visible.
+
+Tras [dos series rechazadas](3ea34a2/README.md), `key-shape-v2` fija
+17 rondas antes de medir, con 272 aperturas y 34 observaciones por
+combinación. La comprobación del tiempo hasta poder escribir, los PID,
+el teclado y la persistencia exige las 272 aperturas. Para las fases
+de FrameMetrics se usan únicamente los informes marcados por Android como
+primer dibujo. Se exige un mínimo de 30 cuadros identificados en cada
+uno de los cuatro grupos en frío. Se informa de la cobertura por grupo y
+se omiten percentiles de cualquier fase con menos de 30 datos válidos.
+Una notificación perdida sigue invalidando el ensayo. Ninguna muestra
+se sustituye por otra ni se combina con un intento previo.
 
 La medida principal es el p95 hasta poder escribir en frío con datos
 previos. Se revisan también las otras tres condiciones, el foco y las

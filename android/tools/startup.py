@@ -15,6 +15,7 @@ DRIVER = "dev.nebula.terminal.debug.test/dev.nebula.terminal.LaunchDriver"
 APK = Path("android/app/build/outputs/apk/benchmark/app-benchmark.apk")
 OUTPUT = Path("evidence")
 PAIRS = 60
+SHAPE_ROUNDS = 17
 
 
 def adb(*args):
@@ -128,8 +129,11 @@ def overlap(row):
     return max(0, min(row["returned_ns"], row["delivered_ns"]) - max(row["draw_ns"], row["loaded_ns"]))
 
 
-def cycle_summary(rows):
-    if len(rows) != PAIRS * 2:
+def cycle_summary(rows, *, per_cell=30):
+    def timing_stats(values):
+        return distribution(values, size=per_cell)
+
+    if len(rows) != per_cell * 4:
         raise ValueError("Incomplete cold launch blocks")
     required = set("sample app_pid shell_pid hot saved allocated start_ns created_ns started_ns resumed_ns first_pass_ns seen_ns focus_ns prompt_ns commit_ns elapsed_ns".split())
     cold = set("service_ns opening_ns opened_ns loaded_ns delivered_ns draw_ns returned_ns draw_cpu_ns first_commit_ns".split())
@@ -160,17 +164,17 @@ def cycle_summary(rows):
         for hot in (False, True):
             cell = [r for r in rows if r["hot"] == hot and r["saved"] == saved]
             name = ("saved" if saved else "empty") + ("_hot" if hot else "_cold")
-            data = distribution(r["elapsed_ns"] for r in cell)
+            data = timing_stats(r["elapsed_ns"] for r in cell)
             for stage in ("first_pass", "seen", "focus", "prompt"):
-                data[stage] = distribution(r[stage+"_ns"] - r["start_ns"] for r in cell)
+                data[stage] = timing_stats(r[stage+"_ns"] - r["start_ns"] for r in cell)
             if not hot:
                 for label, first, last in [
                     ("database_open", "opening", "opened"), ("service_to_loaded", "service", "loaded"),
                     ("loaded_to_delivery", "loaded", "delivered"), ("draw_to_loop", "draw", "returned"),
                     ("draw_to_commit", "draw", "first_commit"), ("first_commit", "start", "first_commit")]:
-                    data[label] = distribution(r[last+"_ns"] - r[first+"_ns"] for r in cell)
-                data["draw_cpu"] = distribution(r["draw_cpu_ns"] for r in cell)
-                data["overlap"] = distribution(overlap(r) for r in cell)
+                    data[label] = timing_stats(r[last+"_ns"] - r[first+"_ns"] for r in cell)
+                data["draw_cpu"] = timing_stats(r["draw_cpu_ns"] for r in cell)
+                data["overlap"] = timing_stats(overlap(r) for r in cell)
                 data["overlapping_samples"] = sum(overlap(r) > 0 for r in cell)
                 wait = sum(r["delivered_ns"] - r["loaded_ns"] for r in cell)
                 data["overlap_percent"] = round(100 * sum(map(overlap, cell)) / wait, 2) if wait else None
@@ -182,7 +186,7 @@ RENDER_FIELDS = ("frame_dropped", "frame_first", "frame_layout_ns", "frame_draw_
                  "frame_sync_ns", "frame_issue_ns", "frame_swap_ns", "frame_gpu_ns", "frame_total_ns")
 
 
-def render_summary(rows):
+def render_summary(rows, *, marked_only=False):
     # Keep the original first-frame-v1 validator and archived reports intact.
     lifecycle = []
     for i, row in enumerate(rows):
@@ -198,21 +202,31 @@ def render_summary(rows):
         if row["frame_total_ns"] <= 0 or any(row[k] < -1 for k in RENDER_FIELDS[2:]):
             raise ValueError("Invalid frame duration")
         lifecycle.append({k:v for k,v in row.items() if k not in RENDER_FIELDS})
-    stats = cycle_summary(lifecycle)
+    stats = cycle_summary(lifecycle, per_cell=2 * SHAPE_ROUNDS if marked_only else 30)
     for saved, name in [(False, "empty_cold"), (True, "saved_cold")]:
         cold = [r for r in rows if r["saved"] == saved and not r["hot"]]
         stats[name]["first_draw_marked"] = sum(r["frame_first"] for r in cold)
+        if marked_only:
+            # Keep every launch in the lifecycle statistics. Only Android can
+            # label the first frame, independently of the ready prompt.
+            cold = [r for r in cold if r["frame_first"] == 1]
+            if len(cold) < 30:
+                raise ValueError("Fewer than 30 confirmed first draws in a cell")
         for k in RENDER_FIELDS[2:]:
             measured = [r[k] for r in cold if r[k] >= 0]
-            # -1 is not zero elapsed time. Only publish comparable full cells.
-            stats[name][k[:-3]] = (distribution(measured) if len(measured) == 30
+            # Negative values are unsupported durations, never zero time.
+            stats[name][k[:-3]] = (distribution(measured, size=len(measured)) if len(measured) >= 30
                                    else {"n":len(measured), "median_ms":None, "p95_ms":None})
     return stats
 
 
-def key_summary(rows):
+def confirmed_key_summary(rows):
+    return key_summary(rows, marked_only=True)
+
+
+def key_summary(rows, *, marked_only=False):
     """The shape stays fixed for two cold starts and both live returns."""
-    if len(rows) != 4 * PAIRS:
+    if len(rows) != (16 * SHAPE_ROUNDS if marked_only else 4 * PAIRS):
         raise ValueError("Incomplete button-shape comparison")
     groups = {"rounded": [], "square": []}
     controls = None
@@ -233,12 +247,12 @@ def key_summary(rows):
                 raise ValueError("Invalid control count or appearance")
             if controls is None:
                 controls = count
-            if controls != count or r.get("frame_first") != 1:
+            if controls != count or (not marked_only and r.get("frame_first") != 1):
                 raise ValueError("Unequal controls or missing first frame")
         entries.append(record)
     # Each partition has the same four-step sequence as first-frame-v2.
     return {shape+"_"+name:data for shape, group in groups.items()
-            for name, data in render_summary(group).items()}
+            for name, data in render_summary(group, marked_only=marked_only).items()}
 
 
 def launch(sample):
@@ -288,10 +302,10 @@ def launch(sample):
     return row
 
 
-def distribution(values):
+def distribution(values, *, size=30):
     values = sorted(values)
-    if len(values) != 30:
-        raise ValueError("Expected 30 observations per cell")
+    if size < 30 or len(values) != size:
+        raise ValueError("Unexpected sample count")
     return dict(n=len(values), median_ms=statistics.median(values) / 1e6,
                 p95_ms=values[math.ceil(.95 * len(values)) - 1] / 1e6)
 
@@ -392,7 +406,7 @@ def review(report, apk, commit):
     analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
                "layout-open-v1": layout_summary, "layout-open-v2": storage_summary,
                "first-frame-v1": cycle_summary, "first-frame-v2": render_summary,
-               "key-shape-v1": key_summary}.get(record.get("protocol"))
+               "key-shape-v1": key_summary, "key-shape-v2": confirmed_key_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -412,10 +426,10 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="key-shape-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="key-shape-v2", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
-    for pair in range(PAIRS * 2):
+    for pair in range(SHAPE_ROUNDS * 8):
         if pair % 2 == 0:
             if adb("shell", "pm", "clear", PACKAGE) != "Success":
                 raise RuntimeError("Cannot prepare empty benchmark install")
@@ -429,7 +443,7 @@ def run():
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = key_summary(records)
+    result["summary"] = confirmed_key_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

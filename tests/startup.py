@@ -199,7 +199,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert probe["review"](report, apk, "abc") == stats4
     print("Rendering OK: first window report, drops, unsupported metrics and cold-only fields")
     shapes = []
-    for i in range(240):
+    for i in range(272):
         frame = frames[i % 120]
         square = i // 4 % 4 in (1,2)
         rec = dict(frame, sample=i)
@@ -207,10 +207,12 @@ with tempfile.TemporaryDirectory() as tmp:
             for k in ("created","start","started","resumed","first_pass","seen","focus","prompt",
                       "commit","service","opening","opened","loaded","delivered","draw","returned","first_commit"):
                 if k+"_ns" in rec:
-                    rec[k+"_ns"] += 120_000_000_000
+                    rec[k+"_ns"] += (i // 120) * 120_000_000_000
         if not rec["hot"]:
             rec.update(key_count=14, square_count=14 if square else 0, frame_draw_ns=9 if square else 8)
         shapes.append(rec)
+    expanded = shapes
+    shapes = expanded[:240]
     analyze = probe["key_summary"]
     stats5 = analyze(shapes)
     assert len(stats5)==8 and all(s["n"]==30 for s in stats5.values())
@@ -228,6 +230,29 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload,protocol="key-shape-v1",samples=shapes,summary=stats5)))
     assert probe["review"](report, apk, "abc") == stats5
     print("Button shape OK: 240 launches, ABBA blocks, actual controls, first frame, live and cold checks")
+    confirmed = probe["confirmed_key_summary"]
+    rejects(confirmed, shapes)
+    rejects(analyze, expanded)
+    all_stats = confirmed(expanded)
+    assert all(s["n"] == 34 for s in all_stats.values())
+    partial = expanded.copy()
+    for i in range(4):
+        k = i*16
+        partial[k] = dict(expanded[k], frame_first=0, frame_draw_ns=500000, frame_total_ns=900000)
+    cleaned = confirmed(partial)
+    group = cleaned["rounded_empty_cold"]
+    assert group["n"] == 34 and group["first_draw_marked"] == 30
+    assert group["frame_draw"]["n"] == 30 and group["frame_draw"]["p95_ms"] == 8e-6
+    assert group["p95_ms"] == all_stats["rounded_empty_cold"]["p95_ms"]
+    assert cleaned["square_empty_cold"]["frame_total"]["n"] == 34
+    for i,key,value in [(64,"frame_first",0),(0,"frame_first",2),(0,"frame_dropped",1),
+                         (0,"shell_pid",0),(255,"hot",False),(271,"sample",0),(270,"square_count",1)]:
+        invalid = partial.copy()
+        invalid[i] = dict(partial[i], **{key:value})
+        rejects(confirmed, invalid)
+    report.write_text(json.dumps(dict(payload,protocol="key-shape-v2",samples=partial,summary=cleaned)))
+    assert probe["review"](report, apk, "abc") == cleaned
+    print("Frame coverage OK: 272 launches, 30+ confirmed frames per cell, unmatched reports excluded")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 
