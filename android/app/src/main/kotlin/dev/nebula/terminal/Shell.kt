@@ -53,13 +53,14 @@ internal class Frame(bytes: ByteArray) {
 internal class Shell(val id: Int, home: String, libraries: String, rows: Int, cols: Int,
                      initialDir: String, val mode: TabMode, report: (Shell, CommandResult) -> Unit,
                      update: (Shell) -> Unit, preview: (Shell, String) -> Unit,
-                     pane: org.json.JSONObject? = null) {
+                     pane: org.json.JSONObject? = null, val remote: SshProfile? = null) {
     val profile = pane?.optString("profile", "shell") ?: "shell"
-    var title = ""
+    var title = remote?.name.orEmpty()
     var unread = false
     val label: String get() {
         val prefix = when {
             finished -> "Fin"
+            remote != null -> "SSH"
             mode == TabMode.RECORDED -> "Hist"
             mode == TabMode.PRIVATE -> "Priv"
             else -> "sh"
@@ -111,8 +112,13 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
         thread(name = "nebula-pty-$id") {
             try {
                 val bridge = NativeBridge()
+                var ssh: RemotePty? = null
                 try {
-                    if (pane == null) bridge.open(home, libraries, initialDir, rows, cols, mode.nativeId)
+                    if (remote != null) {
+                        ssh = RemotePty(remote.connect())
+                        synchronized(lock) { if (stopped) return@thread }
+                        ssh.start(bridge, rows, cols)
+                    } else if (pane == null) bridge.open(home, libraries, initialDir, rows, cols, mode.nativeId)
                     else bridge.openPane(home, libraries, pane.toString(), rows, cols)
                     var nextProbe = 0L
                     var dirty = true
@@ -134,6 +140,7 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                             input = keys.toByteArray()
                             keys.reset()
                         }
+                        ssh?.resize(h, w)
                         val packet = bridge.step(input, h, w, scroll, pipe[0].fd)
                         val events = mutableListOf<CommandResult>()
                         while (true) {
@@ -175,10 +182,10 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
                         if (next.exit >= 0) break
                     }
                 } finally {
-                    bridge.close()
+                    try { bridge.close() } finally { ssh?.close() }
                 }
             } catch (e: Exception) {
-                main.post { error = e.message ?: "Error de terminal"; update(this) }
+                main.post { error = if (remote != null) sshError(e) else e.message ?: "Error de terminal"; update(this) }
             } finally {
                 synchronized(lock) {
                     stopped = true

@@ -12,8 +12,8 @@ android {
         testInstrumentationRunner = "dev.nebula.terminal.InputProbe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.4.2-files"
+        versionCode = 12
+        versionName = "0.4.3-ssh"
     }
 
     packaging {
@@ -33,8 +33,11 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+dependencies { implementation(files("../build/downloads/ssh-android.jar")) }
+
 val verifyNative by tasks.registering {
     doLast {
+        check(file("../build/downloads/ssh-android.jar").isFile) { "Run android/build-native.sh" }
         for (abi in listOf("arm64-v8a", "x86_64")) {
             for (name in listOf("libneb_core.so", "libneb_cli.so", "libneb_git.so", "libneb_python.so", "libpython3.14.so")) {
                 check(file("src/main/jniLibs/$abi/$name").isFile) {

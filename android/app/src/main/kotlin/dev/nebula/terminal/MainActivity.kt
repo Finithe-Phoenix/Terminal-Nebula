@@ -43,6 +43,15 @@ class MainActivity : Activity() {
     private var bound = false
     private var warning: AlertDialog? = null
     private var browser: CommandDialog? = null
+    private val ssh by lazy {
+        SshDialog(this) { profile ->
+            val owner = service
+            if (owner != null && owner.ready && owner.interrupted == 0 && !isFinishing) {
+                if (shells.size >= 6) note("Cierra una pestaña antes de abrir otra")
+                else activate(owner.open(terminal.rows, terminal.cols, mode = TabMode.PRIVATE, remote = profile))
+            }
+        }
+    }
     private val projects by lazy {
         Projects(this, { service }) { owner, spec, run ->
             activate(owner.openProject(spec, run, terminal.rows, terminal.cols))
@@ -349,6 +358,7 @@ class MainActivity : Activity() {
         warning?.dismiss()
         warning = null
         projects.dismiss()
+        ssh.dismiss()
         service?.onProject = null
         service?.onReady = null
         service?.observer = null
@@ -588,10 +598,13 @@ class MainActivity : Activity() {
         status.accessibilityLiveRegion = if (tab.mode == TabMode.PRIVATE)
             View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
         val message = tab.error ?: when {
+            tab.remote != null && frame == null -> "Conectando por SSH…"
+            tab.remote != null && frame != null && frame.exit >= 0 -> "SSH desconectado · vuelve a conectar desde el perfil"
             frame == null -> "Iniciando /system/bin/sh…"
             frame.exit >= 0 && result != null && result.signal > 0 -> "Salida ${frame.exit} · Señal ${result.signal}"
             frame.exit >= 0 -> "Salida ${frame.exit}  ·  Pulsa ＋ para otra shell"
             frame.offset > 0 -> "Historial  ↑ ${frame.offset}   ·   Toca aquí para volver"
+            tab.remote != null -> "SSH · ${tab.remote.address} · privada"
             result != null -> result.detail
             tab.mode == TabMode.PRIVATE -> "Privada · sin registro ni recuperación"
             tab.mode == TabMode.RECORDED -> "Historial activo · se guardan los comandos"
@@ -661,12 +674,13 @@ class MainActivity : Activity() {
             if (resources.configuration.screenWidthDp < 900) {
                 menu.add("Archivos").setOnMenuItemClickListener { openFiles(); true }
             }
+            menu.add("SSH y SFTP").setOnMenuItemClickListener { ssh.list(); true }
             menu.add("Pegar").setOnMenuItemClickListener { confirmPaste(null); true }
             menu.add("Seleccionar salida").setOnMenuItemClickListener { selectOutput(); true }
             menu.add("Cerrar pestaña").setOnMenuItemClickListener {
                 val tab = current ?: return@setOnMenuItemClickListener true
-                AlertDialog.Builder(this@MainActivity).setTitle("Cerrar sh ${tab.id}")
-                    .setMessage("La shell y sus tareas en primer plano se detendrán.")
+                AlertDialog.Builder(this@MainActivity).setTitle(if (tab.remote != null) "Cerrar SSH" else "Cerrar sh ${tab.id}")
+                    .setMessage(if (tab.remote != null) "Se cerrará la conexión. El servidor decide qué tareas continúan." else "La shell y sus tareas en primer plano se detendrán.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Cerrar") { _, _ ->
                         service?.close(tab)

@@ -25,7 +25,7 @@ const HISTORY: usize = 2000;
 
 pub struct Terminal {
     master: OwnedFd,
-    child: Child,
+    child: Option<Child>,
     parser: vt100::Parser,
     input: VecDeque<u8>,
     exit: Option<i32>,
@@ -138,11 +138,30 @@ impl Terminal {
         );
         Ok(Self {
             master,
-            child,
+            child: Some(child),
             parser,
             input: VecDeque::new(),
             exit: None,
             commands,
+        })
+    }
+
+    /// SSH owns the network session. This socket carries only terminal bytes.
+    pub fn remote(master: OwnedFd, rows: i32, cols: i32) -> io::Result<Self> {
+        use nix::fcntl::{FcntlArg, OFlag, fcntl};
+        fcntl(&master, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))?;
+        let ws = size(rows, cols);
+        Ok(Self {
+            master,
+            child: None,
+            commands: None,
+            exit: None,
+            input: VecDeque::new(),
+            parser: vt100::Parser::new(
+                ws.ws_row.try_into().unwrap(),
+                ws.ws_col.try_into().unwrap(),
+                HISTORY,
+            ),
         })
     }
 
@@ -154,7 +173,7 @@ impl Terminal {
         if self.exit.is_some() {
             return None;
         }
-        let path = std::fs::read_link(format!("/proc/{}/cwd", self.child.id())).ok()?;
+        let path = std::fs::read_link(format!("/proc/{}/cwd", self.child.as_ref()?.id())).ok()?;
         path.into_os_string().into_string().ok()
     }
 
@@ -175,8 +194,12 @@ impl Terminal {
         );
         let mut changed = false;
         if self.parser.screen().size() != dims {
-            // SAFETY: ws is an initialized winsize valid throughout ioctl.
-            Errno::result(unsafe { libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ, &ws) })?;
+            if self.child.is_some() {
+                // SAFETY: ws is an initialized winsize valid throughout ioctl.
+                Errno::result(unsafe {
+                    libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ, &ws)
+                })?;
+            }
             self.parser.set_size(dims.0, dims.1);
             changed = true;
         }
@@ -260,7 +283,9 @@ impl Terminal {
         if ready & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
             output = self.drain_output()?;
         }
-        if let Some(status) = self.child.try_wait()? {
+        if let Some(child) = self.child.as_mut()
+            && let Some(status) = child.try_wait()?
+        {
             // The shell can print and exit between poll() and try_wait().
             // Collect its final bytes before publishing the exit status.
             output |= self.drain_output()?;
@@ -288,6 +313,12 @@ impl Terminal {
         let mut changed = false;
         for _ in 0..8 {
             match read(&self.master, &mut buf) {
+                Ok(0) if self.child.is_none() => {
+                    // A transport disconnect has no local process exit code.
+                    self.exit = Some(255);
+                    changed = true;
+                    break;
+                }
                 Ok(0) | Err(Errno::EIO | Errno::EAGAIN) => break,
                 Err(Errno::EINTR) => continue,
                 Ok(n) => {
@@ -303,9 +334,11 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        if self.exit.is_none() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        if self.exit.is_none()
+            && let Some(child) = self.child.as_mut()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
@@ -545,4 +578,30 @@ fn packaged_command_tracks_updates_without_overwriting_user_files() {
     assert!(tool_path(&home, &lib).is_err());
     assert!(!lib.join("neb").exists());
     fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+
+    #[test]
+    fn socket_frames_keys_resize_and_disconnect() {
+        let (local, mut peer) = UnixStream::pair().unwrap();
+        let mut t = Terminal::remote(local.into(), 24, 80).unwrap();
+        assert!(t.directory().is_none() && t.event().is_none());
+        peer.write_all(b"hello").unwrap();
+        let frame = t.step(b"pwd\r", 32, 120, 0, -1).unwrap().unwrap();
+        assert!(frame.windows(5).any(|v| v == b"hello"));
+        assert_eq!(t.parser.screen().size().1.get(), 120);
+        let mut input = [0; 4];
+        peer.read_exact(&mut input).unwrap();
+        assert_eq!(&input, b"pwd\r");
+        peer.write_all(b" done").unwrap();
+        drop(peer);
+        let packet = t.step(b"", 32, 120, 0, -1).unwrap().unwrap();
+        assert_eq!(&packet[..4], &255i32.to_be_bytes());
+        assert!(packet.windows(4).any(|v| v == b"done"));
+    }
 }

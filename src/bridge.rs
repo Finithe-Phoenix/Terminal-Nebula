@@ -224,3 +224,23 @@ pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_files(
         Ok(env.new_string(value.to_string())?.into_raw())
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_nebula_terminal_NativeBridge_remote(
+    env: JNIEnv,
+    _obj: JObject,
+    fd: i32,
+    rows: i32,
+    cols: i32,
+) {
+    use std::os::fd::BorrowedFd;
+    checked(env, |_| {
+        if fd < 0 {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput).into());
+        }
+        // SAFETY: the Android worker holds its socket open until this returns.
+        let master = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?;
+        TAB.set(Some(Terminal::remote(master, rows, cols)?));
+        Ok(())
+    })
+}

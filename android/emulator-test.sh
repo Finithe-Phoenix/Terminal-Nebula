@@ -4,6 +4,11 @@ mkdir -p evidence
 trap 'adb exec-out screencap -p > evidence/final.png; adb logcat -b crash -d > evidence/crash.log; adb logcat -d | grep -E "avc: denied|nebula.terminal" > evidence/runtime.log || true' EXIT
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
+if [[ ${NEBULA_SSH:-} == true ]]; then
+  python3 android/tools/ssh-test.py
+  grep -q NEBULA_SSH_OK evidence/ssh.txt
+  exit 0
+fi
 if [[ $(cat evidence/api.txt) == 29 ]]; then
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     python3 android/tools/install-test.py | tee evidence/package-install.txt

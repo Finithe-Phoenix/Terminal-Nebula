@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 internal class NativeBridge {
     init { System.loadLibrary("neb_core") }
     external fun probe(dir: String, token: String): String
+    external fun remote(fd: Int, rows: Int, cols: Int)
     external fun open(dir: String, libraries: String, cwd: String, rows: Int, cols: Int, mode: Int)
     external fun files(root: String, request: String, fd: Int, progress: FileTransfer?): String
     external fun workspace(dir: String, action: String, name: String, data: String): String

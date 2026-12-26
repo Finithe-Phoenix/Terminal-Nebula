@@ -153,11 +153,12 @@ internal class SessionService : Service() {
     }
 
     fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home, mode: TabMode = TabMode.NORMAL,
-             pane: org.json.JSONObject? = null): Shell {
+             pane: org.json.JSONObject? = null, remote: SshProfile? = null): Shell {
+        require(remote == null || (mode == TabMode.PRIVATE && pane == null))
         check(ready && interrupted == 0 && tabs.size < 6)
         serial = maxOf(serial, id)
         val shell = Shell(id, home.path, applicationInfo.nativeLibraryDir,
-            rows, cols, directory.path, mode, ::reported, ::updated, ::preview, pane)
+            rows, cols, directory.path, mode, ::reported, ::updated, ::preview, pane, remote)
         tabs.add(shell)
         recordCount()
         if (!foreground && !starting) {
