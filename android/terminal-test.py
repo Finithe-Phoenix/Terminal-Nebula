@@ -10,6 +10,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+from screen_capture import capture
+
 evidence = Path("evidence")
 package = "dev.nebula.terminal.debug"
 component = f"{package}/dev.nebula.terminal.MainActivity"
@@ -20,10 +22,7 @@ def adb(*args):
 
 
 def dump():
-    adb("shell", "uiautomator dump /sdcard/nebula.xml")
-    data = adb("exec-out", "cat", "/sdcard/nebula.xml")
-    (evidence / "screen.xml").write_bytes(data)
-    return list(ET.fromstring(data).iter("node"))
+    return capture(adb, evidence / "screen.xml")
 
 
 def wait(pattern, field="content-desc"):

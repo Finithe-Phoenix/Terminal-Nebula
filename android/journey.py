@@ -136,6 +136,10 @@ def run(ui):
                   apk=hashlib.sha256(APK.read_bytes()).hexdigest(), version=version[1].decode(),
                   abi=prop("ro.product.cpu.abi"), api=int(prop("ro.build.version.sdk")),
                   network=[network()], shells=[], draft=[], restored=[])
+    path = adb("shell", "pm", "path", ui.package).decode().strip().removeprefix("package:")
+    require(path.startswith("/data/app/") and path.endswith("/base.apk") and "\n" not in path,
+            "installed package")
+    require(adb("shell", "sha256sum", path).decode().split()[0] == result["apk"], "installed APK")
     tap("Paneles", "content-desc")
     tap("Dos columnas")
     x, y = divider()

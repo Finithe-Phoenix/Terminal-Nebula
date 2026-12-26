@@ -22,6 +22,7 @@ jobs:
       - run: python3 tests/device_metrics.py
       - run: python3 tests/idle.py
       - run: python3 tests/journey.py
+      - run: python3 tests/screen_capture.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
       - run: python3 tests/update.py

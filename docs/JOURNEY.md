@@ -1,5 +1,7 @@
 # Del editor a la recuperación tras reinicio
 
+[Resultado de la primera prueba en Android 15](ac233d0/README.md)
+
 El trabajo `android-journey` de [Nebula CI](../.github/workflows/ci.yml)
 prueba la parte local de la [secuencia de aceptación](../ROADMAP.md).
 Usa una sola instalación nueva de la APK debug en Android 15 x86_64,

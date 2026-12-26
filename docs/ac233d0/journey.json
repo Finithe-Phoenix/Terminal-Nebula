@@ -1,0 +1,85 @@
+{
+  "protocol": "offline-journey-v1",
+  "commit": "ac233d0116c41342334d4e4e1c8f80c7a5dc04c9",
+  "apk": "5de8df6d4ad56a78ec0aa4a2f24b9f42b81d43d556accf9c3611735da3a703f9",
+  "version": "0.4.24-input",
+  "abi": "x86_64",
+  "api": 35,
+  "network": [
+    "none",
+    "none",
+    "none"
+  ],
+  "shells": [
+    [
+      3105,
+      3645
+    ],
+    [
+      3105,
+      3645
+    ],
+    [
+      5023,
+      5033
+    ],
+    [
+      2751,
+      2754
+    ]
+  ],
+  "draft": [
+    "unsaved",
+    "unsaved",
+    "saved"
+  ],
+  "restored": [
+    {
+      "event": "force-stop",
+      "folders": [
+        "clock",
+        "repo"
+      ],
+      "executions": [
+        1,
+        1
+      ]
+    },
+    {
+      "event": "reboot",
+      "folders": [
+        "clock",
+        "repo"
+      ],
+      "executions": [
+        1,
+        1
+      ]
+    }
+  ],
+  "divider_px": [
+    600,
+    680,
+    680,
+    680,
+    680
+  ],
+  "ticks": [
+    22,
+    26,
+    39
+  ],
+  "exit": 17,
+  "elapsed_ms": 27,
+  "directory": "/data/data/dev.nebula.terminal.debug/files/repo",
+  "task": {
+    "name": "build",
+    "cwd": "/data/data/dev.nebula.terminal.debug/files/repo",
+    "exit_code": 17,
+    "elapsed_ms": 6
+  },
+  "private_exit": 19,
+  "scanned_files": 12,
+  "new_boot": true,
+  "git_python": true
+}

@@ -1,0 +1,22 @@
+ac233d0116c41342334d4e4e1c8f80c7a5dc04c9
+98d84f95e4300f634ec3bf590146f5db16d72cabd65eeb5d7167e7bd1ecf45bb  target/release/neb
+Linux x86_64
+rustc 1.101.0 (4fe83d837 2026-12-22)
+git version 2.56.1
+Python 3.12.14
+journey
+Offline evidence, storage controls and privacy checks passed
+task_json
+Task JSON OK: private mode, byte paths, failed exit, 1024 tasks, stalled pipe, no partial output and cross-shell project
+parallel_tasks
+SQLite OK: migration, ten concurrent writers, 500 tasks, 170 reads, private file
+handoff
+Offline handoff OK: same HEAD, fsck clean, four portable panes, Unicode, Python, duplicate rejected
+editor
+Editor OK: PTY, UTF-8, arrow keys, save, conflict, discard, symlink, size, permissions and termios
+interactive
+PTY OK: cwd, tty, resize, Ctrl+C/D, exit code, termination, restore
+live
+Live shell reattached 100 times, same PID and state
+Live input OK: 4 shells, 40 probes reattached mid-command, paste mode, resized PTYs and original PIDs
+Recovery OK: stale endpoint, permissions, protocol, collision, final output and exit status
