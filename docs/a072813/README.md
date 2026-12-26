@@ -57,3 +57,15 @@ El [ensayo de Linux](../PERFORMANCE.md) conserva las muestras antes y después.
 La [prueba de 20 shells](../8779f2d/README.md) y la de historial largo
 son cargas separadas. El límite de texto por pestaña puede descartar antes
 las filas antiguas si las líneas ocupan muchos bytes.
+
+## Incidencia en teléfono pequeño
+
+El [ensayo general de Android 15](https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/runs/51894741284/job/160449876595)
+reveló que el menú ampliado dejaba **Detener sesiones** fuera de la
+zona visible con el teclado abierto en 320 × 640. La captura
+[antes de la corrección](menu-320.png) muestra el último estado.
+Para ensayos de equipo usa como mínimo el piloto 0.4.8-history, código
+17. El menú se abre en una ventana desplazable que oculta el teclado.
+La comprobación de parada sigue exigiendo que se muestre la acción
+y que el servicio desaparezca después de confirmar. El artefacto
+`emulator-evidence` incluye la captura `session-controls.png`.

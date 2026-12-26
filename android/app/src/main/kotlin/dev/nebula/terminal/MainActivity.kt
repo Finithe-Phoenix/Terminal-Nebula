@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private var service: SessionService? = null
     private var bound = false
+    private var options: AlertDialog? = null
     private var outputSearch: AlertDialog? = null
     private var picker: AlertDialog? = null
     private var warning: AlertDialog? = null
@@ -236,7 +237,7 @@ class MainActivity : Activity() {
             contentDescription = "Nueva pestaña"
             textSize = 18f
         })
-        top.addView(key("⋮") { menu(top.getChildAt(top.childCount - 1)) }.apply {
+        top.addView(key("⋮") { menu() }.apply {
             contentDescription = "Opciones"
             textSize = 21f
         })
@@ -364,6 +365,7 @@ class MainActivity : Activity() {
         settings = null
         browser?.dismiss()
         browser = null
+        options?.dismiss()
         outputSearch?.dismiss()
         picker?.dismiss()
         picker = null
@@ -739,52 +741,47 @@ class MainActivity : Activity() {
         startActivity(Intent(this, FilesActivity::class.java).putExtra("folder", folder))
     }
 
-    private fun menu(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            if (resources.configuration.screenWidthDp < 900) {
-                menu.add("Archivos").setOnMenuItemClickListener { openFiles(); true }
-            }
-            menu.add("SSH y SFTP").setOnMenuItemClickListener { ssh.list(); true }
-            menu.add("Pegar").setOnMenuItemClickListener { confirmPaste(null); true }
-            menu.add("Seleccionar salida").setOnMenuItemClickListener { selectOutput(); true }
-            if (current?.searchable == true) {
-                menu.add("Buscar en salida").setOnMenuItemClickListener { findOutput(); true }
-            }
-            menu.add("Cerrar pestaña").setOnMenuItemClickListener {
-                val tab = current ?: return@setOnMenuItemClickListener true
-                AlertDialog.Builder(this@MainActivity).setTitle(if (tab.remote != null) "Cerrar SSH" else "Cerrar sh ${tab.id}")
+    private fun menu() {
+        // A popup anchored above a visible IME can put session controls
+        // behind it on small phones. Give the list its own scrollable window.
+        val actions = linkedMapOf<String, () -> Unit>()
+        if (resources.configuration.screenWidthDp < 900) actions["Archivos"] = { openFiles() }
+        actions["SSH y SFTP"] = { ssh.list() }
+        if (current?.searchable == true) actions["Buscar en salida"] = { findOutput() }
+        actions["Pegar"] = { confirmPaste(null) }
+        actions["Seleccionar salida"] = { selectOutput() }
+        actions["Desconectar"] = { finishAndRemoveTask() }
+        actions["Diagnóstico PTY"] = { startActivity(Intent(this, DiagnosticActivity::class.java)) }
+        current?.let { tab ->
+            actions["Cerrar pestaña"] = {
+                AlertDialog.Builder(this).setTitle(if (tab.remote != null) "Cerrar SSH" else "Cerrar sh ${tab.id}")
                     .setMessage(if (tab.remote != null) "Se cerrará la conexión. El servidor decide qué tareas continúan." else "La shell y sus tareas en primer plano se detendrán.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Cerrar") { _, _ ->
                         service?.close(tab)
                         if (shells.isEmpty()) finish() else activate(service?.selected ?: shells.last())
                     }.show()
-                true
             }
-            menu.add("Diagnóstico PTY").setOnMenuItemClickListener {
-                startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java))
-                true
-            }
-            menu.add("Desconectar").setOnMenuItemClickListener {
-                finishAndRemoveTask()
-                true
-            }
-            menu.add("Detener sesiones").setOnMenuItemClickListener {
-                AlertDialog.Builder(this@MainActivity).setTitle("Detener sesiones")
-                    .setMessage("Se cerrarán todas las shells y sus tareas en primer plano.")
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Detener") { _, _ -> service?.stopSessions() }.show()
-                true
-            }
-            if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                menu.add("Permitir notificaciones").setOnMenuItemClickListener {
-                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-                    true
-                }
-            }
-            show()
         }
+        actions["Detener sesiones"] = {
+            AlertDialog.Builder(this).setTitle("Detener sesiones")
+                .setMessage("Se cerrarán todas las shells y sus tareas en primer plano.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Detener") { _, _ -> service?.stopSessions() }.show()
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            actions["Permitir notificaciones"] = {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+            }
+        }
+        val dialog = AlertDialog.Builder(this).setItems(actions.keys.toTypedArray()) { _, index ->
+            actions.values.elementAt(index)()
+        }.create()
+        options = dialog
+        dialog.setOnDismissListener { if (options === dialog) options = null }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        dialog.show()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
