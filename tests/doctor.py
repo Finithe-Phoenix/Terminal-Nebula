@@ -43,6 +43,11 @@ def test(root):
         result = subprocess.run([exe, "doctor", name], cwd=root, env=env,
                                 capture_output=True, timeout=30, check=True)
         assert b"Doctor OK" in result.stdout and not result.stderr
+        lines = result.stdout.decode().splitlines()
+        assert lines[1] == "PTY · Git · Python · SQLite"
+        assert len(lines) == 6 and all(len(line) <= 32 for line in lines)
+        for n in range(1, 4):
+            assert lines[n + 1].startswith(f"{n}/3 · salida 17 · ")
         assert report.stat().st_mode & 0o777 == 0o600
         raw = report.read_bytes()
         validate(raw, "quick", "linux", arch)

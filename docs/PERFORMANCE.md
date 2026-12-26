@@ -331,3 +331,46 @@ nulo indica una medición sin resolución suficiente o no disponible.
 Solo `smoke` admite emulación. Para la candidata hará falta repetir las
 mediciones en una compilación de rendimiento y verificar el hardware
 mediante el [protocolo físico](PRUEBA-ARM64.md).
+
+## Verificación de herramientas en Linux ARM64
+
+El trabajo `linux-arm64` genera el artefacto `neb-linux-arm64` en Ubuntu
+24.04 ARM64. Ejecuta la CLI de Linux, incluidas las pruebas de PTY,
+100 reconexiones, tareas simultáneas, proyectos, editor, Git y Python del
+anfitrión. El ejecutable de Linux necesita un sistema GNU/Linux compatible.
+Para Android se instala la APK.
+
+Al preparar una sesión Android, el núcleo verifica el catálogo de Git y
+Python una vez por proceso. La versión 0.4.16 usa RustCrypto `sha2` 0.11.3
+también para esta comprobación y reutiliza un búfer de 64 KiB por grupo.
+La biblioteca selecciona la ruta acelerada cuando detecta la extensión
+SHA2 del procesador ARM64 y cuenta con una implementación por software.
+El manifiesto sigue usando SHA-256 y 64 caracteres hexadecimales en minúscula.
+
+Para repetir la comparación desde la raíz del proyecto en Linux descarga
+`nebula-unsigned-repeat` de la misma ejecución. Extrae el ZIP en un
+directorio nuevo junto al repositorio y utiliza Rust 1.101.0.
+
+```sh
+git worktree add --detach ../base-nebula e58f47df52517199d8d2002ee6c866bff4474fb6
+(cd ../nebula-unsigned-repeat && sha256sum -c app-release-unsigned.apk.sha256)
+python3 tests/tool_startup.py --baseline ../base-nebula \
+  --apk ../nebula-unsigned-repeat/app-release-unsigned.apk --output verification.json
+```
+
+La [prueba](../tests/tool_startup.py) extrae 49 archivos de ARM64 en un
+directorio temporal, sin ejecutarlos. Compila dos clientes Linux con el
+mismo catálogo y cronometra procesos completos de `neb tool verify`. Incluye
+la creación del proceso, el bloqueo, la lectura y la comprobación de todos
+los archivos. Descarta el primer bloque y alterna referencia, candidata,
+candidata y referencia durante 15 bloques. Conserva las 30 muestras por
+versión en nanosegundos y calcula la mediana y el p95 por rango superior.
+La caché de archivos está caliente. Después modifica por separado el último
+byte de tres copias temporales y exige que ambos clientes identifiquen cada
+archivo alterado y acepten de nuevo el catálogo restaurado.
+
+`runner.txt` identifica arquitectura, compilador, revisiones y la extensión
+anunciada por Linux. `verification.json` identifica los bytes medidos y la
+APK. La comparación solo describe el trabajo del verificador en ese
+ejecutor. Para evaluar el arranque hasta el primer eco de la shell hay que
+medir la aplicación completa en Android.

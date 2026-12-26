@@ -161,6 +161,63 @@ jobs:
           name: nebula-unsigned-repeat
           path: android/app/build/outputs/apk/release/
           if-no-files-found: error
+  linux-arm64:
+    needs: release-rebuild
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Finithe-Phoenix/Terminal-Nebula
+          ref: e58f47df52517199d8d2002ee6c866bff4474fb6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: nebula-unsigned-repeat
+          path: arm-input
+      - name: Probar la CLI nativa en Linux ARM64
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          mkdir -p dist/arm
+          {
+            uname -sm
+            rustc -V
+            git -C baseline rev-parse HEAD
+            git rev-parse HEAD
+            if grep -qw sha2 /proc/cpuinfo; then echo sha2=yes; else echo sha2=unknown; fi
+          } | tee dist/arm/runner.txt
+          cargo test --locked
+          cargo build --release --locked
+          cp target/release/neb dist/arm/neb-linux-arm64
+          {
+            python3 tests/doctor.py
+            python3 tests/parallel_tasks.py
+            python3 tests/interactive.py
+            python3 tests/editor.py
+            python3 tests/handoff.py
+            timeout 60s python3 tests/live.py
+            timeout 65s python3 tests/workspace.py
+          } | tee dist/arm/native.txt
+      - name: Comparar verificaciones del mismo catálogo ARM64 de la APK
+        run: |
+          set -euo pipefail
+          (cd arm-input && sha256sum -c app-release-unsigned.apk.sha256)
+          test "$(head -1 arm-input/toolchain.txt)" = "$(git rev-parse HEAD)"
+          python3 tests/tool_startup.py --baseline baseline --apk arm-input/app-release-unsigned.apk --output dist/arm/verification.json
+          (cd dist/arm && sha256sum neb-linux-arm64 native.txt runner.txt verification.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: neb-linux-arm64
+          path: dist/arm
+          if-no-files-found: error
   release-check:
     needs: [android-build, release-rebuild]
     runs-on: ubuntu-24.04

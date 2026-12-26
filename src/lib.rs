@@ -22,6 +22,15 @@ mod files;
 pub mod tools;
 pub mod workspace;
 
+fn sha256_hex(hash: sha2::digest::Output<sha2::Sha256>) -> String {
+    use std::fmt::Write;
+    let mut hex = String::with_capacity(64);
+    for byte in hash {
+        write!(hex, "{byte:02x}").expect("writing to String");
+    }
+    hex
+}
+
 /// Caller owns and must reap the child. No process-wide signal handlers.
 pub fn spawn_pty(
     mut cmd: Command,

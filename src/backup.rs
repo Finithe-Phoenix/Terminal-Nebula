@@ -163,7 +163,7 @@ fn split(path: &str) -> (&str, &str) {
 }
 
 fn digest(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    crate::sha256_hex(Sha256::digest(data))
 }
 
 fn stream(input: &mut impl Read, out: &mut impl Write, size: u64) -> io::Result<String> {
@@ -177,7 +177,7 @@ fn stream(input: &mut impl Read, out: &mut impl Write, size: u64) -> io::Result<
         hasher.update(&buffer[..n]);
         left -= n as u64;
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(crate::sha256_hex(hasher.finalize()))
 }
 
 impl Manifest {

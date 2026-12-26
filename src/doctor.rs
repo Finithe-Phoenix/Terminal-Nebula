@@ -196,7 +196,8 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
         &mut report,
         json!({"schema":1,"mode":mode,"arch":arch,"os":os,"rounds":rounds}),
     )?;
-    println!("Nebula · {os} {arch} · {rounds} ciclos");
+    println!("Nebula · {os} {arch}");
+    println!("PTY · Git · Python · SQLite");
     let start = boot_time()?;
     let since_start = || -> io::Result<Duration> { Ok(boot_time()?.saturating_sub(start)) };
     for round in 0..rounds {
@@ -227,7 +228,7 @@ pub fn run(args: &[OsString]) -> io::Result<i32> {
             &mut report,
             json!({"round":n,"start_ms":before.as_millis(),"ms":ms}),
         )?;
-        println!("{n}/{rounds} · PTY Git Python SQLite · 17 · {ms} ms");
+        println!("{n}/{rounds} · salida 17 · {ms} ms");
     }
     record(
         &mut report,

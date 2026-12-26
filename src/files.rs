@@ -110,7 +110,7 @@ pub(crate) fn open(dir: &File, name: &str) -> io::Result<File> {
 }
 fn revision(m: &Metadata, bytes: &[u8]) -> String {
     format!(
-        "{}-{}-{}-{}-{}-{}-{}-{:x}",
+        "{}-{}-{}-{}-{}-{}-{}-{}",
         m.dev(),
         m.ino(),
         m.len(),
@@ -118,7 +118,7 @@ fn revision(m: &Metadata, bytes: &[u8]) -> String {
         m.mtime_nsec(),
         m.ctime(),
         m.ctime_nsec(),
-        Sha256::digest(bytes)
+        crate::sha256_hex(Sha256::digest(bytes))
     )
 }
 fn inspect(file: &mut File) -> io::Result<(Metadata, Vec<u8>, String)> {

@@ -4,7 +4,7 @@ use std::{
     env,
     ffi::OsString,
     fs::{self, File},
-    io,
+    io::{self, Read},
     os::unix::fs::{OpenOptionsExt, symlink},
     path::{Path, PathBuf},
     sync::{
@@ -113,6 +113,7 @@ fn link(bin: &Path, command: &str, exe: &Path) -> io::Result<()> {
 impl Tool {
     fn verify(&self, lib: &Path, manifest: &str) -> io::Result<()> {
         let mut found = false;
+        let mut buffer = vec![0; 65536];
         for entry in manifest.lines() {
             let (digest, name) = entry
                 .split_once(' ')
@@ -129,8 +130,15 @@ impl Tool {
                 return Err(io::ErrorKind::InvalidData.into());
             }
             let mut hasher = Sha256::new();
-            io::copy(&mut f, &mut hasher)?;
-            if format!("{:x}", hasher.finalize()) != digest {
+            loop {
+                match f.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => hasher.update(&buffer[..n]),
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                }
+            }
+            if crate::sha256_hex(hasher.finalize()) != digest {
                 return Err(io::Error::other(format!("integridad incorrecta en {name}")));
             }
         }
@@ -291,7 +299,7 @@ mod tests {
         let dir = env::temp_dir().join(format!("neb-preflight-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let cache = Verified::default();
-        let digest = format!("{:x}", Sha256::digest(b"ok"));
+        let digest = crate::sha256_hex(Sha256::digest(b"ok"));
         let manifest = format!("{digest} libneb_git.so\n{digest} libneb_python.so");
         fs::write(dir.join(TOOLS[0].exe), "ok").unwrap();
         fs::write(dir.join(TOOLS[1].exe), "corrupt").unwrap();
@@ -313,7 +321,7 @@ mod tests {
         let t = &TOOLS[1];
         let exe = dir.join(t.exe);
         fs::write(&exe, "ok").unwrap();
-        let manifest = format!("{:x} {}", Sha256::digest(b"ok"), t.exe);
+        let manifest = format!("{} {}", crate::sha256_hex(Sha256::digest(b"ok")), t.exe);
         t.change(&bin, &dir, &manifest, "install").unwrap();
         fs::remove_file(bin.join("python")).unwrap();
         t.reconcile(&bin, &dir).unwrap();

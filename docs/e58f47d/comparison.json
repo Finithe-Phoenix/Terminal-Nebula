@@ -1,0 +1,10 @@
+{
+  "release_unsigned_sha256": "32582f365e4aea65ffd287c362c595b4c45b978b450eed0ca1ce783699bb7f86",
+  "pilot_3100c48_sha256": "63d32adb91a491ba8972d4849cb0d2e7aeb85785ead0bbc40c4f31c43b93743e",
+  "native_count": 102,
+  "asset_count": 540,
+  "native_or_asset_differences": [
+    "lib/arm64-v8a/libneb_core.so",
+    "lib/x86_64/libneb_core.so"
+  ]
+}
