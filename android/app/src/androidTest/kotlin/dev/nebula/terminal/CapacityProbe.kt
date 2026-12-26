@@ -385,6 +385,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         report.appendLine("scroll=500 reattached=true status_return=true same_pid=true")
         report.appendLine("NEBULA_LONG_HISTORY_OK")
         inputPressure(shell, pid)
+        rawDiagnostics(shell, pid)
     }
 
     // The reader waits for a file outside of the PTY, so resuming never
@@ -403,7 +404,7 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         check(listOf(script, gate, result, after).none { it.exists() })
         script.writeText("""
             import os, sys, time, tty, termios
-            old = tty.setraw(0)
+            old = tty.setraw(0, termios.TCSANOW)
             try:
                 print("QUEUE_PAUSED", flush=True)
                 limit = time.monotonic() + 60
@@ -450,6 +451,32 @@ internal class CapacityProbe(private val runner: Instrumentation) {
         } finally {
             listOf(script, gate, result, after).forEach { it.delete() }
         }
+    }
+
+    private fun rawDiagnostics(shell: Shell, pid: Int) {
+        fun sendAfter(prompt: String, bytes: String) {
+            ready("diagnostic $prompt") { view.frame!!.visible.contains(prompt) }
+            check(shell.send(bytes))
+        }
+        check(shell.send("neb doctor --keys 1 queue-keys.jsonl\r"))
+        sendAfter("Pulsa 1", "1")
+        sendAfter("Pulsa F1", "\u001bOP")
+        sendAfter("Mayús+F5", "\u001b[15;2~")
+        sendAfter("Ctrl+Inicio", "\u001b[1;5H")
+        sendAfter("Pulsa Insert", "\u001b[2~")
+        sendAfter("Alt+Supr", "\u001b[3;3~")
+        sendAfter("Ctrl+Espacio", "\u0000")
+        sendAfter("Pulsa F12", "\u001b[24~")
+        sendAfter("Toca F11", "\u001b[23~")
+        sendAfter("Teclas OK", "neb doctor --input 2 queue-cancel.jsonl\r")
+        sendAfter("café2 + Intro", "\u0003" + "x".repeat(256))
+        ready("cancelled input") {
+            view.frame!!.visible.contains("prueba cancelada") &&
+                view.frame!!.visible.trimEnd().endsWith("nebula $")
+        }
+        check(shell.send("echo resumed-\$\$\r"))
+        ready("same prompt after raw mode") { view.frame!!.visible.contains("resumed-$pid") }
+        report.appendLine("NEBULA_RAW_OK keys=9 cancel=true same_pid=true")
     }
 
     fun run(phase: String): String {

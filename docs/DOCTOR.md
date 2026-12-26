@@ -224,3 +224,29 @@ python3 android/tools/check-input.py --mode keys teclas1.jsonl teclas2.jsonl tec
 ~~~
 
 Se acepta un informe o cuatro con identificadores distintos. El verificador exige Android ARM64 por defecto. El informe documenta los bytes reconocidos. Hace falta registrar por separado el origen físico de las pulsaciones. Conserva también la [prueba de escritura, pegado y tamaño](#entrada-por-panel).
+
+### Modo de terminal en Android 10
+
+En el [ensayo de compatibilidad](eccc740/README.md) una imagen de Android 10
+rechazó el cambio de modo con vaciado automático de la entrada. Para scripts
+propios que trabajen directamente con el PTY en Python 3.14, pide el cambio
+inmediato y restaura el modo anterior al terminar.
+
+~~~python
+import sys
+import termios
+import tty
+
+fd = sys.stdin.fileno()
+anterior = tty.setraw(fd, termios.TCSANOW)
+try:
+    dato = sys.stdin.buffer.read(1)
+finally:
+    termios.tcsetattr(fd, termios.TCSANOW, anterior)
+print(dato.hex())
+~~~
+
+En modo crudo, Ctrl+C se lee como un byte. Este ejemplo consume un solo byte.
+Usa una tecla ASCII sin modificadores. El cambio inmediato conserva cualquier
+entrada ya pendiente. Los diagnósticos de Nebula en Android descartan la
+entrada disponible de forma acotada al entrar y al salir de ese modo.

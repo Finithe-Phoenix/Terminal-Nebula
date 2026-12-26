@@ -422,7 +422,7 @@ def panels():
     # sequence, and the expected process cannot produce its own response.
     for i in range(4):
         focus(i)
-        type_line("python3 -c 'import sys,tty,termios;old=tty.setraw(0);"
+        type_line("python3 -c 'import sys,tty,termios;old=tty.setraw(0,termios.TCSANOW);"
                   f"print(77{i},sys.argv[1],flush=True);v=sys.stdin.buffer.read(3);"
                   "termios.tcsetattr(0,0,old);print(v.hex())' $$")
         wait(f"77{i} {ids[i]}")

@@ -1,0 +1,1 @@
+12-26 19:38:20.160  4530  4530 W python3 : type=1400 audit(0.0:41): avc: denied { ioctl } for path="/dev/pts/0" dev="devpts" ino=3 ioctlcmd=0x5404 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:untrusted_app_all_devpts:s0:c146,c256,c512,c768 tclass=chr_file permissive=0 app=dev.nebula.terminal.debug

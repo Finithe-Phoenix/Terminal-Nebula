@@ -123,6 +123,9 @@ if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d 
       adb shell am instrument -w -e capacity history "$probe" | tee evidence/history.txt
       grep -q NEBULA_LONG_HISTORY_OK evidence/history.txt
       grep -q NEBULA_INPUT_PRESSURE_OK evidence/history.txt
+      grep -q NEBULA_RAW_OK evidence/history.txt
+      adb exec-out run-as dev.nebula.terminal.debug cat files/queue-keys.jsonl > evidence/keys.jsonl
+      python3 android/tools/check-input.py evidence/keys.jsonl --mode keys --arch x86_64
       grep -q NEBULA_DAMAGED_DB_PRESERVED evidence/history.txt
       adb exec-out run-as dev.nebula.terminal.debug cat cache/match.png > evidence/match.png
       exit 0

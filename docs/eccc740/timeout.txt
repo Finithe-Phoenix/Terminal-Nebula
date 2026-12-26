@@ -1,0 +1,8 @@
+java.lang.IllegalStateException: Timeout waiting for reader blocked
+	at dev.nebula.terminal.CapacityProbe.waitFor(CapacityProbe.kt:40)
+	at dev.nebula.terminal.CapacityProbe.ready(CapacityProbe.kt:43)
+	at dev.nebula.terminal.CapacityProbe.inputPressure(CapacityProbe.kt:422)
+	at dev.nebula.terminal.CapacityProbe.history(CapacityProbe.kt:387)
+	at dev.nebula.terminal.CapacityProbe.run(CapacityProbe.kt:457)
+	at dev.nebula.terminal.InputProbe.onStart(InputProbe.kt:853)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2189)

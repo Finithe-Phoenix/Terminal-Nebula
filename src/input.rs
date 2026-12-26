@@ -3,7 +3,7 @@ use crate::doctor::{new_report, record};
 use nix::{
     errno::Errno,
     poll::{PollFd, PollFlags, poll},
-    sys::termios::{self, SetArg, Termios},
+    sys::termios::{self, SetArg, SpecialCharacterIndices, Termios},
     unistd::read,
 };
 use serde_json::json;
@@ -15,11 +15,45 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Android 10 can reject TCSETSF on an app-owned PTY. Switch with
+// TCSETS instead. VMIN=VTIME=0 makes draining pending bytes nonblocking.
+// Bound the work even if a writer keeps supplying new data.
+const ANDROID: bool = cfg!(target_os = "android");
+const APPLY: SetArg = if ANDROID {
+    SetArg::TCSANOW
+} else {
+    SetArg::TCSAFLUSH
+};
+
+fn discard_pending(fd: impl AsFd) {
+    let mut buf = [0; 4096];
+    for _ in 0..256 {
+        match read(&fd, &mut buf) {
+            Ok(0) => break,
+            Ok(_) | Err(Errno::EINTR) => {}
+            Err(_) => break,
+        }
+    }
+}
+
+fn raw_mode(old: &Termios, immediate: bool) -> Termios {
+    let mut raw = old.clone();
+    termios::cfmakeraw(&mut raw);
+    if immediate {
+        raw.control_chars[SpecialCharacterIndices::VMIN as usize] = 0;
+        raw.control_chars[SpecialCharacterIndices::VTIME as usize] = 0;
+    }
+    raw
+}
+
 struct Raw(Termios);
 impl Drop for Raw {
     fn drop(&mut self) {
         let _ = io::stdout().write_all(b"\x1b[?2004l\r\n");
-        let _ = termios::tcsetattr(io::stdin(), SetArg::TCSAFLUSH, &self.0);
+        if ANDROID {
+            discard_pending(io::stdin());
+        }
+        let _ = termios::tcsetattr(io::stdin(), APPLY, &self.0);
     }
 }
 
@@ -72,16 +106,18 @@ pub fn run(slot: u8, name: &OsString, keys: bool) -> io::Result<i32> {
         return Err(io::Error::other("se necesita una terminal interactiva"));
     }
     let old = termios::tcgetattr(&stdin)?;
-    let mut raw = old.clone();
-    termios::cfmakeraw(&mut raw);
+    let raw = raw_mode(&old, ANDROID);
     let mut file = Some(new_report(name)?);
     let mode = if keys { "keys" } else { "input" };
     record(
         &mut file,
         json!({"schema":1, "mode":mode, "slot":slot, "arch":env::consts::ARCH, "os":env::consts::OS}),
     )?;
-    termios::tcsetattr(&stdin, SetArg::TCSAFLUSH, &raw)?;
+    termios::tcsetattr(&stdin, APPLY, &raw)?;
     let guard = Raw(old);
+    if ANDROID {
+        discard_pending(&stdin);
+    }
     let mut out = io::stdout().lock();
     write!(out, "\x1b[?2004hPanel {slot} · Ctrl+C cancela\r\n")?;
     let text = format!("café{slot}");
@@ -143,4 +179,34 @@ pub fn run(slot: u8, name: &OsString, keys: bool) -> io::Result<i32> {
     record(&mut file, json!({"complete":true}))?;
     println!("Entrada OK · {slot}");
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nix::{pty::openpty, unistd::write};
+
+    #[test]
+    fn immediate_raw_mode_drains_queued_input_and_restores_terminal() {
+        let pair = openpty(None, None).unwrap();
+        let slave = &pair.slave;
+        let old = termios::tcgetattr(slave).unwrap();
+        termios::tcsetattr(slave, SetArg::TCSANOW, &raw_mode(&old, true)).unwrap();
+        let available = || {
+            let mut fd = [PollFd::new(slave.as_fd(), PollFlags::POLLIN)];
+            poll(&mut fd, 500u16).unwrap()
+        };
+        let mut buf = [0; 32];
+        assert_eq!(read(slave, &mut buf).unwrap(), 0);
+        write(&pair.master, b"queued text\r").unwrap();
+        assert_eq!(available(), 1);
+        discard_pending(slave);
+        assert_eq!(read(slave, &mut buf).unwrap(), 0);
+        write(&pair.master, b"\x1bOP").unwrap();
+        assert_eq!(available(), 1);
+        assert_eq!(read(slave, &mut buf).unwrap(), 3);
+        assert_eq!(&buf[..3], b"\x1bOP");
+        termios::tcsetattr(slave, SetArg::TCSANOW, &old).unwrap();
+        assert_eq!(termios::tcgetattr(slave).unwrap(), old);
+    }
 }
