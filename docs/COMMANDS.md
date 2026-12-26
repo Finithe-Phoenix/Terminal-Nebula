@@ -86,6 +86,10 @@ shells anidadas, el teclado y otras herramientas pueden usar sus propios
 historiales. En la CLI de Linux siguen vigentes las reglas de la shell elegida,
 incluidos `HISTFILE` y los archivos de configuración de Bash o Zsh.
 
+**Buscar en salida** recorre las filas de la terminal activa, incluso
+en pestañas normales con registro desactivado. No guarda consultas en
+el registro de órdenes. Consulta los [límites de la salida en memoria](EMULATION.md).
+
 La pestaña privada omite la recuperación de directorios, desactiva el selector
 de copia, oculta el contenido del terminal al árbol de accesibilidad y pide a
 Android proteger la ventana contra capturas. El registro también usa una

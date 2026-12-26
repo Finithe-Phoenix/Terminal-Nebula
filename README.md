@@ -7,7 +7,7 @@ Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 - **Android 10+** — [Nebula](docs/ANDROID.md) abre una shell nativa por pestaña en el directorio privado de la app. Usa el intérprete y las utilidades del sistema, sin root ni Termux.
 - **Linux** — La CLI `neb` ofrece una shell interactiva y guarda el estado de sesiones con nombre. Usa Rust estable (1.89 o posterior).
 
-[Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
+[Búsqueda en 100 000 líneas](docs/a072813/README.md) · [Prueba de 20 terminales en Android](docs/8779f2d/README.md) · [Mediciones de rendimiento](docs/PERFORMANCE.md) · [Resultados de dibujo en Android 15](docs/cc5950d/README.md)
 
 ## Probar en Android
 
@@ -37,6 +37,8 @@ Abre **⋮ → SSH y SFTP** para conectarte a un equipo de pruebas. [Comprueba l
 Prueba `echo $$`, elige **⋮ → Desconectar** y vuelve a abrir Nebula. Mientras el servicio siga vivo, cada pestaña conserva su PID, su directorio y la salida. **⋮ → Detener sesiones** cierra las shells. Tras una interrupción, **Restaurar** abre shells nuevas en las carpetas guardadas. [Recuperación y migración a SQLite](docs/RECOVERY.md).
 
 Puedes mantener hasta 20 pestañas. Con **Ctrl + Mayús + K** o **Paneles → Buscar pestaña** escribe un nombre o número como `#7`. Android puede limitar los procesos y la memoria disponibles.
+
+Para revisar una compilación larga, busca el mensaje de error con **Ctrl + Mayús + G** o **⋮ → Buscar en salida**. La pestaña local conserva hasta 100 000 filas en memoria. La cantidad depende del tamaño del texto. [Uso y límites](docs/EMULATION.md).
 
 Abre **Paneles** (◫) y elige **Cuadrícula 2 × 2** para ver cuatro shells. Cada una tiene su propio PID y tamaño. Toca un panel o usa **Ctrl + Mayús + 1** a **4** para cambiar el destino del teclado. [Guía de paneles](docs/PANELS.md).
 

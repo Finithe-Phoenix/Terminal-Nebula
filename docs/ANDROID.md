@@ -114,7 +114,16 @@ pues las sesiones vivas Android las gestiona el servicio de la aplicación.
   el nombre o el número de sesión. Consulta los [límites de los paneles](PANELS.md).
 - La barra inferior se desplaza lateralmente. Incluye Escape, Tab, Ctrl+C,
   Ctrl+D, flechas y pegado. Las flechas arriba y abajo recorren comandos si la
-  shell lo permite. Desliza sobre el terminal para ver hasta 2 000 líneas.
+  shell lo permite. Desliza para ver la salida anterior.
+- Para encontrar el primer error de una compilación, abre **⋮ → Buscar en salida**
+  o pulsa **Ctrl + Mayús + G**. Escribe el texto tal como aparece, incluidas
+  las mayúsculas. **Anterior** empieza por la fila más reciente y **Siguiente**
+  por la más antigua. Vuelve a abrir el diálogo con el resultado resaltado
+  para continuar desde esa fila. Al llegar al extremo se vuelve al otro.
+- Toca la barra de estado para volver al final sin escribir en la shell.
+  Al teclear en la terminal también vuelves al final y la shell recibe
+  las teclas. La búsqueda está disponible en pestañas locales activas,
+  salvo las privadas. Consulta los [límites de memoria](EMULATION.md).
 - Mantén pulsada la pantalla para seleccionar texto visible. Usa el menú **⋮**
   para pegar, cerrar una pestaña o abrir el diagnóstico. Revisa el contenido
   antes de pegar, especialmente si contiene varias líneas.

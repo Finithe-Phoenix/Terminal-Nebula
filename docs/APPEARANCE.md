@@ -39,6 +39,7 @@ si la shell lo admite. **Pegar** pide confirmación.
 | Volver a 14 sp | Ctrl + 0 |
 | Nueva pestaña | Ctrl + Mayús + T |
 | Buscar pestaña por número o nombre | Ctrl + Mayús + K |
+| Buscar en la salida de la pestaña local | Ctrl + Mayús + G |
 | Pestaña siguiente o anterior | Ctrl + Tab o Ctrl + Mayús + Tab |
 | Seleccionar salida visible | Pulsación prolongada, botón derecho o Ctrl + Mayús + C |
 | Pegar | Ctrl + Mayús + V |

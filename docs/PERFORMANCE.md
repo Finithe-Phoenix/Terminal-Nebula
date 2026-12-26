@@ -59,6 +59,35 @@ y recuperación en dos emuladores y mediciones de memoria. En Linux el
 programa de prueba lanza veinte ráfagas de 20 000 líneas, comprueba el
 desplazamiento y confirma que cada PTY conserva su variable al volver.
 
+## Coste del historial largo
+
+Se ejecutó `bash tests/perf-host.sh` alternando tres veces la revisión
+[9dfccc1](https://github.com/Finithe-Phoenix/Terminal-Nebula/commit/9dfccc1)
+y la revisión [a072813](https://github.com/Finithe-Phoenix/Terminal-Nebula/commit/a072813).
+Ambas corrieron en el mismo entorno compartido Linux x86_64 con AMD EPYC
+9V74, Rust 1.101.0, OpenJDK 21.0.13 y una cuadrícula de 48 × 140.
+Se agruparon las muestras individuales de las tres rondas de cada versión.
+
+| Tiempo en ms | n por revisión | Mediana antes | Mediana ahora | p95 antes | p95 ahora |
+|---|---:|---:|---:|---:|---:|
+| Shell a primer prompt | 90 | 2,002 | 2,063 | 2,794 | 2,588 |
+| Tecla a eco decodificado | 120 | 0,195 | 0,206 | 0,279 | 0,428 |
+| 100 000 líneas a prompt | 90 | 88,213 | 99,254 | 103,262 | 112,721 |
+| Buscar una marca cercana al inicio y decodificar el cuadro | 90 en el piloto | — | 1,029 | — | 1,235 |
+
+Muestras originales de la [primera](a072813/before-1.txt), [segunda](a072813/before-2.txt)
+y [tercera](a072813/before-3.txt) ejecución de referencia. Con el historial
+nuevo se guardaron también la [primera](a072813/after-1.txt),
+[segunda](a072813/after-2.txt) y [tercera](a072813/after-3.txt) ejecución.
+
+La prueba de desplazamiento pasó de 2 000 a 100 000 filas. El tiempo
+mediano de la ráfaga creció un 12,5 %. La mayor variación del eco se dio
+en la primera ronda del piloto. En el ejercicio separado con 20 PTY
+y 20 000 líneas en cada una, la mediana del PSS de la JVM con carga
+pasó de 236 494 a 239 070 KiB. Es el proceso completo con sus asignaciones
+previas. Estos datos no aíslan el coste del archivo de texto en memoria
+ni determinan la latencia percibida en Android.
+
 ## Lo que falta para cerrar H18
 
 Medir en una APK de rendimiento sin depurador. Registrar el tiempo desde
@@ -68,7 +97,7 @@ distintos por sesión. Comparar antes y después del cambio en el dibujo,
 con la misma resolución, frecuencia de refresco y contenido.
 
 Aplicar los [presupuestos de rendimiento](../ROADMAP.md) y el
-[protocolo físico](PRUEBA-ARM64.md). Probar desplazamiento, búsqueda
+[protocolo físico](PRUEBA-ARM64.md). Probar en ARM64 desplazamiento, búsqueda
 y reconexión con 100 000 líneas conservadas y medir por separado
 20 sesiones bajo presión de memoria. Registrar PSS, CPU, consumo,
 temperatura y cuadros perdidos. H18 sigue abierto.
