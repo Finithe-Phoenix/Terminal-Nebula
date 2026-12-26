@@ -1,0 +1,145 @@
+package dev.nebula.terminal;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+// A Linux-only JNI baseline, without Android UI or Android command tracking.
+public final class HostBench {
+    private final NativeBridge bridge = new NativeBridge();
+    private static final int ROWS = 48, COLS = 140;
+    private static final byte[] EMPTY = new byte[0];
+    private int offset;
+    private long bytes;
+    private int frames;
+
+    private String decode(byte[] frame) {
+        frames++;
+        bytes += frame.length;
+        var data = ByteBuffer.wrap(frame);
+        if (data.getInt() != -1) throw new AssertionError("Shell terminated");
+        data.position(9);
+        offset = Short.toUnsignedInt(data.getShort());
+        var out = new StringBuilder();
+        while (data.hasRemaining()) {
+            int row = Short.toUnsignedInt(data.getShort());
+            data.position(data.position()+13);
+            int length = Short.toUnsignedInt(data.getShort());
+            out.append(row).append(':').append(new String(frame, data.position(), length, StandardCharsets.UTF_8)).append('\n');
+            data.position(data.position()+length);
+        }
+        return out.toString();
+    }
+
+    private String expect(String keys, String expected) {
+        byte[] pending = keys.getBytes(StandardCharsets.UTF_8);
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < until) {
+            var data = bridge.step(pending, ROWS, COLS, 0, -1);
+            pending = EMPTY;
+            if (data == null) continue;
+            String screen = decode(data);
+            if (screen.contains(expected)) return screen;
+        }
+        throw new AssertionError("Missing " + expected);
+    }
+
+    private void start(String dir) {
+        bridge.open(dir, "", dir, ROWS, COLS, 0);
+        expect("", "nebula $ ");
+    }
+
+    private static void report(String name, long[] ns) {
+        long[] sorted = ns.clone();
+        Arrays.sort(sorted);
+        System.out.printf(Locale.ROOT, "%s n=%d median_ms=%.4f p95_ms=%.4f%n", name, ns.length,
+            (sorted[(ns.length-1)/2] + sorted[ns.length/2])/2e6,
+            sorted[(int)Math.ceil(ns.length*0.95)-1]/1e6);
+        System.out.println(name + "_ns=" + Arrays.toString(ns));
+    }
+
+    private static void simultaneous(String dir) throws Exception {
+        final int count = 20;
+        var pool = Executors.newFixedThreadPool(count);
+        var barrier = new CyclicBarrier(count, () -> {
+            if (ProcessHandle.current().children().count() != count) throw new AssertionError("Expected 20 PTYs");
+        });
+        try {
+            var tasks = new ArrayList<Future<Void>>();
+            for (int i = 0; i < count; i++) {
+                final int tab = i;
+                tasks.add(pool.submit(() -> {
+                    var shell = new HostBench();
+                    try {
+                        shell.start(dir);
+                        shell.expect("TAB=" + tab + "; echo ready-$TAB-ok\r","ready-"+tab+"-ok");
+                        barrier.await(15, TimeUnit.SECONDS);
+                        shell.expect("echo resumed-$TAB-ok\r","resumed-"+tab+"-ok");
+                    } finally {
+                        shell.bridge.close();
+                    }
+                    return null;
+                }));
+            }
+            for (var task : tasks) task.get(60, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(20, TimeUnit.SECONDS);
+        }
+        if (ProcessHandle.current().children().findAny().isPresent()) throw new AssertionError("Remaining children");
+        System.out.println("concurrent_shells=20 independent_variables=20 remaining_children=0");
+    }
+
+    private void benchmark(String dir) {
+        long[] launch = new long[30], echo = new long[40], burst = new long[30];
+        for (int i = -5; i < launch.length; i++) {
+            try {
+                long t = System.nanoTime();
+                start(dir);
+                if (i >= 0) launch[i] = System.nanoTime() - t;
+            } finally { bridge.close(); }
+        }
+        report("open_to_prompt", launch);
+        try {
+            start(dir);
+            expect("seq 1 80\r", ":80\n47:nebula $ ");
+            String line = "nebula $ ";
+            for (int i = -5; i < echo.length; i++) {
+                line += "x";
+                long t = System.nanoTime();
+                expect("x", line);
+                if (i >= 0) echo[i] = System.nanoTime() - t;
+            }
+            report("key_to_decoded_echo", echo);
+            expect("\025echo ready-$$\r", "46:ready-");
+            // The command line itself cannot match the marker expanded by the shell.
+            for (int i = -2; i < burst.length; i++) {
+                String end = "46:ok-" + i + "-done\n47:nebula $ ";
+                long t = System.nanoTime();
+                String result = expect("n=" + i + "; seq 1 100000; echo ok-$n-done\r", end);
+                if (i >= 0) burst[i] = System.nanoTime() - t;
+                if (!result.contains("45:100000\n46:ok-")) throw new AssertionError("Missing last line");
+            }
+            report("seq_100000_to_prompt", burst);
+            // 46 visible numbers, then the completion marker and the prompt.
+            var history = bridge.step(EMPTY, ROWS, COLS, 100000, -1);
+            if (history == null) throw new AssertionError("Missing scrollback frame");
+            String top = decode(history);
+            if (offset < 2000 || !top.startsWith("0:"+(100000-45-offset)+"\n")) throw new AssertionError("Bad scroll offset "+offset);
+            System.out.printf("retained_scrollback=%d first_row=%s frames_including_warmup=%d frame_bytes_including_warmup=%d%n", offset, top.lines().findFirst().orElseThrow(), frames, bytes);
+        } finally { bridge.close(); }
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.loadLibrary("neb_core");
+        System.out.printf("JVM=%s OS=%s arch=%s grid=%dx%d%n", System.getProperty("java.version"),
+            System.getProperty("os.name"), System.getProperty("os.arch"), ROWS, COLS);
+        Path temp = Files.createTempDirectory("nebula-perf");
+        try {
+            new HostBench().benchmark(temp.toString());
+            simultaneous(temp.toString());
+        } finally { Files.delete(temp); }
+    }
+}

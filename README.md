@@ -140,6 +140,7 @@ timeout 65s python3 tests/workspace.py
 python3 tests/interactive.py  # Linux, Python 3.11+
 timeout 60s python3 tests/live.py  # Linux, sockets Unix
 bash tests/jni.sh            # JDK 17 o 21, Vim (vi), seq
+bash tests/perf-host.sh      # Linux, JDK 17 o 21, seq, timeout
 rustup target add aarch64-linux-android
 # Con el NDK instalado, SQLite también necesita el compilador C de Android.
 tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"

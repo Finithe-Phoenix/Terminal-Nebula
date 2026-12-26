@@ -26,6 +26,8 @@ jobs:
       - run: timeout 60s python3 tests/live.py
       - run: timeout 65s python3 tests/workspace.py
       - run: bash tests/jni.sh
+      - name: Medir el núcleo JNI con 100 000 líneas y probar 20 shells en Linux
+        run: bash tests/perf-host.sh
       - name: Compilar CLI para Android 10+ ARM64
         run: |
           rustup target add aarch64-linux-android

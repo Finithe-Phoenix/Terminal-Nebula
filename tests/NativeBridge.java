@@ -6,13 +6,13 @@ import java.util.UUID;
 public class NativeBridge {
     private native String probe(String dir, String token);
 
-    private native void open(String dir, String libraries, String cwd, int rows, int cols, int mode);
+    native void open(String dir, String libraries, String cwd, int rows, int cols, int mode);
     private void open(String dir, String libraries, String cwd, int rows, int cols) {
         open(dir, libraries, cwd, rows, cols, 0);
     }
     private native String directory();
-    private native byte[] step(byte[] keys, int rows, int cols, int scroll, int wake);
-    private native void close();
+    native byte[] step(byte[] keys, int rows, int cols, int scroll, int wake);
+    native void close();
 
     private int expect(String keys, String expected) {
         return expect(keys, expected, 32, 110);
