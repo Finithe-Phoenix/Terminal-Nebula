@@ -92,3 +92,19 @@ distribución y conserva la instalación y la copia externa. Una corrección
 debe reconocer el esquema instalado y usar la misma identidad con un
 código de versión superior. Revisa las licencias, cambios, limitaciones
 y resultados antes de autorizar por separado cualquier publicación.
+
+## Avisos incluidos en la APK
+
+Desde 0.4.18 la compilación genera el inventario de dependencias de Rust
+para las dos arquitecturas Android. La verificación de cada APK compara
+el contenido empaquetado con el inventario generado desde la misma revisión.
+Para una comprobación local, desde la raíz del repositorio ejecuta
+
+~~~sh
+python3 tests/notices.py
+python3 android/notices.py --verify app-debug.apk app-release-unsigned.apk
+~~~
+
+Se necesita Cargo y acceso a las fuentes fijadas por Cargo.lock. El script
+también puede comprobar una sola APK. Consulta los [criterios de inclusión y
+procedencia](../android/licenses/README.md) antes de actualizar dependencias.

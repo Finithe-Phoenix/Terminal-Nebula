@@ -1,0 +1,9 @@
+Doctor OK: 4 concurrent clients, isolated tasks, private mode, interruption and report validation
+Input OK: 4 PTYs, UTF-8, Tab, left, Ctrl+A, bracketed paste, resize, cancellation, privacy and termios
+SQLite OK: migration, ten concurrent writers, 500 tasks, 170 reads, private file
+PTY OK: cwd, tty, resize, Ctrl+C/D, exit code, termination, restore
+Editor OK: PTY, UTF-8, arrow keys, save, conflict, discard, symlink, size, permissions and termios
+Offline handoff OK: same HEAD, fsck clean, four portable panes, Unicode, Python, duplicate rejected
+Live shell reattached 100 times, same PID and state
+Recovery OK: stale endpoint, permissions, protocol, collision, final output and exit status
+Workspaces OK: TOML round trip, invalid imports, 4 PTYs, distinct cwd, profiles, one-shot consent, changed bytes and no replay

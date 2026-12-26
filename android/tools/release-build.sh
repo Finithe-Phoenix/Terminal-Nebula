@@ -16,6 +16,7 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-
 android/build-native.sh
 (cd android && ./gradlew --no-build-cache :app:packageRelease)
 out=android/app/build/outputs/apk/release
+python3 android/notices.py --verify "$out/app-release-unsigned.apk"
 python3 android/tools/verify-apk.py "$out/app-release-unsigned.apk"
 (
     cd "$out"

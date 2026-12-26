@@ -1,0 +1,3 @@
+Live shell reattached 100 times, same PID and state
+Live input OK: 4 shells, 40 probes reattached mid-command, paste mode, resized PTYs and original PIDs
+Recovery OK: stale endpoint, permissions, protocol, collision, final output and exit status

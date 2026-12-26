@@ -24,6 +24,7 @@ jobs:
       - run: python3 tests/latency.py
       - run: python3 tests/update.py
       - run: python3 tests/release.py
+      - run: python3 tests/notices.py
       - run: python3 tests/doctor.py
       - run: python3 tests/input.py
       - run: python3 tests/parallel_tasks.py
@@ -74,6 +75,7 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleBenchmark
           ./gradlew -PmeasureInput=true :app:assembleBenchmarkAndroidTest
+          python3 notices.py --verify app/build/outputs/apk/{debug/app-debug,benchmark/app-benchmark}.apk
           (
             cd app/build/outputs/apk/benchmark
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-benchmark.apk

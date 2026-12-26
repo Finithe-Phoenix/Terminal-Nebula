@@ -1,0 +1,12 @@
+{
+  "release_unsigned_sha256": "ceea5721336ff5e83579b5e418099ce636f8ecd906408cf1f6738e5143eabc0f",
+  "pilot_322f564_sha256": "b8002814170d286cbd084d1db4cde30d8e250f2eb6700145b78e4f776f74c259",
+  "native_count": 102,
+  "asset_count": 540,
+  "native_or_asset_differences": [
+    "lib/arm64-v8a/libneb_cli.so",
+    "lib/arm64-v8a/libneb_core.so",
+    "lib/x86_64/libneb_cli.so",
+    "lib/x86_64/libneb_core.so"
+  ]
+}
