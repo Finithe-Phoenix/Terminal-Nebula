@@ -21,6 +21,7 @@ jobs:
       - run: cargo build --locked --release
       - run: python3 tests/device_metrics.py
       - run: python3 tests/idle.py
+      - run: python3 tests/journey.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
       - run: python3 tests/update.py
@@ -322,6 +323,9 @@ jobs:
             job: android-tablet
             evidence: emulator-tablet
           - api: 35
+            job: android-journey
+            evidence: emulator-journey
+          - api: 35
             job: android-capacity
             evidence: emulator-capacity
           - api: 29
@@ -402,6 +406,7 @@ jobs:
         run: sudo chown "$USER" /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
+          NEBULA_JOURNEY: ${{ matrix.job == 'android-journey' }}
           NEBULA_UPGRADE: ${{ startsWith(matrix.job, 'android-upgrade') }}
           NEBULA_BACKUP: ${{ matrix.job == 'android-backup' }}
           NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}

@@ -1,0 +1,188 @@
+{
+  "protocol": "emulator-idle-v1",
+  "commit": "f2a92ef90dca3ba180a9248ad5deea12eefef7be",
+  "api": 29,
+  "abi": "x86_64",
+  "apk_sha256": "4aa7132c03813ca45ed6b6afb416f5d8cbfcc798e97aa5ddadf049cae1bc2d47",
+  "ticks_per_second": 100,
+  "samples": [
+    {
+      "app_start": 1939,
+      "app_ticks": 52,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 28321,
+      "elapsed_ms": 0
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 54,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 27315,
+      "elapsed_ms": 30020
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 56,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 29687,
+      "elapsed_ms": 60010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 58,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 29773,
+      "elapsed_ms": 90010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 60,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30050,
+      "elapsed_ms": 120010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 62,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30050,
+      "elapsed_ms": 150010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 63,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30098,
+      "elapsed_ms": 180010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 65,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30104,
+      "elapsed_ms": 210010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 67,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30108,
+      "elapsed_ms": 240010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 69,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 30112,
+      "elapsed_ms": 270010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 70,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31387,
+      "elapsed_ms": 300020
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 72,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31391,
+      "elapsed_ms": 330010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 74,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31399,
+      "elapsed_ms": 360010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 76,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31513,
+      "elapsed_ms": 390020
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 77,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31507,
+      "elapsed_ms": 420010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 78,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31547,
+      "elapsed_ms": 450010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 81,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31611,
+      "elapsed_ms": 480020
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 82,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31611,
+      "elapsed_ms": 510010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 84,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31615,
+      "elapsed_ms": 540020
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 85,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31615,
+      "elapsed_ms": 570010
+    },
+    {
+      "app_start": 1939,
+      "app_ticks": 87,
+      "shell_start": 1999,
+      "shell_ticks": 0,
+      "pss_kib": 31610,
+      "elapsed_ms": 600010
+    }
+  ],
+  "summary": {
+    "seconds": 600.01,
+    "samples": 21,
+    "app_peak_pss_kib": 31615,
+    "app_last_pss_kib": 31610,
+    "app_cpu_percent": 0.0583,
+    "shell_cpu_percent": 0.0,
+    "app_below_budget": true
+  },
+  "resumed": true
+}

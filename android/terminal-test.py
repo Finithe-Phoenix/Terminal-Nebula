@@ -96,7 +96,7 @@ def restore():
 
 
 def reboot_emulator():
-    # Only the dedicated ephemeral API 29 Actions runner may be rebooted.
+    # Only a dedicated ephemeral Actions runner may be rebooted.
     assert os.getenv("GITHUB_ACTIONS") == "true"
     assert adb("shell", "getprop ro.kernel.qemu").strip() == b"1"
     before = adb("shell", "cat /proc/sys/kernel/random/boot_id").strip()
@@ -534,6 +534,10 @@ def check_team(destination):
 
 
 wait_for_terminal_focus()
+if "--journey" in sys.argv:
+    import journey
+    journey.run(sys.modules[__name__])
+    sys.exit()
 if "--idle" in sys.argv:
     import json
     import runpy

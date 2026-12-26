@@ -1,0 +1,5 @@
+Linux aarch64
+rustc 1.101.0 (4fe83d837 2026-12-22)
+e58f47df52517199d8d2002ee6c866bff4474fb6
+f2a92ef90dca3ba180a9248ad5deea12eefef7be
+sha2=yes

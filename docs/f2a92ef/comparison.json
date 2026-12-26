@@ -1,0 +1,17 @@
+{
+  "rounds": 17,
+  "resamples": 10000,
+  "seed": 240,
+  "comparison": "square minus rounded, saved cold",
+  "faster_rounds": 17,
+  "median_delta_ms": -70.124,
+  "p95_delta_ms": -84.786,
+  "median_interval_ms": [
+    -111.092,
+    -40.705
+  ],
+  "p95_interval_ms": [
+    -234.44,
+    -19.382
+  ]
+}

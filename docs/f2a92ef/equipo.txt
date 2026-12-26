@@ -1,0 +1,2 @@
+Task JSON OK: private mode, byte paths, failed exit, 1024 tasks, stalled pipe, no partial output and cross-shell project
+SQLite OK: migration, ten concurrent writers, 500 tasks, 170 reads, private file

@@ -264,6 +264,13 @@ se omiten percentiles de cualquier fase con menos de 30 datos válidos.
 Una notificación perdida sigue invalidando el ensayo. Ninguna muestra
 se sustituye por otra ni se combina con un intento previo.
 
+En [0.4.24](f2a92ef/README.md) se identificaron 134 de los 136 primeros
+cuadros en frío y se midieron las 272 aperturas hasta la primera orden.
+Con teclas rectas y datos guardados, el p95 en frío bajó de 682 a 597 ms.
+Sin datos subió de 649 a 790 ms y al volver a la sesión guardada pasó
+de 105 a 123 ms. Se mantiene el diseño redondeado. El resultado se limita
+al emulador x86_64.
+
 La medida principal es el p95 hasta poder escribir en frío con datos
 previos. Se revisan también las otras tres condiciones, el foco y las
 fases de dibujo. Una mejora en una fase aislada es insuficiente para
