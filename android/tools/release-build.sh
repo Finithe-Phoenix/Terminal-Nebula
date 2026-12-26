@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run in a clean checkout. No signing configuration or owner key required.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+export RUSTUP_TOOLCHAIN=1.101.0
+if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
+    sdkmanager --install "ndk;27.3.13750724"
+fi
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+android/build-native.sh
+(cd android && ./gradlew --no-build-cache :app:packageRelease)
+out=android/app/build/outputs/apk/release
+python3 android/tools/verify-apk.py "$out/app-release-unsigned.apk"
+(
+    cd "$out"
+    sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256
+    {
+        git rev-parse HEAD
+        rustc -V
+        cargo -V
+        java -version 2>&1
+        python3 -V
+        grep Pkg.Revision "$ANDROID_NDK_HOME/source.properties"
+        grep Pkg.Revision "$ANDROID_HOME/build-tools/35.0.0/source.properties"
+        grep Pkg.Revision "$ANDROID_HOME/platforms/android-35/source.properties"
+    } > toolchain.txt
+)

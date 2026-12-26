@@ -1,0 +1,14 @@
+CLI SHA256 a60cbca08c35a1e28a9f7131c6560d6e9c15eaea99fcbb622c6cc2f70cd7af8d
+0.32s round=1 sessions=4 original_pids=4 reattached=4
+60.42s round=2 sessions=4 original_pids=4 reattached=4
+120.52s round=3 sessions=4 original_pids=4 reattached=4
+180.43s round=4 sessions=4 original_pids=4 reattached=4
+240.54s round=5 sessions=4 original_pids=4 reattached=4
+300.39s round=6 sessions=4 original_pids=4 reattached=4
+360.54s round=7 sessions=4 original_pids=4 reattached=4
+420.39s round=8 sessions=4 original_pids=4 reattached=4
+480.50s round=9 sessions=4 original_pids=4 reattached=4
+540.38s round=10 sessions=4 original_pids=4 reattached=4
+600.50s round=11 sessions=4 original_pids=4 reattached=4
+Intentional interruption after ten minutes. All four original shells and variables recovered.
+Managers reaped and live sockets removed.

@@ -1,0 +1,4 @@
+{"arch":"x86_64","mode":"8h","os":"linux","rounds":481,"schema":1}
+{"ms":49,"round":1,"start_ms":0}
+{"ms":61,"round":2,"start_ms":60000}
+{"ms":76,"round":3,"start_ms":120000}
