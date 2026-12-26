@@ -17,7 +17,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo test --locked --features apk-tools
       - run: cargo clippy --locked --lib --tests --features backup -- -D warnings
-      - run: cargo test --locked --release --lib --features backup backup::
+      - run: cargo test --locked --release --lib --features backup backup
       - run: cargo build --locked --release
       - run: python3 tests/parallel_tasks.py
       - run: python3 tests/interactive.py
@@ -141,7 +141,7 @@ jobs:
         if: matrix.job == 'android-backup'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
-          NEBULA_BACKUP: true
+          NEBULA_BACKUP: "true"
         with:
           avd-name: restore29
           api-level: 29
