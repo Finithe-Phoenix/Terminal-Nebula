@@ -25,8 +25,7 @@ public final class LaunchDriver extends Activity {
                 .setClassName("dev.nebula.terminal.benchmark", "dev.nebula.terminal.MainActivity")
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("sample", sample)
-                .putExtra("early", getIntent().getBooleanExtra("early", false));
+                .putExtra("sample", sample);
             long start = SystemClock.elapsedRealtimeNanos();
             startActivity(open);
             Log.i("NebLaunch", "start " + sample + " " + start);

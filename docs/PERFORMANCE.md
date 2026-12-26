@@ -187,12 +187,38 @@ en la cola. Se comparan los mismos modos en la variante de medición.
 
 El [ensayo](../android/tools/startup.py) necesita un emulador desechable de
 CI. Desactiva Wi-Fi y datos móviles y rechaza una instalación de prueba
-preexistente. Cada pareja empieza con el paquete de medición sin datos y
+preexistente. Hasta 0.4.21 cada pareja empieza con el paquete de medición sin datos y
 sin proceso. No se vacía la caché de archivos del sistema. La segunda
 apertura requiere que Android haya detenido la actividad, manteniendo la
 misma instancia, el proceso de Nebula y la shell del servicio. Se recogen
 30 parejas de cada modalidad en bloques de cuatro. En cada bloque la
 referencia ocupa la primera y la última posición. Se conservan todas las muestras, incluida la primera.
+
+En 0.4.22 el protocolo `first-frame-v1` abre la base al crear el servicio.
+Se retira la apertura anticipada tras las [pruebas de 0.4.21](3431c84/README.md).
+Cada uno de los 30 bloques de cuatro aperturas sigue el mismo orden.
+
+1. Se borran los datos de la APK de medición y se comprueba que la lista
+   de pestañas esté vacía. Tras el cronometraje se crea un archivo en HOME.
+2. Se vuelve a la misma shell, se verifica su variable y se ejecuta `exit 17`.
+3. Después del cierre se detiene el proceso de la app sin borrar sus datos.
+   La nueva instancia debe leer una sola pestaña con resultado 17.
+   Se exigen PID nuevos para la app y la shell. Se lee el archivo anterior.
+4. Se vuelve a la segunda shell y se comprueban PID y variable.
+
+La segunda apertura en frío siempre se beneficia de cualquier caché que
+haya dejado la primera. También cambian las tareas de inicialización y
+el estado de SQLite. La comparación describe esos dos escenarios completos.
+No permite atribuir la diferencia a una sola causa.
+
+Solo la APK de medición observa el primer dibujo en frío. `draw_to_loop`
+va de `onDraw` al siguiente mensaje insertado al frente de la cola
+principal. `draw_cpu` cuenta CPU del hilo principal en ese intervalo.
+`draw_to_commit` termina al recibir el aviso de entrega del primer cuadro.
+`overlap` mide la intersección de `draw_to_loop` y `loaded_to_delivery`.
+`overlap_percent` divide la suma de esas intersecciones por la suma de las
+esperas de entrega. El tiempo de pared incluye bloqueos y desalojo del
+hilo. Un solapamiento alto por sí solo no identifica trabajo de GPU.
 
 El reloj monotónico del dispositivo marca el instante anterior a
 `startActivity` en un proceso externo. El valor final procede de
@@ -207,7 +233,7 @@ El artefacto `emulator-startup` contiene `startup.json`. Las marcas de
 tiempo están en nanosegundos. El resumen usa milisegundos. Un cambio
 de identidad, una muestra ausente o un error de foco invalida la serie.
 El campo `allocated` indica el número real de vistas en el primer cuadro
-utilizable. En 0.4.20 siempre vale uno. Cada bloque usa el orden servicio, anticipada,
+utilizable. Desde 0.4.20 siempre vale uno. En 0.4.20 y 0.4.21 cada bloque usa el orden servicio, anticipada,
 anticipada, servicio. En frío, `database_open` mide el tiempo que tarda
 SQLite en abrir la base y `service_wait` el tiempo desde la creación del
 servicio hasta la entrega del resultado en el hilo principal, incluida

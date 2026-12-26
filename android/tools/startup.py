@@ -101,13 +101,92 @@ def layout_timing(sample, start, ready, layout):
     return row
 
 
-def launch(sample, early):
-    adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample),
-        "--ez", "early", str(early).lower())
+def cycle_timing(sample, start, ready, layout, draw):
+    row = panel_timing(sample, start, ready, single=True)
+    row["saved"] = sample % 4 >= 2
+    if row["hot"]:
+        if layout is not None or draw is not None:
+            raise ValueError("Unexpected cold data during reattachment")
+        return row
+    mode, *times = layout
+    service, opening, opened, loaded, delivered = map(int, times)
+    begin, returned, cpu, first_commit = map(int, draw)
+    if mode != ("saved" if row["saved"] else "empty"):
+        raise ValueError("Persisted shell exit or empty layout missing")
+    if not row["created_ns"] <= service <= opening <= opened <= loaded <= delivered <= row["seen_ns"]:
+        raise ValueError("Invalid service, database or delivery time")
+    if not (row["first_pass_ns"] <= begin <= returned and begin <= first_commit
+            and 0 <= cpu <= returned - begin + 1_000_000):
+        raise ValueError("Invalid first draw or UI CPU time")
+    row.update(service_ns=service, opening_ns=opening, opened_ns=opened, loaded_ns=loaded,
+               delivered_ns=delivered, draw_ns=begin, returned_ns=returned, draw_cpu_ns=cpu,
+               first_commit_ns=first_commit)
+    return row
+
+
+def overlap(row):
+    return max(0, min(row["returned_ns"], row["delivered_ns"]) - max(row["draw_ns"], row["loaded_ns"]))
+
+
+def cycle_summary(rows):
+    if len(rows) != PAIRS * 2:
+        raise ValueError("Incomplete cold launch blocks")
+    required = set("sample app_pid shell_pid hot saved allocated start_ns created_ns started_ns resumed_ns first_pass_ns seen_ns focus_ns prompt_ns commit_ns elapsed_ns".split())
+    cold = set("service_ns opening_ns opened_ns loaded_ns delivered_ns draw_ns returned_ns draw_cpu_ns first_commit_ns".split())
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict) or set(r) != (required if i % 2 else required | cold):
+            raise ValueError("Unexpected or missing lifecycle fields")
+        if any(type(v) is not (bool if k in ("hot", "saved") else int) for k, v in r.items()):
+            raise ValueError("Invalid lifecycle data type")
+        ready = [r["app_pid"], str(r["hot"]).lower(), r["allocated"],
+                 *(r[k+"_ns"] for k in ("created", "started", "resumed", "first_pass", "seen", "focus", "prompt", "commit"))]
+        layout = draw = None
+        if i % 2 == 0:
+            layout = ["saved" if r["saved"] else "empty", *(r[k+"_ns"] for k in (
+                "service", "opening", "opened", "loaded", "delivered"))]
+            draw = [r[k+"_ns"] for k in ("draw", "returned", "draw_cpu", "first_commit")]
+        expected = cycle_timing(i, r["start_ns"], ready, layout, draw)
+        if r["shell_pid"] <= 0 or r != dict(expected, shell_pid=r["shell_pid"]):
+            raise ValueError("Inconsistent launch record")
+        if i and r["start_ns"] <= rows[i-1]["commit_ns"]:
+            raise ValueError("Overlapping launches")
+        if i % 2:
+            if any(r[k] != rows[i-1][k] for k in ("created_ns", "app_pid", "shell_pid", "saved")):
+                raise ValueError("Reattachment lost the activity, process or shell")
+        elif i % 4 == 2 and any(r[k] == rows[i-2][k] for k in ("app_pid", "shell_pid")):
+            raise ValueError("The second cold launch must use new app and shell processes")
+    output = {}
+    for saved in (False, True):
+        for hot in (False, True):
+            cell = [r for r in rows if r["hot"] == hot and r["saved"] == saved]
+            name = ("saved" if saved else "empty") + ("_hot" if hot else "_cold")
+            data = distribution(r["elapsed_ns"] for r in cell)
+            for stage in ("first_pass", "seen", "focus", "prompt"):
+                data[stage] = distribution(r[stage+"_ns"] - r["start_ns"] for r in cell)
+            if not hot:
+                for label, first, last in [
+                    ("database_open", "opening", "opened"), ("service_to_loaded", "service", "loaded"),
+                    ("loaded_to_delivery", "loaded", "delivered"), ("draw_to_loop", "draw", "returned"),
+                    ("draw_to_commit", "draw", "first_commit"), ("first_commit", "start", "first_commit")]:
+                    data[label] = distribution(r[last+"_ns"] - r[first+"_ns"] for r in cell)
+                data["draw_cpu"] = distribution(r["draw_cpu_ns"] for r in cell)
+                data["overlap"] = distribution(overlap(r) for r in cell)
+                data["overlapping_samples"] = sum(overlap(r) > 0 for r in cell)
+                wait = sum(r["delivered_ns"] - r["loaded_ns"] for r in cell)
+                data["overlap_percent"] = round(100 * sum(map(overlap, cell)) / wait, 2) if wait else None
+            output[name] = data
+    return output
+
+
+def launch(sample):
+    adb("shell", "am", "start", "-n", DRIVER, "--ei", "sample", str(sample))
     start = log(rf"^start {sample} (\d+)$")
     ready = log(rf"^ready {sample} (\d+) (true|false) ([14])" + r" (\d+)" * 8 + "$")
-    layout = None if sample % 2 else log(rf"^layout {sample} (true|false)" + r" (\d+)" * 5 + "$")
-    row = layout_timing(sample, start, ready, layout)
+    layout = draw = None
+    if sample % 2 == 0:
+        layout = log(rf"^layout {sample} (empty|saved|unexpected)" + r" (\d+)" * 5 + "$")
+        draw = [*log(rf"^draw {sample} (\d+) (\d+) (\d+)$"), log(rf"^first {sample} (\d+)$")]
+    row = cycle_timing(sample, start, ready, layout, draw)
     # Validate actual keyboard routing, shell execution and state after the timer.
     # The app never receives a command in its launch Intent.
     focus = adb("shell", "dumpsys", "window", "windows")
@@ -117,10 +196,27 @@ def launch(sample, early):
         if not any(PACKAGE + "/dev.nebula.terminal.MainActivity" in line and "mCurrentFocus=" in line
                    for line in focus.splitlines()):
             raise RuntimeError("Terminal window lost focus")
-    command = (f"n={sample}; " if sample % 2 == 0 else "") + f"log -t NebLaunch check-{sample}-$n-$$"
+    prefix = ""
+    if sample % 4 == 0:
+        prefix = f"n={sample}; echo $n > .launch && "
+    elif sample % 4 == 2:
+        prefix = f"n={sample}; test $(cat .launch) = {sample-2} && "
+    command = prefix + f"log -t NebLaunch check-{sample}-$n-$$"
     adb("shell", "input text " + shlex.quote(command.replace(" ", "%s")))
     adb("shell", "input", "keyevent", "ENTER")
     row["shell_pid"] = int(log(rf"^check-{sample}-{sample - sample % 2}-(\d+)$"))
+    if sample % 4 == 1:
+        # Close cleanly. The next process must observe the committed exit, not
+        # an interrupted tab. Force-stop only this disposable benchmark APK.
+        adb("shell", "input", "text", "exit%s17")
+        adb("shell", "input", "keyevent", "ENTER")
+        deadline = time.monotonic() + 12
+        pid = row["shell_pid"]
+        while adb("shell", f"if [ -d /proc/{pid} ]; then echo alive; fi"):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Shell failed to exit")
+            time.sleep(.1)
+        time.sleep(.8)
     return row
 
 
@@ -226,7 +322,8 @@ def stages(rows, layout, *, timed_storage=False):
 def review(report, apk, commit):
     record = json.loads(Path(report).read_text())
     analyze = {"first-draw-v1": summary, "panel-count-v1": panel_summary,
-               "layout-open-v1": layout_summary, "layout-open-v2": storage_summary}.get(record.get("protocol"))
+               "layout-open-v1": layout_summary, "layout-open-v2": storage_summary,
+               "first-frame-v1": cycle_summary}.get(record.get("protocol"))
     if (not analyze or record["commit"] != commit
             or record["apk_sha256"] != hashlib.sha256(Path(apk).read_bytes()).hexdigest()):
         raise ValueError("Incorrect protocol, revision or APK")
@@ -246,22 +343,24 @@ def run():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     records = []
-    result = dict(protocol="layout-open-v2", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
+    result = dict(protocol="first-frame-v1", commit=os.environ["GITHUB_SHA"], apk_sha256=hashlib.sha256(APK.read_bytes()).hexdigest(),
                   api=adb("shell", "getprop", "ro.build.version.sdk"),
                   abi=adb("shell", "getprop", "ro.product.cpu.abi"), samples=records)
     for pair in range(PAIRS):
-        early = pair % 4 in (1, 2)
-        if adb("shell", "pm", "clear", PACKAGE) != "Success":
-            raise RuntimeError("Cannot prepare empty benchmark install")
-        adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        if pair % 2 == 0:
+            if adb("shell", "pm", "clear", PACKAGE) != "Success":
+                raise RuntimeError("Cannot prepare empty benchmark install")
+            adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        else:
+            adb("shell", "am", "force-stop", PACKAGE)
         if adb("shell", "pidof " + PACKAGE + " || true"):
             raise RuntimeError("Cold process still running")
         for sample in (pair * 2, pair * 2 + 1):
-            item = launch(sample, early)
+            item = launch(sample)
             records.append(item)
             (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
             print("launch", sample, item["elapsed_ns"] / 1e6, flush=True)
-    result["summary"] = storage_summary(records)
+    result["summary"] = cycle_summary(records)
     (OUTPUT / "startup.json").write_text(json.dumps(result, indent=2) + "\n")
     print("NEBULA_STARTUP_OK", result["summary"])
 

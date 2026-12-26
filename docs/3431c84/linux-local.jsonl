@@ -1,0 +1,5 @@
+{"arch":"x86_64","mode":"quick","os":"linux","rounds":3,"schema":1}
+{"ms":59,"round":1,"start_ms":0}
+{"ms":54,"round":2,"start_ms":60}
+{"ms":50,"round":3,"start_ms":114}
+{"complete":true,"elapsed_ms":164}

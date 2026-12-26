@@ -1,0 +1,3 @@
+Abandoned PackageInstaller update. Installed SHA-256 unchanged.
+Damaged APK rejected INSTALL_PARSE_FAILED_NO_CERTIFICATES
+Original package intact 23edfde7a19953b6f03345a82e89bbf9b4dace46664ae8a8bf9aee1c3876f2eb

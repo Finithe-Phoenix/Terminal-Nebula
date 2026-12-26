@@ -143,6 +143,39 @@ with tempfile.TemporaryDirectory() as tmp:
     report.write_text(json.dumps(dict(payload,protocol="layout-open-v2",samples=storage,summary=stats2)))
     assert probe["review"](report, apk, "abc") == stats2
     print("Storage completion OK: separates background work from main thread delivery")
+    cycles = []
+    for i, r in enumerate(current):
+        t = r["start_ns"]
+        rec = dict(r, saved=i % 4 >= 2, allocated=1, seen_ns=t+300, focus_ns=t+301, prompt_ns=t+302)
+        if not r["hot"]:
+            rec.update(service_ns=t+2, opening_ns=t+3, opened_ns=t+10, loaded_ns=t+20,
+                       delivered_ns=t+210, draw_ns=t+8, returned_ns=t+200, draw_cpu_ns=20,
+                       first_commit_ns=t+205)
+        cycles.append(rec)
+    analyze = probe["cycle_summary"]
+    stats3 = analyze(cycles)
+    assert set(stats3) == {"empty_cold", "saved_cold", "empty_hot", "saved_hot"}
+    assert all(cell["n"] == 30 for cell in stats3.values())
+    assert stats3["saved_cold"]["overlap"]["median_ms"] == 180e-6
+    assert stats3["empty_cold"]["overlap_percent"] == 94.74
+    assert stats3["empty_cold"]["overlapping_samples"] == 30
+    assert "draw_cpu" not in stats3["saved_hot"]
+    assert probe["overlap"](dict(cycles[0], returned_ns=cycles[0]["loaded_ns"]-1)) == 0
+    for i, key, val in [(0,"saved",True), (2,"saved",1), (0,"draw_ns",1), (1,"draw_ns",1),
+                        (0,"draw_cpu_ns",-1), (0,"draw_cpu_ns",2000000), (2,"returned_ns",1),
+                        (0,"first_commit_ns",1), (0,"opened_ns",1), (2,"start_ns",0),
+                        (1,"app_pid",99), (2,"shell_pid",cycles[0]["shell_pid"]), (0,"draw_ns",None)]:
+        invalid = cycles.copy()
+        invalid[i] = dict(cycles[i], **{key: val})
+        if val is None:
+            del invalid[i][key]
+        rejects(analyze, invalid)
+    rejects(analyze, cycles[:-1])
+    rejects(probe["cycle_timing"], 2, 1, [1,"false",1,2,3,4,5,8,8,9,10],
+            ["empty",3,4,5,6,7], [5,6,1,7])
+    report.write_text(json.dumps(dict(payload,protocol="first-frame-v1",samples=cycles,summary=stats3)))
+    assert probe["review"](report, apk, "abc") == stats3
+    print("First frame OK: overlap, empty and saved tabs, live shell and process restart")
     apk.write_bytes(b"different")
     rejects(probe["review"], report, apk, "abc")
 

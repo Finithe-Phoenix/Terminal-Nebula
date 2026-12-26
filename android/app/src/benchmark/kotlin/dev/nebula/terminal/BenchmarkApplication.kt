@@ -3,6 +3,9 @@ package dev.nebula.terminal
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -11,16 +14,20 @@ import android.view.ViewTreeObserver
 
 /** Benchmark variant only. Never record screen contents, commands or paths. */
 class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleCallbacks {
-    private var early = false
-    internal override val prepareLayout get() = early
     private var measured = false
 
-    internal override fun layoutReady(early: Boolean, service: Long, opening: Long, opened: Long, loaded: Long) {
+    internal override fun layoutReady(service: Long, opening: Long, opened: Long, loaded: Long,
+                                      count: Int, previousExit: Int?) {
         if (sample < 0) return
         val delivered = SystemClock.elapsedRealtimeNanos()
-        check(early == prepareLayout && !measured)
+        // Log only whether the disposable fixture matches. No tab data.
+        val state = when {
+            count == 0 -> "empty"
+            count == 1 && previousExit == 17 -> "saved"
+            else -> "unexpected"
+        }
         measured = true
-        Log.i("NebLaunch", "layout $sample $early $service $opening $opened $loaded $delivered")
+        Log.i("NebLaunch", "layout $sample $state $service $opening $opened $loaded $delivered")
     }
     private var startedAt = 0L
     private var sample = -1
@@ -38,7 +45,6 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
     override fun onActivityPreCreated(activity: Activity, state: Bundle?) {
         if (activity !is MainActivity) return
         createdAt = SystemClock.elapsedRealtimeNanos()
-        early = activity.intent.getBooleanExtra("early", false)
         sample = activity.intent.getIntExtra("sample", -1)
         main = activity
     }
@@ -70,7 +76,10 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
         val listener = object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val now = SystemClock.elapsedRealtimeNanos()
-                if (firstPass == 0L) firstPass = now
+                if (firstPass == 0L) {
+                    firstPass = now
+                    if (!hot) observeFirstDraw(root.viewTreeObserver, id)
+                }
                 val view = activity.currentFocus as? TerminalView
                 val grid = view?.parent?.parent as? PanelGrid ?: return true
                 val shell = grid.tab(view)
@@ -99,6 +108,33 @@ class BenchmarkApplication : NebulaApplication(), Application.ActivityLifecycleC
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener(focus)
         root.viewTreeObserver.addOnPreDrawListener(listener)
+    }
+
+    // In this APK only, time the first traversal, not just the later frame
+    // that contains the focused prompt. The next message runs once control
+    // returns to the main looper. Wall time can include yielding to Android.
+    private fun observeFirstDraw(tree: ViewTreeObserver, id: Int) {
+        val handler = Handler(Looper.getMainLooper())
+        val listener = object : ViewTreeObserver.OnDrawListener {
+            private var sent = false
+            override fun onDraw() {
+                if (sent) return
+                sent = true
+                val draw = SystemClock.elapsedRealtimeNanos()
+                val cpu = Debug.threadCpuTimeNanos()
+                handler.postAtFrontOfQueue {
+                    val returned = SystemClock.elapsedRealtimeNanos()
+                    val cpuTime = Debug.threadCpuTimeNanos() - cpu
+                    if (tree.isAlive) tree.removeOnDrawListener(this)
+                    Log.i("NebLaunch", "draw $id $draw $returned $cpuTime")
+                }
+            }
+        }
+        tree.addOnDrawListener(listener)
+        tree.registerFrameCommitCallback {
+            val committed = SystemClock.elapsedRealtimeNanos()
+            Log.i("NebLaunch", "first $id $committed")
+        }
     }
 
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}

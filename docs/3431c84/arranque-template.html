@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Nebula · Arranque, teclado y reposo</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}select{max-width:100%}body{background:#0d0e1b;color:#f1f3ff;font:16px/1.55 system-ui,sans-serif;margin:auto;max-width:1000px;padding:clamp(16px,4vw,40px)}header,footer,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}header,footer{font:14px/1.6 monospace;color:#b0b9d4}header b,a{color:#83efd5}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.04em;line-height:1.08;margin:34px 0 15px}h2{font-size:24px;line-height:1.2;margin:36px 0 14px}p{max-width:80ch;color:#c5cbe1;margin:10px 0 20px}section{border:1px solid #32364c;background:#151726;border-radius:16px;padding:clamp(12px,2.6vw,26px)}
+label{display:grid;gap:6px;color:#c9cfe2;font-size:14px;flex:1;min-width:170px}select{font:inherit;background:#22253c;border:1px solid #4d5371;padding:9px;border-radius:7px;color:#fff}select:focus-visible,a:focus-visible{outline:3px solid #85efd5}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:16px 0 4px}th,td{text-align:right;padding:11px 3px;border-bottom:1px solid #32364c}th:first-child,td:first-child{text-align:left}th{font-weight:500;color:#bdc5df}td:first-child{font-weight:650}svg{width:100%;display:block}svg text{font:14px monospace;fill:#bdc6de}.hint,small{color:#b3bdd8;font-size:14px}#result{font-weight:550;color:#f3f4ff;border-left:3px solid #ad9bff;padding-left:15px;margin:18px 0 0}footer{margin:32px 0 8px;border-top:1px solid #32364c;padding-top:16px}details{margin-top:18px}summary{cursor:pointer}summary::marker{color:#90ead8}
+@media(max-width:560px){td,th{font-size:12px}svg text{font-size:21px}header,footer{font-size:12px}.row{gap:8px}section{padding:11px}.hint{font-size:13px}}
+</style>
+<header><b>▸ NEBULA / 0.4.21</b><span>H18 · Emulación x86_64</span></header>
+<h1>Del inicio al primer comando</h1>
+<p>Nebula puede abrir la base de pestañas al iniciar el servicio o adelantar la apertura mientras se crea la interfaz. En ambos modos se muestra una sola terminal. La prueba mide cuánto tarda en aceptar la primera orden y qué parte del tiempo corresponde a SQLite.</p>
+<section>
+<div class="row">
+<label id="seriesLabel">Mediciones<select id="seriesSelect"><option value="0">Ambas series</option><option value="1">Primera serie</option><option value="2">Segunda serie</option></select></label>
+<label>Apertura<select id="heat"><option value="0">En frío</option><option value="1">Regreso a la app</option></select></label>
+<label>Etapa<select id="stage"><option value="2">Lista para escribir</option><option value="3">Foco de ventana</option><option value="4">Prompt observado</option><option value="5">Primer predibujo</option><option value="6">Crear interfaz</option><option value="7">Abrir SQLite</option><option value="8">Espera del servicio</option><option value="9">Pestañas disponibles</option><option value="10">Servicio a fin de lectura</option><option value="11">Entrega a la interfaz</option></select></label>
+</div>
+<table><thead><tr><th>SQLite</th><th>Muestras</th><th>Mediana</th><th>p95</th></tr></thead><tbody id="rows"></tbody></table>
+<svg id="chart" viewBox="0 0 760 183" role="img" aria-label="Tiempos por apertura en milisegundos"></svg>
+<div class="hint">Cada punto corresponde a una apertura. La línea vertical marca la mediana y el rombo marca el percentil 95. Un valor más bajo indica menos espera.</div>
+<p aria-live="polite" id="result"></p>
+</section>
+<h2>Respuesta del teclado</h2>
+<p>Elige la variante para ver las 32 observaciones por serie resumidas en milisegundos. Los percentiles de las etapas se calculan por separado y no se suman para obtener el total.</p>
+<section><label>APK<select id="variant"><option value="0">Medición sin depurador</option><option value="1">Depuración</option></select></label>
+<table><thead><tr><th>Intervalo</th><th>Mediana</th><th>p95</th></tr></thead><tbody id="keys"></tbody></table>
+<p class="hint" id="keyNote"></p></section>
+<h2>Diez minutos de reposo</h2>
+<p>Una shell visible en la APK de depuración. La prueba comprobó que el mismo proceso seguía respondiendo al final. La CPU se expresa como porcentaje de un núcleo. La memoria corresponde al proceso de la aplicación.</p>
+<section>
+<table><thead><tr><th>Sistema</th><th>CPU app</th><th>CPU shell</th><th>Pico PSS</th></tr></thead><tbody id="idle"></tbody></table>
+<svg id="memory" viewBox="0 0 760 220" role="img" aria-label="Memoria PSS cada 30 segundos durante 10 minutos"></svg>
+<div class="hint">La línea discontinua marca el presupuesto de 60 MiB. Los puntos son muestras cada 30 segundos. Los picos breves entre muestras pueden pasar inadvertidos.</div>
+<details><summary>Consultar las 21 mediciones de cada sistema</summary><table><thead><tr><th>Minuto</th><th>Android 10</th><th>Android 15</th></tr></thead><tbody id="series"></tbody></table></details>
+</section>
+<h2>Cómo interpretar estos resultados</h2>
+<p>Android 15 emulado sin depuración. En cada bloque de cuatro arranques en frío se intercala el orden servicio, anticipada, anticipada, servicio. Cada inicio parte de datos vacíos y cada regreso conserva la actividad, el proceso y la misma shell. Se comprueba la ejecución de una orden después de medir.</p>
+<p>La versión 0.4.21 abre la base con el servicio. Su espera total abarca la lectura de pestañas y la recepción del resultado en el hilo de interfaz. Puedes comparar estos dos tramos por separado. Adelantar SQLite puede reducir ese intervalo aunque el foco de ventana o el dibujo sigan retrasando la primera entrada. El tiempo final incluye la entrega del cuadro al sistema gráfico.</p>
+<p>Los dos ensayos de reposo usan distintos emuladores. Estos resultados no predicen el consumo de batería, la presentación de pantalla ni el rendimiento de una tableta física ARM64.</p>
+<footer><span>3431c84 · @@N@@ aperturas · 42 muestras de reposo</span><a href="https://github.com/Finithe-Phoenix/Terminal-Nebula/actions/runs/51957883247">Consultar GitHub Actions ↗</a></footer>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id), colors=["#baa8ff","#7be9d0"];
+const fmt=(n,places=2)=>n.toLocaleString("es-ES",{minimumFractionDigits:places,maximumFractionDigits:places});
+const line=(x,y,x2,y2,c,d="")=>'<line x1="'+x+'" x2="'+x2+'" y1="'+y+'" y2="'+y2+'" stroke="'+c+'" stroke-width="2" '+d+'/>';
+const label=(x,y,s)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle">'+s+'</text>';
+const dot=(x,y,c)=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+c+'"/>';
+const row=(a,c)=>'<tr>'+a.map((s,i)=>'<td'+(i?'':' style="color:'+c+'"')+'>'+s+'</td>').join('')+'</tr>';
+function draw(){
+ const hot=el("heat").value==="1";
+ for(const option of el("stage").options)option.disabled=hot&&Number(option.value)>=6;
+ if(hot&&Number(el("stage").value)>=6)el("stage").value="2";
+ const col=Number(el("stage").value);
+ const series=Number(el("seriesSelect").value);
+ const groups=[false,true].map(n=>data.launch.filter(a=>a[0]===n&&a[1]===hot&&(!series||series===a[12])).map(a=>a[col]).sort((a,b)=>a-b));
+ const top=Math.max(...groups.flat()),step=Math.max(1,Math.ceil(top/40)*10),x=v=>46+v*668/(step*4);
+ const p95=v=>v[Math.ceil(.95*v.length)-1];
+ let html="",bars="";
+ for(let i=0;i<=4;i++){let a=x(step*i);bars+=line(a,16,a,144,"#303449")+label(a,171,step*i)}
+ groups.forEach((v,i)=>{
+  let c=colors[i],med=(v[v.length/2-1]+v[v.length/2])/2, y=44+i*68;
+  html+=row([i?"Anticipada":"Servicio",v.length,fmt(med)+" ms",fmt(p95(v))+" ms"],c);
+  bars+=line(46,y,714,y,"#444962")+v.map((n,j)=>dot(x(n),y+(j%5-2)*8,c)).join("");
+  bars+=line(x(med),y-26,x(med),y+26,c)+'<path d="M '+x(p95(v))+' '+(y-9)+' l 9 9 -9 9 -9 -9 Z" fill="#121624" stroke="'+c+'" stroke-width="3"/>';
+ });
+ el("rows").innerHTML=html;el("chart").innerHTML=bars;
+ let diff=p95(groups[1])-p95(groups[0]),target=hot?150:500;
+ let message=diff===0?"El p95 fue idéntico.":"Al adelantar la apertura, el p95 fue "+fmt(Math.abs(diff))+" ms "+(diff>0?"mayor.":"menor.");
+ if(col===2)message+=" La apertura con el servicio "+(p95(groups[0])<target?"cumplió":"superó")+" el límite de "+target+" ms en este ensayo.";
+ el("result").textContent=message;
+}
+function idle(){
+ const toMiB=k=>fmt(k/1024)+" MiB", top=Math.max(70,...data.idle.map(x=>x.stats.app_peak_pss_kib/1024+4));
+ const x=t=>55+t*650/610000,y=v=>178-166*v/top;
+ let chart=line(55,y(60),705,y(60),"#909ab7",'stroke-dasharray="7,6"')+label(25,y(60)+6,"60")+label(25,181,"0")+line(55,178,705,178,"#454c6d");
+ for(let i=0;i<=10;i+=2)chart+=label(x(i*60000),209,i+" min");
+ el("idle").innerHTML=data.idle.map(({stats,values},i)=>{
+  let c=colors[i],points=values.map(([ms,k])=>[x(ms),y(k/1024)]);
+  chart+='<polyline fill="none" stroke-width="3" stroke="'+c+'" points="'+points.join(" ")+'"/>'+points.map(p=>dot(...p,c)).join("");
+  return row([i?"Android 15":"Android 10",fmt(stats.app_cpu_percent,3)+" %",fmt(stats.shell_cpu_percent,3)+" %",toMiB(stats.app_peak_pss_kib)],c);
+ }).join("");
+ el("memory").innerHTML=chart;
+ el("series").innerHTML=data.idle[0].values.map((_,i)=>row([fmt(i/2,1),...data.idle.map(a=>toMiB(a.values[i][1]))],"#c8cde5")).join("");
+}
+function keyboard(){
+ const sample=data.keyboard[Number(el("variant").value)],m=sample.metrics,e=m.echo_cached;
+ const cells=[["Tecla a cuadro de terminal",e.key_to_ready],["Cola del hilo principal",e.queue],["Aplicar el cuadro",e.apply],["Espera hasta predibujo",e.wait_predraw],["Predibujo a entrega",e.predraw_to_commit],["Eco completo",e.total],["Cambio de pestaña",m.switch_reuse.total]];
+ el("keys").innerHTML=cells.map(([label,v],i)=>row([label,fmt(v.median_ms),fmt(v.p95_ms)],i>4?colors[1]:"#c5cbe1")).join("");
+ el("keyNote").textContent="Pantalla de "+fmt(sample.refresh_hz,0)+" Hz · "+sample.grid+" celdas. El objetivo provisional para el p95 del eco es inferior a 16 ms y para cambiar de pestaña es inferior a 50 ms.";
+}
+el("seriesLabel").hidden=data.launch.length===120;
+el("variant").onchange=keyboard;keyboard();
+el("seriesSelect").onchange=draw;el("heat").onchange=draw;el("stage").onchange=draw;draw();idle();
+</script>
+</html>

@@ -5,15 +5,14 @@ import kotlin.concurrent.thread
 
 open class NebulaApplication : Application() {
     private var started = false
-    internal open val prepareLayout get() = false
-    internal open fun layoutReady(early: Boolean, service: Long, opening: Long, opened: Long, loaded: Long) {}
+    internal open fun layoutReady(service: Long, opening: Long, opened: Long, loaded: Long,
+                                  count: Int, previousExit: Int?) {}
 
     // Called from MainActivity on the UI thread. Only read packaged tools
     // here. The PTY still verifies readiness before publishing any links.
     internal open fun prepareTools() {
         if (started) return
         started = true
-        if (prepareLayout) SessionService.prepareFirstLayout(this)
         val libraries = applicationInfo.nativeLibraryDir
         thread(name = "nebula-tools") {
             try {

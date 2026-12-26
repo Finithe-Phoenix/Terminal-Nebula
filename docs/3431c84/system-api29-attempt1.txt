@@ -1,0 +1,5 @@
+12-26 14:09:10.479  1877  1951 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: PackageManager
+12-26 14:09:10.479  1877  1951 E AndroidRuntime: java.lang.OutOfMemoryError: Failed to allocate a 16 byte allocation with 5241904 free bytes and 5575KB until OOM, target footprint 16309872, growth limit 16777216
+12-26 14:09:10.479  1877  1951 E AndroidRuntime: 	at android.os.ThreadLocalWorkSource.setUid(ThreadLocalWorkSource.java:68)
+12-26 14:09:10.479  1877  1951 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:212)
+12-26 14:09:10.479  1877  1951 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)

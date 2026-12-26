@@ -31,6 +31,7 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   (cd "$dir/$variant" && sha256sum -c "app-$variant.apk.sha256")
 fi
 adb shell getprop dalvik.vm.heapsize | tr -d '\r' > evidence/heap.txt
+adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r' > evidence/heapgrowthlimit.txt
 adb shell getprop ro.build.version.sdk | tr -d '\r' > evidence/api.txt
 if [[ ${NEBULA_UPGRADE:-} == true ]]; then
   python3 android/tools/upgrade-test.py | tee evidence/upgrade.txt
