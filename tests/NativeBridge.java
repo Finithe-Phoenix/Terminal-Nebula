@@ -117,7 +117,7 @@ public class NativeBridge {
         }
     }
 
-    // Exercise the maximum number of UI tabs using the same native methods.
+    // Exercise bursts of simultaneous output in six tabs using the same native methods.
     private static void burst(Path dir) throws Exception {
         var pool = java.util.concurrent.Executors.newFixedThreadPool(6);
         try {

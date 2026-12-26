@@ -181,13 +181,15 @@ internal class Projects(
             fun launch(allow: Boolean) {
                 dismiss()
                 work({ JSONObject(call("verify", name, source)).getJSONObject("spec") }) { fresh ->
-                    if (owner() === service && service.ready && service.interrupted == 0)
-                        open(service, fresh, allow)
+                    if (owner() === service && service.ready && service.interrupted == 0) {
+                        if (service.canOpen(fresh.getJSONArray("panes").length())) open(service, fresh, allow)
+                        else android.widget.Toast.makeText(app, "Faltan pestañas libres", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             if (count > 0) preview.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             if (count > 0) text("Revisa cada comando. Puede modificar tus archivos.", 14, colors.danger)
-            val fits = service.shells.size + panes.length() <= 6
+            val fits = service.canOpen(panes.length())
             if (fits) {
                 button(if (count == 0) "Abrir proyecto" else "Abrir sin comandos", true) { launch(false) }
                 if (count > 0) button("Autorizar comandos…") {

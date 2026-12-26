@@ -1,5 +1,8 @@
 package dev.nebula.terminal
 
+// Shared by the service, SQLite layout and every tab entry point.
+internal const val MAX_TABS = 20
+
 /** Slots contain tab numbers, not PIDs or positions in the tab strip. */
 internal data class Panels(
     val ids: List<Int> = emptyList(),

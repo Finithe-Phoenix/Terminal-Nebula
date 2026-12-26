@@ -14,7 +14,7 @@ if [[ ${NEBULA_SSH:-} == true ]]; then
   grep -q NEBULA_SSH_OK evidence/ssh.txt
   exit 0
 fi
-if [[ $(cat evidence/api.txt) == 29 ]]; then
+if [[ $(cat evidence/api.txt) == 29 && ${NEBULA_CAPACITY:-} != true ]]; then
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     python3 android/tools/install-test.py | tee evidence/package-install.txt
   fi
@@ -27,6 +27,21 @@ if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 33 ]]; then
   adb shell pm grant dev.nebula.terminal.debug android.permission.POST_NOTIFICATIONS
 fi
 if [[ ${GITHUB_ACTIONS:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]; then
+  if [[ ${NEBULA_CAPACITY:-} == true ]]; then
+    adb shell settings put secure show_ime_with_hard_keyboard 0
+    adb shell wm density 160
+    adb shell wm size 1200x840
+    sleep 5
+    adb shell getprop ro.product.cpu.abi > evidence/abi.txt
+    probe=dev.nebula.terminal.debug.test/dev.nebula.terminal.InputProbe
+    adb shell am instrument -w -e capacity create "$probe" | tee evidence/twenty.txt
+    grep -q NEBULA_CAPACITY_OK evidence/twenty.txt
+    adb exec-out run-as dev.nebula.terminal.debug cat cache/switcher.png > evidence/switcher.png
+    adb shell am force-stop dev.nebula.terminal.debug
+    adb shell am instrument -w -e capacity restore "$probe" | tee evidence/restore.txt
+    grep -q NEBULA_RESTORE_20_OK evidence/restore.txt
+    exit 0
+  fi
   if [[ ${NEBULA_PERF:-} == true ]]; then
     adb shell settings put secure show_ime_with_hard_keyboard 0
     adb shell wm density 160

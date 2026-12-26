@@ -1,0 +1,219 @@
+package dev.nebula.terminal
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Debug
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inspector.WindowInspector
+import android.widget.EditText
+import java.io.File
+
+/** Two separate instrumentation processes on a fresh, disposable emulator. */
+internal class CapacityProbe(private val runner: Instrumentation) {
+    private val context get() = runner.targetContext
+    private val report = StringBuilder()
+    private val tabs = mutableListOf<Shell>()
+    private lateinit var app: Activity
+    private val view get() = app.currentFocus as TerminalView
+    private val current get() = checkNotNull((view.parent.parent as PanelGrid).tab(view))
+    private fun folder(n: Int) = File(context.filesDir, "slot$n")
+    private fun ui(block: () -> Unit) = runner.runOnMainSync(block)
+
+    private fun waitFor(label: String, check: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 25000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (check()) return
+            SystemClock.sleep(60)
+        }
+        error("Timeout waiting for $label")
+    }
+
+    private fun ready(label: String, predicate: () -> Boolean = { true }) = waitFor(label) {
+        var ok = false
+        ui {
+            ok = app.hasWindowFocus() && app.currentFocus is TerminalView &&
+                view.frame != null && predicate()
+        }
+        ok
+    }
+
+    private fun launch() {
+        app = runner.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun key(code: Int, shift: Boolean = true) {
+        val meta = KeyEvent.META_CTRL_ON or if (shift) KeyEvent.META_SHIFT_ON else 0
+        val now = SystemClock.uptimeMillis()
+        check(view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta)))
+        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    private fun search(view: View): EditText? {
+        if (view is EditText && view.hint == "Nombre o número de pestaña") return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            search(view.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    private fun pick(term: String, id: Int, capture: Boolean = false) {
+        ui { key(KeyEvent.KEYCODE_K) }
+        var query: EditText? = null
+        waitFor("search focus") {
+            ui { query = WindowInspector.getGlobalWindowViews().mapNotNull(::search)
+                .firstOrNull { it.isShown && it.hasWindowFocus() } }
+            query != null
+        }
+        if (capture) {
+            runner.waitForIdleSync()
+            SystemClock.sleep(550)
+            val bitmap = checkNotNull(runner.uiAutomation.takeScreenshot())
+            File(context.cacheDir, "switcher.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            bitmap.recycle()
+        }
+        ui {
+            query!!.setText(term)
+            query!!.onEditorAction(EditorInfo.IME_ACTION_GO)
+        }
+        ready("choose $term") { current.id == id }
+    }
+
+    private fun saved(selected: Int) {
+        TabStore(context).use { db ->
+            waitFor("20 folders and selected tab $selected") {
+                val rows = db.read()
+                rows.size == 20 && rows.singleOrNull { it.selected }?.id == selected &&
+                    rows.all { it.folder == "slot" + it.id && it.result == null }
+            }
+        }
+    }
+
+    private fun create() {
+        check(MAX_TABS == 20)
+        check(TabStore(context).use { it.read().isEmpty() })
+        launch()
+        ready("first shell") { current.id == 1 }
+        report.appendLine("pss_one_kib=" + Debug.getPss())
+        for (n in 1..20) {
+            if (n > 1) ui { key(KeyEvent.KEYCODE_T) }
+            ready("shell $n") { current.id == n && view.frame!!.visible.contains("nebula $") }
+            check(folder(n).mkdir())
+            ui {
+                tabs.add(current)
+                if (n == 12) current.title = "Backend"
+                check(current.send("cd slot$n && T=dev$n && echo \$\$ \$T > before && echo once >> count\r"))
+            }
+        }
+        saved(20)
+        val pids = (1..20).map { n ->
+            val row = File(folder(n), "before").readText().trim().split(" ")
+            check(row.last() == "dev$n")
+            row.first().toInt()
+        }
+        check(pids.distinct().size == 20)
+        report.appendLine("pss_20_kib=" + Debug.getPss())
+        ui {
+            key(KeyEvent.KEYCODE_T)
+            check(current.id == 20)
+        }
+        saved(20)
+        report.appendLine("independent_ptys=20 unique_pids=20 rejected_tab_21=true")
+        // Limit simultaneous external tools so this is a test of 20 PTYs.
+        for ((i, shell) in tabs.withIndex()) {
+            check(shell.send("seq 1 1000; echo done-\$T > loaded\r"))
+            waitFor("burst " + (i + 1)) {
+                val out = File(folder(i + 1), "loaded")
+                out.exists() && out.readText().trim() == "done-dev" + (i + 1)
+            }
+        }
+        ready("all shells after burst") { tabs.none { it.finished } }
+        report.appendLine("lines_per_shell=1000 pss_after_output_kib=" + Debug.getPss())
+        pick("backend", 12, capture = true)
+        pick("#7", 7)
+        saved(7)
+        ui { app.finish() }
+        waitFor("activity detached") { app.isDestroyed }
+        for (shell in tabs) check(shell.send("echo \$\$ \$T > away\r"))
+        launch()
+        ready("reattach") { current === tabs[6] }
+        repeat(20) {
+            ui {
+                val n = (6 + it) % 20 + 1
+                check(current === tabs[n - 1])
+                check(view.frame!!.visible.contains("1000"))
+                check(current.send("echo \$\$ \$T > after\r"))
+                key(KeyEvent.KEYCODE_TAB, shift = false)
+            }
+        }
+        waitFor("same process and state across detach") {
+            (1..20).all { n ->
+                listOf("away", "after").all {
+                    val file = File(folder(n), it)
+                    file.exists() && file.readText().trim() == pids[n-1].toString() + " dev$n"
+                }
+            }
+        }
+        saved(7)
+        report.appendLine("picker_name=true picker_id=true detached_writes=20 same_pid_and_variable=20")
+        report.appendLine("NEBULA_CAPACITY_OK")
+    }
+
+    private fun restore() {
+        saved(7)
+        launch()
+        waitFor("manual recovery offered") {
+            var tapped = false
+            ui {
+                val button = WindowInspector.getGlobalWindowViews()
+                    .mapNotNull { it.findViewById<android.widget.Button>(android.R.id.button1) }
+                    .firstOrNull { it.isShown && it.text == "Restaurar" }
+                tapped = button?.performClick() == true
+            }
+            tapped
+        }
+        ready("restored selection") { current.id == 7 }
+        repeat(20) {
+            val n = (6 + it) % 20 + 1
+            ready("restored $n") { current.id == n && view.frame!!.visible.contains("nebula $") }
+            ui {
+                check(current.directory == folder(n).canonicalPath)
+                check(current.title == if (n == 12) "Backend" else "")
+                check(current.send("test -z \"\$T\" && echo \$\$ clean > fresh\r"))
+                key(KeyEvent.KEYCODE_TAB, shift = false)
+            }
+        }
+        waitFor("20 fresh shells") {
+            (1..20).all { n ->
+                val file = File(folder(n), "fresh")
+                file.exists() && file.readText().trim().endsWith(" clean")
+            }
+        }
+        val newPids = (1..20).map { n ->
+            check(File(folder(n), "count").readText() == "once\n")
+            File(folder(n), "fresh").readText().substringBefore(" ").toInt()
+        }
+        check(newPids.distinct().size == 20)
+        saved(7)
+        report.appendLine("restored_folders=20 fresh_shells=20 selected=7 preserved_title=true replayed_commands=0")
+        report.appendLine("pss_restored_kib=" + Debug.getPss())
+        report.appendLine("NEBULA_RESTORE_20_OK")
+    }
+
+    fun run(phase: String): String {
+        when (phase) {
+            "create" -> create()
+            "restore" -> restore()
+            else -> error("Unknown phase")
+        }
+        return report.toString()
+    }
+}

@@ -100,6 +100,12 @@ jobs:
             job: android-tablet
             evidence: emulator-tablet
           - api: 35
+            job: android-capacity
+            evidence: emulator-capacity
+          - api: 29
+            job: android-capacity-10
+            evidence: emulator-capacity-29
+          - api: 35
             job: android-performance
             evidence: emulator-performance
           - api: 35
@@ -137,6 +143,7 @@ jobs:
         env:
           NEBULA_BACKUP: ${{ matrix.job == 'android-backup' }}
           NEBULA_SSH: ${{ startsWith(matrix.job, 'android-ssh') }}
+          NEBULA_CAPACITY: ${{ startsWith(matrix.job, 'android-capacity') }}
           NEBULA_PERF: ${{ matrix.job == 'android-performance' }}
           NEBULA_TABLET: ${{ matrix.job == 'android-tablet' }}
         with:

@@ -72,6 +72,9 @@ internal class PanelGrid(
 
     fun display(layout: Panels, tabs: List<Shell>, focus: Shell?) {
         val old = visibleTabs
+        val sameGeometry = layout.ids.size == panels.ids.size && layout.columns == panels.columns &&
+            layout.x == panels.x && layout.y == panels.y
+        val oldActive = active
         panels = layout
         visibleTabs = layout.ids.map { id -> tabs.first { it.id == id } }
         active = visibleTabs.indexOf(focus).coerceAtLeast(0)
@@ -87,8 +90,12 @@ internal class PanelGrid(
             view.isFocusableInTouchMode = index == active
             view.isFocusable = index == active
         }
-        style()
-        requestLayout()
+        if (sameGeometry && oldActive == active) {
+            if (multiple) visibleTabs.indices.forEach(::caption)
+        } else {
+            style()
+            requestLayout()
+        }
         if (!focused.requestFocus()) post { focused.requestFocus() }
     }
 

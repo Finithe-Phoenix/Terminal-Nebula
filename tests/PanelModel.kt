@@ -30,6 +30,12 @@ fun main() {
         }
         generate(emptyList())
     }
+    val allTabs = (1..MAX_TABS).toList()
+    for (offset in allTabs.indices) {
+        val ring = allTabs.drop(offset) + allTabs.take(offset)
+        for (n in 1..4) checkSelection(allTabs, ring.take(n))
+        checkSelection(allTabs, ring.takeLast(4).reversed())
+    }
     check(!Panels.validName("test\n") && !Panels.validName("x".repeat(25)))
     check(Panels.validName("Mi aplicación-2.1"))
     println("$cases transitions passed")

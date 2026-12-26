@@ -24,11 +24,11 @@ internal data class SavedTab(
 }
 
 internal class TabStore(context: Context, name: String = "layout.db") :
-    SQLiteOpenHelper(context, name, null, 2) {
+    SQLiteOpenHelper(context, name, null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE tabs(
-            position INTEGER PRIMARY KEY CHECK(position BETWEEN 0 AND 5),
+            position INTEGER PRIMARY KEY CHECK(position BETWEEN 0 AND ${MAX_TABS - 1}),
             number INTEGER UNIQUE NOT NULL CHECK(number BETWEEN 1 AND 2147483646),
             selected INTEGER NOT NULL CHECK(selected IN (0,1)),
             folder TEXT CHECK(length(folder) <= 4096),
@@ -40,8 +40,15 @@ internal class TabStore(context: Context, name: String = "layout.db") :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        check(old == 1 && new == 2)
-        addPanels(db)
+        check(old in 1..2 && new == 3)
+        // SQLiteOpenHelper wraps the entire upgrade in a transaction. Rebuild
+        // the old position CHECK without losing IDs, results or panel slots.
+        if (old == 1) addPanels(db)
+        db.execSQL("ALTER TABLE tabs RENAME TO tabs_previous")
+        onCreate(db)
+        val fields = "position,number,selected,folder,rows,cols,result,title,slot,across,split_x,split_y"
+        db.execSQL("INSERT INTO tabs ($fields) SELECT $fields FROM tabs_previous")
+        db.execSQL("DROP TABLE tabs_previous")
     }
 
     private fun addPanels(db: SQLiteDatabase) {
@@ -54,7 +61,7 @@ internal class TabStore(context: Context, name: String = "layout.db") :
     }
 
     fun read(): List<SavedTab> = readableDatabase.rawQuery(
-        "SELECT number,selected,folder,rows,cols,result,title,slot,across,split_x,split_y FROM tabs ORDER BY position LIMIT 6", null
+        "SELECT number,selected,folder,rows,cols,result,title,slot,across,split_x,split_y FROM tabs ORDER BY position LIMIT $MAX_TABS", null
     ).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {
@@ -67,7 +74,7 @@ internal class TabStore(context: Context, name: String = "layout.db") :
     }
 
     fun save(tabs: List<SavedTab>) {
-        require(tabs.size <= 6)
+        require(tabs.size <= MAX_TABS)
         val db = writableDatabase
         db.beginTransaction()
         try {

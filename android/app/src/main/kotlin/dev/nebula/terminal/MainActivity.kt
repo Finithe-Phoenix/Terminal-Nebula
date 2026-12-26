@@ -41,13 +41,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private var service: SessionService? = null
     private var bound = false
+    private var picker: AlertDialog? = null
     private var warning: AlertDialog? = null
     private var browser: CommandDialog? = null
     private val ssh by lazy {
         SshDialog(this) { profile ->
             val owner = service
             if (owner != null && owner.ready && owner.interrupted == 0 && !isFinishing) {
-                if (shells.size >= 6) note("Cierra una pestaña antes de abrir otra")
+                if (!owner.canOpen(1)) note("Límite de $MAX_TABS pestañas. Cierra una para continuar.")
                 else activate(owner.open(terminal.rows, terminal.cols, mode = TabMode.PRIVATE, remote = profile))
             }
         }
@@ -267,7 +268,7 @@ class MainActivity : Activity() {
             })
         }
         grid.configure(appearance)
-        refreshTabs()
+        refreshTabs(restyle = true)
         updateStatus()
         applyFullscreen()
     }
@@ -312,6 +313,7 @@ class MainActivity : Activity() {
             !event.isCtrlPressed || event.isAltPressed -> return false
             event.isShiftPressed && code == KeyEvent.KEYCODE_F -> openFiles()
             event.isShiftPressed && code == KeyEvent.KEYCODE_O -> projects.list()
+            event.isShiftPressed && code == KeyEvent.KEYCODE_K -> switchTab()
             event.isShiftPressed && code == KeyEvent.KEYCODE_P -> panelMenu()
             event.isShiftPressed && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
                 val id = service?.panels?.ids?.getOrNull(code - KeyEvent.KEYCODE_1)
@@ -360,6 +362,8 @@ class MainActivity : Activity() {
         settings = null
         browser?.dismiss()
         browser = null
+        picker?.dismiss()
+        picker = null
         warning?.dismiss()
         warning = null
         projects.dismiss()
@@ -448,7 +452,7 @@ class MainActivity : Activity() {
     private fun addShell(mode: TabMode = TabMode.NORMAL) {
         val owner = service ?: return
         if (!owner.ready || owner.interrupted > 0 || isFinishing) return
-        if (shells.size >= 6) { note("Cierra una pestaña antes de abrir otra"); return }
+        if (!owner.canOpen(1)) { note("Límite de $MAX_TABS pestañas. Cierra una para continuar."); return }
         activate(owner.open(terminal.rows, terminal.cols, mode = mode))
     }
 
@@ -467,6 +471,14 @@ class MainActivity : Activity() {
         updateStatus()
     }
 
+    private fun switchTab() {
+        val owner = service ?: return
+        if (shells.isEmpty() || picker != null || warning != null) return
+        picker = tabPicker(this, owner, appearance) { target ->
+            if (service === owner && target in shells && !isFinishing) activate(target)
+        }.also { dialog -> dialog.setOnDismissListener { if (picker === dialog) picker = null } }
+    }
+
     private fun panelMenu() {
         val owner = service ?: return
         val shell = current ?: return
@@ -477,6 +489,7 @@ class MainActivity : Activity() {
             activate(shell, layout.arrange(count, across, shell.id, shells.map { it.id }))
         }
         actions["Proyectos"] = { projects.list() }
+        actions["Buscar pestaña"] = { switchTab() }
         actions["Dos columnas"] = { arrange(2, true) }
         actions["Dos filas"] = { arrange(2, false) }
         actions["Cuadrícula 2 × 2"] = { arrange(4, true) }
@@ -549,14 +562,15 @@ class MainActivity : Activity() {
         tab.contentDescription = if (unread) "${shell.label}, actividad nueva" else null
     }
 
-    private fun refreshTabs() {
+    private fun refreshTabs(restyle: Boolean = false) {
         // Reuse the measured controls for a selection change. Replacing
         // them leaves zero-sized tap targets until the next layout pass.
         if (tabs.childCount != shells.size ||
             shells.indices.any { tabs.getChildAt(it).tag !== shells[it] }) tabs.removeAllViews()
         for ((index, shell) in shells.withIndex()) {
             val selected = current === shell
-            val tab = tabs.getChildAt(index) as? TextView ?: key("") { activate(shell) }.apply {
+            val existing = tabs.getChildAt(index) as? TextView
+            val tab = existing ?: key("") { activate(shell) }.apply {
                 tag = shell
                 setPadding(dp(17), 0, dp(17), 0)
                 minHeight = dp(48)
@@ -580,11 +594,14 @@ class MainActivity : Activity() {
                 }
                 tabs.addView(this)
             }
-            tab.text = shell.label
+            val label = shell.label
+            if (tab.text != label) tab.text = label
             showActivity(tab, shell)
-            tab.isSelected = selected
-            tab.setTextColor(if (selected) violet else muted)
-            tab.background = keycap(if (selected) colors.active else Color.TRANSPARENT, dp(10))
+            if (existing == null || restyle || tab.isSelected != selected) {
+                tab.isSelected = selected
+                tab.setTextColor(if (selected) violet else muted)
+                tab.background = keycap(if (selected) colors.active else Color.TRANSPARENT, dp(10))
+            }
             if (selected) tab.post {
                 if (tab.isSelected) tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height))
             }

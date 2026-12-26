@@ -76,7 +76,7 @@ internal class SessionService : Service() {
         super.onCreate()
         io.execute {
             val result = runCatching { database.read() }
-            val legacy = state.getInt("live", 0).coerceIn(0, 6)
+            val legacy = state.getInt("live", 0).coerceIn(0, MAX_TABS)
             main.post {
                 if (disposed) return@post
                 saved = result.getOrDefault(emptyList())
@@ -158,14 +158,17 @@ internal class SessionService : Service() {
             return checkNotNull(selected)
         } finally {
             restoring = false
-            snapshot()
+            updateViewers()
+            recordCount()
         }
     }
+
+    fun canOpen(count: Int) = count in 1..(MAX_TABS - tabs.size)
 
     fun open(rows: Int, cols: Int, id: Int = serial + 1, directory: File = home, mode: TabMode = TabMode.NORMAL,
              pane: org.json.JSONObject? = null, remote: SshProfile? = null): Shell {
         require(remote == null || (mode == TabMode.PRIVATE && pane == null))
-        check(ready && interrupted == 0 && tabs.size < 6)
+        check(ready && interrupted == 0 && canOpen(1))
         serial = maxOf(serial, id)
         val shell = Shell(id, home.path, applicationInfo.nativeLibraryDir,
             rows, cols, directory.path, mode, ::reported, ::updated, ::preview, pane, remote)
@@ -191,7 +194,7 @@ internal class SessionService : Service() {
     // Open fresh PTYs. The layout is committed once and existing shells stay live.
     fun openProject(spec: org.json.JSONObject, run: Boolean, rows: Int, cols: Int): Shell {
         val panes = spec.getJSONArray("panes")
-        require(panes.length() + tabs.size <= 6) { "Faltan pestañas libres. Cierra las que ya no necesites." }
+        require(canOpen(panes.length())) { "Faltan pestañas libres. Cierra las que ya no necesites." }
         val created = mutableListOf<Shell>()
         val previous = selected
         val oldLayout = panels
@@ -215,7 +218,8 @@ internal class SessionService : Service() {
             throw failure
         } finally {
             restoring = false
-            snapshot()
+            updateViewers()
+            recordCount()
         }
     }
 
@@ -282,12 +286,22 @@ internal class SessionService : Service() {
 
     private fun live() = tabs.count { !it.finished }
 
+    // Opening a project or restoring many PTYs should emit one notification.
+    private val updateNotice = Runnable {
+        val count = live()
+        if (foreground && !disposed && count > 0) {
+            getSystemService(NotificationManager::class.java).notify(ID, notification(count))
+        }
+    }
+
     private fun recordCount() {
+        if (restoring) return
         val count = live()
         snapshot()
         if (!foreground) return
+        main.removeCallbacks(updateNotice)
         if (count > 0) {
-            getSystemService(NotificationManager::class.java).notify(ID, notification(count))
+            main.postDelayed(updateNotice, 300)
         } else {
             stopForeground(STOP_FOREGROUND_REMOVE)
             foreground = false
@@ -345,6 +359,7 @@ internal class SessionService : Service() {
 
     override fun onDestroy() {
         disposed = true
+        main.removeCallbacks(updateNotice)
         observer = null
         onReady = null
         io.execute {

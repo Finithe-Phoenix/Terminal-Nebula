@@ -14,11 +14,13 @@ import java.io.File
 
 /** Runs only in the test APK. Exercise real IME callbacks without a debug command receiver. */
 class InputProbe : Instrumentation() {
+    private var capacity: String? = null
     private var performance = false
     private var files = false
     private var projects = false
     private var talkBack = false
     override fun onCreate(arguments: Bundle?) {
+        capacity = arguments?.getString("capacity")
         performance = arguments?.getString("performance") == "true"
         files = arguments?.getString("files") == "true"
         projects = arguments?.getString("projects") == "true"
@@ -78,6 +80,34 @@ class InputProbe : Instrumentation() {
         } finally {
             targetContext.deleteDatabase(old)
         }
+        val prior = "layout-v2-test.db"
+        targetContext.deleteDatabase(prior)
+        try {
+            targetContext.openOrCreateDatabase(prior, 0, null).use { db ->
+                db.execSQL("""CREATE TABLE tabs(position INTEGER PRIMARY KEY CHECK(position BETWEEN 0 AND 5),
+                    number INTEGER UNIQUE,selected INTEGER,folder TEXT,rows INTEGER,cols INTEGER,result INTEGER,
+                    title TEXT,slot INTEGER,across INTEGER,split_x INTEGER,split_y INTEGER)""")
+                db.execSQL("INSERT INTO tabs VALUES(5,19,1,'demo',25,85,NULL,'API',0,0,38,58)")
+                db.execSQL("INSERT INTO tabs VALUES(0,2,0,NULL,24,80,17,'',-1,1,50,50)")
+                db.version = 2
+            }
+            val base = listOf(SavedTab(2,false,null,24,80,17),
+                SavedTab(19,true,"demo",25,85,null,"API",0,false,38,58))
+            val full = base + List(MAX_TABS - 2) { base.first().copy(id = 30 + it) }
+            TabStore(targetContext, prior).use { db ->
+                check(db.read() == base)
+                check(db.readableDatabase.version == 3)
+                db.save(full)
+                check(runCatching { db.save(full + base.first().copy(id = 90)) }
+                    .exceptionOrNull() is IllegalArgumentException)
+                check(runCatching {
+                    db.writableDatabase.execSQL("UPDATE tabs SET position=20 WHERE position=19")
+                }.exceptionOrNull() is android.database.sqlite.SQLiteConstraintException)
+            }
+            TabStore(targetContext, prior).use { db -> check(db.read() == full) }
+        } finally {
+            targetContext.deleteDatabase(prior)
+        }
         val name = "probe.db"
         val rows = listOf(SavedTab(2, true, "demo", 20, 50, null),
             SavedTab(5, false, null, 24, 80, 17))
@@ -87,7 +117,6 @@ class InputProbe : Instrumentation() {
                 val failure = runCatching { db.save(rows + rows.first()) }.exceptionOrNull()
                 check(failure is android.database.sqlite.SQLiteConstraintException)
                 check(db.read() == rows)
-                check(runCatching { db.save(List(7) { rows.first() }) }.isFailure)
             }
             TabStore(targetContext, name).use { check(it.read() == rows) }
             val home = targetContext.filesDir.canonicalFile
@@ -580,6 +609,15 @@ class InputProbe : Instrumentation() {
     }
 
     override fun onStart() {
+        capacity?.let { phase ->
+            val result = runCatching {
+                checkStorage()
+                "NEBULA_LAYOUT_V3_OK\n" + CapacityProbe(this).run(phase)
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", result.getOrElse { it.stackTraceToString() }) })
+            return
+        }
         if (performance) {
             val result = runCatching { PerformanceProbe(this).run() }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
@@ -587,7 +625,7 @@ class InputProbe : Instrumentation() {
             return
         }
         val outcome = runCatching { if (files) checkFiles() else if (projects) checkWorkspaces() else if (talkBack) checkTalkBack() else runChecks() }
-        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V2_OK"
+        val details = outcome.exceptionOrNull()?.stackTraceToString() ?: if (files) "NEBULA_FILES_OK grant revoke UTF8 conflict cancel 12MiB" else if (projects) "NEBULA_WORKSPACES_OK" else if (talkBack) "NEBULA_TALKBACK_FOCUS_OK" else "NEBULA_INPUT_OK NEBULA_HISTORY_OK NEBULA_PRIVATE_OK NEBULA_DISPLAY_OK NEBULA_TAB_KEYS_OK NEBULA_LAYOUT_V3_OK"
         finish(if (outcome.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", details) })
     }
