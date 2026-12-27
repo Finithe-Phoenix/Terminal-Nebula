@@ -146,6 +146,8 @@ jobs:
           NEBULA_DOWNLOADS="$GITHUB_WORKSPACE/android/build/downloads" android/build-native.sh
           # Version 13 predates the pilot. Add only its test package suffix.
           sed -i '/^    buildTypes {$/a\        create("pilot") { initWith(getByName("release")); applicationIdSuffix = ".pilot" }' android/app/build.gradle.kts
+          # Run the historic build with the same heap budget as the current build.
+          cp "$GITHUB_WORKSPACE/android/gradle.properties" android/gradle.properties
           (cd android && ./gradlew :app:assembleDebug :app:packageRelease :app:packagePilot)
           old=android/app/build/outputs/apk/debug/app-debug.apk
           python3 android/tools/verify-apk.py "$old"
