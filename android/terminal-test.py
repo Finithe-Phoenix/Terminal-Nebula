@@ -329,6 +329,26 @@ def offline_tools():
                    input=script, check=True, timeout=15)
     assert adb("exec-out", "run-as", package, "cat", "files/equipo.sh") == script
     command("sh equipo.sh preparar", "PREPARADO")
+    script = Path("examples/estado.sh").read_bytes()
+    subprocess.run(["adb", "shell", "-T", "run-as", package, "sh", "-c",
+                    shlex.quote("set -C; cat > files/estado.sh")],
+                   input=script, check=True, timeout=15)
+    assert adb("exec-out", "run-as", package, "cat", "files/estado.sh") == script
+    type_line("clear")
+    command("sh estado.sh && echo state-$?", "state-0")
+    for label, attempt, state, code in (
+        ("lista", 0, "ready", None), ("previa", 1, "finished", 0),
+        ("activa", 2, "running", None), ("final", 2, "finished", 17),
+    ):
+        raw = adb("exec-out", "run-as", package, "cat", f"files/nebula-estado-0430/{label}.json")
+        report_state = json.loads(raw)
+        duration = report_state["tasks"][0]["elapsed_ms"]
+        assert duration is None if code is None else type(duration) is int and duration >= 0
+        assert report_state == dict(schema=1, tasks=[dict(name="demo", attempt=attempt,
+                                    state=state, exit_code=code, elapsed_ms=duration)])
+        (evidence / f"status-{label}.json").write_bytes(raw)
+    record("NEBULA_STATUS_OK ready finished=0 running finished=17")
+    save("status")
     type_line("mkdir offline && cd offline")
     type_line("git init -b main")
     type_line("git config user.name Nebula")
@@ -587,7 +607,14 @@ def check_team(destination):
     wait("equipo-0")
     assert adb("exec-out", "run-as", package, "cat",
                "files/nebula-lab-0423/salida/veces.txt") == b"una\n"
+    type_line('NEBULA_HOME="$HOME/nebula-estado-0430/datos" neb status demo --json > "$HOME/review.json" && echo review-$?')
+    wait("review-0")
+    raw = adb("exec-out", "run-as", package, "cat", "files/review.json")
+    assert raw == (evidence / "status-final.json").read_bytes()
+    assert adb("exec-out", "run-as", package, "cat", "files/nebula-estado-0430/veces") == b"una\n"
+    (evidence / f"status-{destination}.json").write_bytes(raw)
     with (evidence / "offline.txt").open("a") as report:
+        print(f"NEBULA_STATUS_RESTORED {destination} attempt=2 exit=17 once", file=report)
         print(f"NEBULA_TEAM_OK {destination} JSON schema 1 Git SQLite 0 0 17", file=report)
     type_line("clear")
 

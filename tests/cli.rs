@@ -110,13 +110,13 @@ fn migration_is_atomic_and_never_overwrites_current_data() {
     let last = String::from_utf8(s.call(&["list"], 0).stdout).unwrap();
     assert!(last.contains("api\t0\t"));
     assert_eq!(fs::read_to_string(root.join("api.state")).unwrap(), legacy);
-    open().pragma_update(None, "user_version", 2).unwrap();
+    open().pragma_update(None, "user_version", 3).unwrap();
     s.call(&["new", "future"], 1);
     assert_eq!(
         open()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
             .unwrap(),
-        2
+        3
     );
 }
 

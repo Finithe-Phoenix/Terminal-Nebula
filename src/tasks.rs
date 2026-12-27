@@ -4,7 +4,7 @@ use crate::session_name;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{
     ffi::OsString,
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::{self, Read, Write},
     os::unix::{
         ffi::{OsStrExt, OsStringExt},
@@ -15,6 +15,50 @@ use std::{
 };
 
 pub struct Store(Connection);
+
+// The ordinary per-name writer lock also protects cd/new. Only the supervisor
+// for a run or shell holds this second, close-on-exec lock. Alternate slots so
+// starting the next run never makes a stale pending row look active again.
+pub struct Attempt {
+    number: i64,
+    _guard: File,
+}
+
+fn guard(dir: &Path, name: &str, number: i64, create: bool) -> io::Result<File> {
+    let file = File::options()
+        .read(true)
+        .write(create)
+        .create(create)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+        .open(dir.join(format!("{name}.run{}", number % 2)))?;
+    if !file.metadata()?.is_file() {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
+fn supervised(dir: &Path, name: &str, number: i64) -> io::Result<bool> {
+    let file = match guard(dir, name, number, false) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        other => other?,
+    };
+    match file.try_lock_shared() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Current {
+    name: String,
+    attempt: i64,
+    state: &'static str,
+    exit_code: Option<u8>,
+    elapsed_ms: Option<i64>,
+}
 
 #[derive(serde::Serialize)]
 struct TaskStatus<'a> {
@@ -134,7 +178,7 @@ impl Store {
                 .map_err(sql)
         };
         match version(&db)? {
-            0 => {
+            0 | 1 => {
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
                     .map_err(sql)?;
@@ -162,14 +206,21 @@ impl Store {
                                 })?;
                             }
                         }
-                        tx.pragma_update(None, "user_version", 1).map_err(sql)?;
                     }
-                    1 => (),
+                    1 | 2 => (),
                     _ => return Err(invalid()),
+                }
+                if version(&tx)? != 2 {
+                    tx.execute_batch(
+                        "ALTER TABLE tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0 CHECK(attempt >= 0);
+                         ALTER TABLE tasks ADD COLUMN phase TEXT NOT NULL DEFAULT 'saved'
+                         CHECK(phase IN ('saved','pending','launch_failed'));"
+                    ).map_err(sql)?;
+                    tx.pragma_update(None, "user_version", 2).map_err(sql)?;
                 }
                 tx.commit().map_err(sql)?;
             }
-            1 => (),
+            2 => (),
             _ => return Err(io::Error::other("versión de tareas no compatible")),
         }
         db.busy_timeout(Duration::from_secs(3)).map_err(sql)?;
@@ -267,13 +318,135 @@ impl Store {
         Ok(())
     }
 
-    pub fn finish(&self, name: &str, code: i32, ms: i64) -> io::Result<()> {
-        self.0
+    // Called under the per-name writer lock, before spawning the command.
+    pub fn begin_attempt(&self, dir: &Path, name: &str) -> io::Result<Attempt> {
+        let previous: i64 = self
+            .0
+            .query_row("SELECT attempt FROM tasks WHERE name=?1", [name], |r| {
+                r.get(0)
+            })
+            .map_err(sql)?;
+        let number = previous
+            .checked_add(1)
+            .filter(|n| *n > 0)
+            .ok_or_else(invalid)?;
+        let lock = guard(dir, name, number, true)?;
+        lock.try_lock().map_err(io::Error::from)?;
+        let n = self
+            .0
             .execute(
-                "UPDATE tasks SET code=?2, ms=?3 WHERE name=?1",
-                params![name, code, ms],
+                "UPDATE tasks SET phase='pending', attempt=?2 WHERE name=?1 AND attempt=?3",
+                params![name, number, previous],
             )
             .map_err(sql)?;
+        if n != 1 {
+            return Err(invalid());
+        }
+        Ok(Attempt {
+            number,
+            _guard: lock,
+        })
+    }
+
+    pub fn launch_failed(&self, name: &str, attempt: &Attempt) -> io::Result<()> {
+        let n = self.0.execute(
+            "UPDATE tasks SET phase='launch_failed' WHERE name=?1 AND attempt=?2 AND phase='pending'",
+            params![name, attempt.number],
+        ).map_err(sql)?;
+        if n != 1 {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    pub fn finish(&self, name: &str, attempt: &Attempt, code: i32, ms: i64) -> io::Result<()> {
+        let n = self
+            .0
+            .execute(
+                "UPDATE tasks SET code=?2, ms=?3, phase='saved'
+             WHERE name=?1 AND attempt=?4 AND phase='pending'",
+                params![name, code, ms, attempt.number],
+            )
+            .map_err(sql)?;
+        if n != 1 {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    pub fn status(&self, dir: &Path, filter: Option<&str>, json: bool) -> io::Result<()> {
+        // Probe locks while this read snapshot is live. Release it before
+        // writing anything to stdout, including a potentially blocked pipe.
+        let mut result = Vec::new();
+        {
+            let mut stmt = self
+                .0
+                .prepare(
+                    "SELECT name,attempt,phase,code,ms FROM tasks
+                 WHERE ?1 IS NULL OR name=?1 ORDER BY name",
+                )
+                .map_err(sql)?;
+            let mut rows = stmt.query([filter]).map_err(sql)?;
+            while let Some(row) = rows.next().map_err(sql)? {
+                let name: String = row.get(0).map_err(sql)?;
+                session_name(name.as_ref())?;
+                let attempt: i64 = row.get(1).map_err(sql)?;
+                let phase: String = row.get(2).map_err(sql)?;
+                let code: Option<u8> = row.get(3).map_err(sql)?;
+                let ms: Option<i64> = row.get(4).map_err(sql)?;
+                if result.len() >= 1024
+                    || attempt < 0
+                    || code.is_some() != ms.is_some()
+                    || ms.is_some_and(|n| n < 0)
+                {
+                    return Err(invalid());
+                }
+                let state = match phase.as_str() {
+                    "saved" if code.is_some() => "finished",
+                    "saved" if attempt == 0 => "ready",
+                    "launch_failed" if attempt > 0 => "launch_failed",
+                    "pending" if attempt > 0 => {
+                        if supervised(dir, &name, attempt)? {
+                            "running"
+                        } else {
+                            "unconfirmed"
+                        }
+                    }
+                    _ => return Err(invalid()),
+                };
+                result.push(Current {
+                    name,
+                    attempt,
+                    state,
+                    exit_code: code.filter(|_| state == "finished"),
+                    elapsed_ms: ms.filter(|_| state == "finished"),
+                });
+            }
+        }
+        if filter.is_some() && result.is_empty() {
+            return Err(io::Error::other("la sesión no existe"));
+        }
+        let mut out = io::stdout().lock();
+        if json {
+            writeln!(out, "{}", serde_json::json!({"schema":1,"tasks":result}))?;
+        } else {
+            writeln!(out, "SESIÓN\tINTENTO\tESTADO\tSALIDA\tTIEMPO")?;
+            for task in result {
+                let label = match task.state {
+                    "ready" => "Sin ejecutar",
+                    "running" => "En curso",
+                    "finished" => "Terminada",
+                    "launch_failed" => "No arrancó",
+                    _ => "Sin confirmar",
+                };
+                write!(out, "{}\t{}\t{label}\t", task.name, task.attempt)?;
+                if let (Some(code), Some(ms)) = (task.exit_code, task.elapsed_ms) {
+                    writeln!(out, "{code}\t{ms}ms")?;
+                } else {
+                    writeln!(out, "-\t-")?;
+                }
+            }
+        }
         Ok(())
     }
 }

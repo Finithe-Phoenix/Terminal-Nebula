@@ -48,7 +48,7 @@ fn run() -> io::Result<i32> {
     match (action, args.len()) {
         (_, 0) | ("--help" | "-h", _) => {
             println!(
-                "{HELP}\n{}\nneb edit ARCHIVO\n{}\n{}",
+                "{HELP}\nneb status [NOMBRE] [--json]\n{}\nneb edit ARCHIVO\n{}\n{}",
                 project_cli::HELP,
                 doctor::HELP,
                 linux::HELP
@@ -73,6 +73,8 @@ fn run() -> io::Result<i32> {
         ("session", _) => return live::dispatch(&args[1..], &root()?.join("live")),
         #[cfg(not(feature = "apk-tools"))]
         ("shell", 2) => {}
+        ("status", 1 | 2) => {}
+        ("status", 3) if args[2] == "--json" => {}
         ("list", 2) if args[1] == "--json" => {}
         ("list", 1) | ("new", 2) | ("cd", 3) | ("run", 3..) => {}
         _ => return Err(io::Error::other(HELP)),
@@ -89,6 +91,15 @@ fn run() -> io::Result<i32> {
     if action == "list" {
         db.list(args.len() == 2)?;
         return Ok(0);
+    }
+    if action == "status" {
+        let json = args.last().is_some_and(|arg| arg == "--json");
+        let name = if args.len() == 1 + usize::from(json) {
+            None
+        } else {
+            Some(session_name(&args[1])?)
+        };
+        return db.status(&store, name, json).map(|_| 0);
     }
     let name = session_name(&args[1])?;
 
@@ -114,18 +125,26 @@ fn run() -> io::Result<i32> {
         db.change_dir(name, &dir)?;
         return Ok(0);
     }
+    let attempt = db.begin_attempt(&store, name)?;
     let start = Instant::now();
     let status = match action {
         #[cfg(not(feature = "apk-tools"))]
         "shell" => pty::shell(&working)?,
-        _ => Command::new(&args[2])
+        _ => match Command::new(&args[2])
             .args(&args[3..])
             .current_dir(&working)
             .env_remove("PWD")
-            .status()?,
+            .spawn()
+        {
+            Ok(mut child) => child.wait()?,
+            Err(error) => {
+                db.launch_failed(name, &attempt)?;
+                return Err(error);
+            }
+        },
     };
     let code = exit_code(status);
-    db.finish(name, code, start.elapsed().as_millis() as i64)?;
+    db.finish(name, &attempt, code, start.elapsed().as_millis() as i64)?;
     Ok(code)
 }
 

@@ -1,0 +1,20 @@
+{
+  "complete": false,
+  "os": "linux",
+  "arch": "x86_64",
+  "cycles": {
+    "n": 372,
+    "p50_ms": 56,
+    "p95_ms": 69,
+    "max_ms": 124
+  },
+  "last_cycle_ms": 22260056,
+  "turns": {
+    "n": 37,
+    "p50_ms": 33,
+    "p95_ms": 41,
+    "max_ms": 42
+  },
+  "last_turn_ms": 21600038,
+  "reattachments": 144
+}

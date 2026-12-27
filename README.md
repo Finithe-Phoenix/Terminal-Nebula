@@ -45,7 +45,7 @@ Escribe `neb doctor` para comprobar PTY, Git, Python, SQLite y la lectura del c�
 
 Prueba `neb tool verify`, `git --version` y `python3 -V`. Abre `neb edit check.py`, escribe `print("Hola")` y pulsa **Esc** seguido de **W**. Ejecuta `python3 check.py`. La [guía de desarrollo sin conexión](docs/OFFLINE.md) incluye el primer commit y la exportación de un repositorio a Linux.
 
-Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. Para automatizar la consulta usa [`neb list --json`](docs/TASKS.md). [Herramientas de la APK](docs/TOOLS.md).
+Con `neb new demo` registra el directorio actual. En otra pestaña, `neb run demo cat prueba.txt` ejecuta la tarea allí. `neb list` muestra resultados, duración y ruta. Desde 0.4.30, [`neb status demo`](docs/TASKS.md) indica si el intento más reciente está en curso, terminó, falló al arrancar o quedó sin confirmar. Usa `neb status demo --json` en scripts. `neb list --json` conserva el último resultado guardado. [Herramientas de la APK](docs/TOOLS.md).
 
 Antes de reinstalar, usa **Paneles → Proyectos → Copias cifradas**. [Verifica la restauración](docs/BACKUPS.md) y conserva Git y los archivos ocultos por separado.
 
@@ -159,6 +159,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
+python3 tests/task_status.py
 python3 tests/parallel_tasks.py
 python3 tests/editor.py
 timeout 65s python3 tests/workspace.py

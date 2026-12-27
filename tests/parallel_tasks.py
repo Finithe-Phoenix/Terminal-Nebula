@@ -1,5 +1,6 @@
 """Exercise simultaneous migration, writers and readers using the real CLI."""
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -39,6 +40,10 @@ def exercise(executable, root):
 
     with ThreadPoolExecutor(10) as pool:
         expected = list(pool.map(worker, range(10)))
+    rows = json.loads(call(root, 0, "status", "--json"))["tasks"]
+    assert [(r["name"], r["attempt"], r["state"], r["exit_code"]) for r in rows] == [
+        (name, 50, "finished", code) for name, _, code in sorted(expected)
+    ] + [("import", 0, "finished", 23)]
     path = sessions / "tasks.sqlite3"
     db = sqlite3.connect(path)
     try:

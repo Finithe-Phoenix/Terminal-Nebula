@@ -28,7 +28,47 @@ La carpeta y la duración cambian según el equipo.
 {"schema":1,"tasks":[{"name":"ejemplo","cwd":"/home/dev","exit_code":17,"elapsed_ms":4}]}
 ~~~
 
-## Contrato para scripts
+## Último intento desde 0.4.30
+
+Ejecuta `neb status` para ver todas las tareas, o `neb status ejemplo`
+para ver una sola. Para automatizar, usa `neb status ejemplo --json`.
+Un proceso puede leer el estado mientras otro ejecuta la tarea.
+
+~~~json
+{"schema":1,"tasks":[{"name":"ejemplo","attempt":2,"state":"running","exit_code":null,"elapsed_ms":null}]}
+~~~
+
+| Estado | Significado | Acción |
+| --- | --- | --- |
+| `ready` | Tarea sin resultado ni intentos registrados | Iniciar cuando corresponda |
+| `running` | El supervisor conserva el bloqueo del intento | Esperar y volver a consultar |
+| `finished` | Resultado guardado | Revisar `exit_code` y `elapsed_ms` |
+| `launch_failed` | Falló el arranque de `neb run` | Revisar ejecutable, ruta y permisos |
+| `unconfirmed` | El supervisor dejó de estar disponible sin guardar el resultado | Comprobar procesos y efectos antes de repetir |
+
+El supervisor puede desaparecer y dejar al hijo ejecutándose. Una señal
+que alcanza solo al hijo puede producir un resultado confirmado de 128 más
+el número de señal. Un fallo de la consulta devuelve un código distinto de
+cero. Una consulta correcta puede informar de una tarea fallida.
+
+El número `attempt` aumenta por nombre al registrar el intento antes del
+arranque. Las tareas migradas arrancan con contador cero y conservan el
+resultado anterior si existe. Solo el estado `finished` incluye código y
+duración. El informe omite rutas, argumentos y salida. Los nombres pueden
+ser sensibles. Cada consulta refleja el último intento de cada tarea en
+esa base local. Compara el contador si otro operador puede lanzar una
+nueva ejecución. La consulta no ejecuta comandos.
+
+Prueba [estado.sh](../examples/estado.sh) con `sh estado.sh` en una pestaña
+normal. Crea `~/nebula-estado-0430` una sola vez. En otra pestaña puedes leer
+el segundo intento y comprobar que el archivo contiene una sola línea.
+
+~~~sh
+NEBULA_HOME="$HOME/nebula-estado-0430/datos" neb status demo --json
+cat "$HOME/nebula-estado-0430/veces"
+~~~
+
+## Contrato de neb list para scripts
 
 - Comprueba que la consulta haya terminado correctamente y que `schema` valga 1.
   La salida estándar contiene un documento JSON UTF-8 seguido de un salto

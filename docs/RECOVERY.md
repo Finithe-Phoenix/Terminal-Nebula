@@ -80,8 +80,12 @@ La CLI usa SQLite integrado con Rust y un esquema versionado independiente
 del de las pestañas. Se crea el archivo con modo 0600. Guarda hasta 1 024
 tareas, con nombre de hasta 48 caracteres ASCII y ruta de hasta 4 096 bytes.
 Cada tarea registra su última salida numérica y duración en milisegundos.
-Un bloqueo por nombre impide ejecutar dos tareas del mismo nombre al mismo
-tiempo. Las tareas distintas comparten transacciones cortas.
+Desde 0.4.30 la migración a esquema 2 añade contador y fase en la misma
+transacción. Las versiones que solo admiten esquema 1 rechazan esta base.
+Un bloqueo por nombre serializa a los supervisores de la misma tarea.
+Dos archivos por nombre alternan el bloqueo del intento. El supervisor
+lo conserva hasta guardar el resultado. Si se pierde, [neb status](TASKS.md)
+puede informar de un intento sin confirmar, incluso si el hijo sigue vivo. Las tareas distintas comparten transacciones cortas.
 Si SQLite está ocupado mientras se abre la base, la CLI cierra esa conexión y
 vuelve a intentar la apertura durante unos tres segundos. La espera se limita
 a la preparación de la base. La CLI nunca vuelve a ejecutar por sí sola un
@@ -89,7 +93,7 @@ comando que ya arrancó.
 
 1. Deja terminar las tareas de la versión anterior y respalda el directorio
    privado antes de cambiar de versión.
-2. Ejecuta `neb list`. Se importan los archivos `*.state` existentes en una
+2. Ejecuta `neb list`. Al crear la base se importan los archivos `*.state` existentes en una
    sola transacción. Los originales se conservan. Un registro inválido
    cancela la migración y comunica qué archivo revisar. Comprueba que cada
    nombre, ruta y resultado coincidan con los datos anteriores.
@@ -110,6 +114,8 @@ antes de repetirlo.
   de tareas y la recuperación después de terminar un escritor sin confirmar.
   La prueba de disco lleno limita las páginas de SQLite para generar
   `SQLITE_FULL` sin llenar el disco anfitrión.
+- `python3 tests/task_status.py` comprueba la migración del esquema 1 y la
+  pérdida de supervisión con el comando todavía en ejecución.
 - `python3 tests/parallel_tasks.py` comprueba la migración simultánea, diez
   escritores con 500 ejecuciones, 170 lecturas, rutas Unicode y la integridad
   de SQLite. Acepta como argumento la ruta de la CLI compilada en Linux.
