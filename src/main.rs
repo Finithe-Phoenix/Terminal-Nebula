@@ -69,6 +69,13 @@ fn run() -> io::Result<i32> {
         ("workspace", _) => return project_cli::dispatch(&args[1..]),
         ("--version" | "-V", 1) => {
             println!("neb {} ({})", env!("CARGO_PKG_VERSION"), env::consts::ARCH);
+            #[cfg(feature = "apk-tools")]
+            if let Some(revision) = option_env!("NEBULA_APK_REVISION") {
+                if let Some(version) = option_env!("NEBULA_APK_VERSION") {
+                    println!("APK {version}");
+                }
+                println!("Git {revision}");
+            }
             return Ok(0);
         }
         #[cfg(not(feature = "apk-tools"))]

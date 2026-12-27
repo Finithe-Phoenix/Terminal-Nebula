@@ -14,6 +14,7 @@ if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
 fi
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
 android/build-native.sh
+test "$(cat android/app/src/main/assets/nebula-revision.txt)" = "$(git rev-parse HEAD)"
 (cd android && ./gradlew --no-build-cache :app:packageRelease :app:packagePilot)
 out=android/app/build/outputs/apk/release
 python3 android/notices.py --verify "$out/app-release-unsigned.apk"

@@ -1,10 +1,16 @@
 """Audit the final package after Gradle packaging and apksigner verification."""
 import hashlib
+import os
+from runpy import run_path
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile
+
+stamp = run_path(str(Path(__file__).with_name("check-revision.py")))
+commit = stamp["revision"](Path(sys.argv[1]), os.getenv("GITHUB_SHA"))
+print("Git", commit)
 
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
     assert apk.testzip() is None
@@ -25,6 +31,8 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
         assert {"libneb_git.so", "libneb_python.so", "libpython3.14.so",
                 "libsqlite3_python.so", "libnebpy_zlib.so"} <= files.keys()
         clients = ["libneb_core.so", "libneb_cli.so"]
+        if commit.encode("ascii") not in files["libneb_cli.so"]:
+            raise ValueError(f"{abi}: la CLI no contiene la revisión de la APK")
         for name, data in files.items():
             if name not in clients:
                 entry = f"{hashlib.sha256(data).hexdigest()} {name}".encode()

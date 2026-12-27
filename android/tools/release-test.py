@@ -40,6 +40,7 @@ def exercise_pilot(first, second, sha, store, cert, password):
 
 
 def exercise_devices(meta):
+    require(meta["revision"] == os.environ["GITHUB_SHA"], "Wrong revision after signing")
     # Only the runner's disposable signing certificates are used. No device
     # data is synthesized for acceptance or published as physical evidence.
     with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
@@ -47,16 +48,27 @@ def exercise_devices(meta):
         command = [sys.executable, "android/tools/check-devices.py", root,
                    "--channel", "pilot" if pilot else "release",
                    "--commit", os.environ["GITHUB_SHA"], "--certificate", meta["certificate_sha256"]]
-        def run(name, prepare=False):
+        builds = Path(prefix + "inputs")
+        pair = ["--builds", builds/"first", builds/"second", "--sha256", meta["unsigned_sha256"],
+                "--previous", prefix + "prior.apk"]
+
+        def run(name, prepare=False, *, strict=True, wrong_revision=False):
             args = command + ["--apk", prefix + name + ".apk"]
+            if strict:
+                args.extend(pair)
+            if wrong_revision:
+                index = args.index("--commit") + 1
+                args[index] = ("1" if args[index][0] == "0" else "0") + args[index][1:]
             if prepare:
                 args.append("--prepare")
             return subprocess.run(args, capture_output=True, timeout=150)
-        require(run("other", True).returncode == 2 and not root.exists(), "Different signer accepted")
+        require(run("other", True, strict=False).returncode == 2 and not root.exists(), "Different signer accepted")
+        require(run("current", True, strict=False, wrong_revision=True).returncode == 2 and not root.exists(),
+                "Mismatched commit accepted")
         result = run("current", True)
         require(result.returncode == 0 and json.loads(result.stdout)["status"] == "prepared",
                 "Device template failed")
-        require(run("current", True).returncode == 2, "Existing folder accepted")
+        require(run("current", True, strict=False).returncode == 2, "Existing folder accepted")
         for folder in ("telefono", "tableta"):
             worksheet = json.loads((root/folder/"base.json").read_bytes())
             require(worksheet["device"]["apk"] == meta["apk_sha256"]
@@ -65,12 +77,15 @@ def exercise_devices(meta):
         reviewed = run("current")
         require(reviewed.returncode == 1, "Empty device folder accepted")
         report = json.loads(reviewed.stdout)
+        require(report["build"]["revision_embedded"] and report["build"]["unsigned_sha256"] == meta["unsigned_sha256"]
+                and report["build"]["previous_version_code"] == 13, "Build identity was not verified")
         require(report["status"] == "incomplete" and report["physical_verification_required"]
                 and all("missing/jornada.jsonl" in r["issues"] for r in report["devices"].values()),
                 "Missing day not detected")
         (evidence / (prefix + "device-review.json")).write_text(json.dumps({
             "scope": "CI temporary signature and empty directories only",
             "channel": report["build"]["channel"], "version_code": meta["version_code"],
+            "build": report["build"], "different_revision_rejected": True,
             "different_signer_rejected": True, "existing_folder_preserved": True,
             "initial_status": report["status"], "pending_per_device": 41,
         }, indent=2) + "\n")
@@ -205,6 +220,14 @@ def device():
     enter("echo LINES-$(wc -l < count)", r"LINES- *1\b")
     enter("neb list", r"api\s+17\s+\d+ms")
     print("Same signer accepted. UID, folder, single write and task result preserved.", flush=True)
+    version = enter("neb --version", "Git " + os.environ["GITHUB_SHA"][:12])
+    require("APK " + record["candidate"]["version_name"] in version, "Wrong packaged version")
+    # Check the old task before executing any new command under that name.
+    inspect = """neb status api --json | python3 -c 'import json,sys; t=json.load(sys.stdin)["tasks"][0]; print("CHECK",t["attempt"],t["state"],t["exit_code"])'"""
+    enter(inspect, r"CHECK 0 finished 17")
+    enter("neb run api sh -c 'exit 23'; echo AGAIN-$?", "AGAIN-23")
+    enter(inspect, r"CHECK 1 finished 23")
+    print("NEBULA_MIGRATION_OK imported=17 attempt=0 next=23 attempt=1", flush=True)
     enter("neb doctor", "Doctor OK")
     (evidence / (prefix + "release.png")).write_bytes(subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=30))
     channel = "pilot" if pilot else "release"

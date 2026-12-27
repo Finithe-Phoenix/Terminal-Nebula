@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 update = run_path(str(Path(__file__).with_name("check-update.py")))
+stamp = run_path(str(Path(__file__).with_name("check-revision.py")))
 PACKAGE = "dev.nebula.terminal"
 PILOT = PACKAGE + ".pilot"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -117,6 +118,8 @@ def verify(unsigned, signed, expected, certificate, sdk, package=PACKAGE):
     tools = sdk / "build-tools/35.0.0"
     meta = update["inspect"](signed, tools)
     validate(meta, certificate, package)
+    if meta["version_code"] >= stamp["FIRST_CODE"]:
+        meta["revision"] = stamp["revision"](signed)
     return dict(**meta, unsigned_sha256=expected, permissions=audit(signed, sdk, package),
                 unchanged_entries=same_payload(unsigned, signed))
 

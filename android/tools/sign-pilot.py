@@ -25,6 +25,8 @@ def inspect_inputs(args, staged):
     raw = subprocess.check_output([tools / "aapt", "dump", "badging", staged], text=True, timeout=60)
     candidate = update["parse_package"](raw)
     release["compatibility"](candidate, pilot)
+    if candidate["version_code"] >= release["stamp"]["FIRST_CODE"]:
+        candidate["revision"] = release["stamp"]["revision"](staged)
     permissions = release["audit"](staged, args.sdk, pilot)
     result = dict(candidate=candidate, unsigned_sha256=args.sha256, permissions=permissions)
     if args.previous:

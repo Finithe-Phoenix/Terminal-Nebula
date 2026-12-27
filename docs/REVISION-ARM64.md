@@ -6,6 +6,26 @@ El [verificador](../android/tools/check-devices.py) prepara dos fichas para una 
 
 Descarga `nebula-arm64-review` de la misma ejecución de CI que las APK. Extrae el paquete en una carpeta nueva y comprueba `sha256sum -c SHA256SUMS`. El archivo `REVISION` debe coincidir con el commit revisado. El paquete proporciona las fichas, guías y verificadores. Las APK se descargan aparte. Los JSON de `evidence/` describen certificados temporales y directorios vacíos de CI. Para probar el verificador sin hardware, ejecuta `python3 -B tests/device_review.py` con datos sintéticos.
 
+## Identificar la APK
+
+Desde 0.4.31 (código 40) el instalador de CI incluye el identificador
+completo del commit en `assets/nebula-revision.txt`. En la terminal de la
+app, `neb --version` muestra por separado las versiones de la CLI y la APK,
+y la revisión Git. Puedes comprobar el identificador antes de instalar
+con Python 3, sin teléfono ni SDK. Usa la revisión de 40 caracteres que
+aprobó el equipo por un canal independiente.
+
+~~~bash
+python3 android/tools/check-revision.py piloto-primero.apk --commit "$REVISION"
+~~~
+
+El verificador de revisión solo lee el identificador. Contrasta también la
+firma y la suma aprobada con el procedimiento siguiente. Las compilaciones
+nativas desde una carpeta con cambios o sin Git pueden indicar `local`
+y quedan fuera de esta verificación. Vuelve a ejecutar la compilación nativa
+después de cambiar de revisión. Para APK anteriores al código 40, la revisión
+de dispositivos conserva el modo anterior con `revision_embedded=false`.
+
 ## Preparar las dos fichas
 
 Usa Linux, Bash, Python 3.10+, JDK 17 y Android SDK Build Tools 35.0.0. Define `ANDROID_HOME`. No hace falta conectar los dispositivos al ordenador para preparar ni revisar las fichas. Las mediciones intermedias sí requieren ADB.
@@ -13,12 +33,29 @@ Usa Linux, Bash, Python 3.10+, JDK 17 y Android SDK Build Tools 35.0.0. Define `
 Completa primero la [firma del piloto](PILOT.md) o la [verificación de entrega](RELEASE.md). Identifica el instalador exacto distribuido, el commit de la compilación y la huella SHA-256 del **certificado público** aprobado. Comprueba esa huella por un canal de confianza. No se necesita una clave privada. Trabaja desde la raíz del kit o del repositorio.
 
 ~~~bash
-REVISION=$(head -1 primera/toolchain.txt)  # En el kit de revisión también sirve REVISION=$(cat REVISION)
+test "$(cat REVISION)" = "${REVISION:?Indica la revisión aprobada}" || exit 1  # Desde el kit
 datos=(--apk piloto-primero.apk --channel pilot --commit "$REVISION" --certificate "${HUELLA_PILOTO:?Falta la huella pública aprobada}")
+datos+=(--builds primera segunda --sha256 "${SHA256_APROBADO:?Falta la suma de la APK sin firmar}")
+# Para una actualización, añade también la APK firmada que recibió el equipo.
+# datos+=(--previous piloto-anterior.apk)
 python3 android/tools/check-devices.py ensayo --prepare "${datos[@]}"
 ~~~
 
-Para una candidata de producción usa el canal `release`, su instalador, revisión y certificado. La preparación exige un directorio nuevo. Verifica firma, identidad, arquitectura, SDK mínimo y ausencia de depuración. La revisión Git se declara y debe cotejarse con el registro de compilación. El programa no puede inferirla a partir de la firma.
+Para una candidata de producción usa el canal `release`, su instalador, revisión y certificado. La preparación exige un directorio nuevo. Verifica firma, identidad, arquitectura, SDK mínimo y ausencia de depuración. Desde el repositorio puedes omitir la comprobación del archivo `REVISION` del kit.
+
+Con `--builds` y `--sha256` se comparan los dos archivos sin firmar,
+sus registros de herramientas y revisión, la suma aprobada y todas las
+entradas de la APK firmada, permisos y alineación. Usa las carpetas originales
+de [piloto](PILOT.md) o [entrega](RELEASE.md). Con `--previous` se exige
+el mismo canal, certificado y compatibilidad y un código de versión creciente.
+El resultado contiene las huellas de las APK revisadas, sin claves ni rutas.
+La prueba de actualización en los dos dispositivos sigue siendo necesaria.
+
+Para una inspección básica sin las compilaciones iniciales, omite
+`--builds` y `--sha256` juntos. El resumen mostrará `unsigned_sha256=null`.
+Este modo admite instaladores antiguos. La revisión incrustada por sí sola
+no acredita que se haya compilado el código revisado. Comprueba la procedencia
+de ambos trabajos y la aprobación de sus sumas.
 
 1. Guarda una copia privada de [Ficha-ARM64.html](Ficha-ARM64.html) y ábrela con un navegador. Funciona sin red.
 2. Pulsa **Abrir ficha** y elige `ensayo/telefono/base.json` o `ensayo/tableta/base.json`. Las 41 comprobaciones comienzan pendientes. Se puede importar una ficha anterior de 38 pruebas del mismo equipo y compilación. Verifica siempre la identificación. Las tres pruebas añadidas quedan pendientes.

@@ -9,6 +9,8 @@ from runpy import run_path
 import stat
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
+from zipfile import BadZipFile
 
 HERE = Path(__file__).resolve().parent
 release = run_path(str(HERE / "check-release.py"))
@@ -39,13 +41,42 @@ def names():
     return result
 
 
-def identify(apk, sdk, channel, commit, cert):
+def build_pair(paths, expected, commit, channel):
+    require(len(paths) == 2 and re.fullmatch("[a-f0-9]{64}", expected))
+    filename = f"app-{channel}-unsigned.apk"
+    first, second = (folder / filename for folder in paths)
+    require(all(stat.S_ISREG(path.lstat().st_mode) for path in (first, second)))
+    require(release["identical"](first, second) == expected)
+    a, b = (read(folder/"toolchain.txt") for folder in paths)
+    require(a == b and a.startswith(commit.encode("ascii") + b"\n"))
+    release["stamp"]["revision"](first, commit)
+    return first
+
+
+def identify(apk, sdk, channel, commit, cert, builds=None, sha256=None, previous=None):
     require(re.fullmatch("[a-f0-9]{40}", commit) and re.fullmatch("[a-f0-9]{64}", cert))
     package = release["PILOT" if channel == "pilot" else "PACKAGE"]
-    meta = release["update"]["inspect"](apk, sdk / "build-tools/35.0.0")
-    release["validate"](meta, cert, package)
-    return dict(apk=meta["apk_sha256"], revision=commit, channel=channel,
-                version=meta["version_name"], version_code=meta["version_code"])
+    tools = sdk / "build-tools/35.0.0"
+    require(bool(builds) == bool(sha256))
+    if builds:
+        first = build_pair(builds, sha256, commit, channel)
+        meta = release["verify"](first, apk, sha256, cert, sdk, package)
+    else:
+        meta = release["update"]["inspect"](apk, tools)
+        release["validate"](meta, cert, package)
+    embedded = meta["version_code"] >= release["stamp"]["FIRST_CODE"]
+    if embedded:
+        release["stamp"]["revision"](apk, commit)
+    result = dict(apk=meta["apk_sha256"], revision=commit, channel=channel,
+                  version=meta["version_name"], version_code=meta["version_code"],
+                  revision_embedded=embedded, unsigned_sha256=sha256)
+    if previous:
+        old = release["update"]["inspect"](previous, tools)
+        release["validate"](old, cert, package)
+        release["update"]["compare"](old, meta)
+        result["previous_apk"] = old["apk_sha256"]
+        result["previous_version_code"] = old["version_code"]
+    return result
 
 
 def base(identity, form):
@@ -206,13 +237,20 @@ def main():
     parser.add_argument("--prepare", action="store_true", help="Crea dos fichas iniciales en una ruta nueva")
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--builds", nargs=2, type=Path, metavar=("PRIMERA", "SEGUNDA"),
+                        help="Directorios de dos compilaciones sin firmar de la misma revisión")
+    parser.add_argument("--sha256", help="Huella aprobada de la APK sin firmar")
+    parser.add_argument("--previous", type=Path, help="APK firmada distribuida anteriormente")
     parser.add_argument("--certificate", required=True, help="SHA-256 del certificado público esperado")
     parser.add_argument("--channel", choices=("pilot", "release"), default="pilot")
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=sdk, required=not sdk)
     args = parser.parse_args()
+    if (args.builds is None) != (args.sha256 is None):
+        parser.error("Usa --builds y --sha256 juntos")
     try:
-        identity = identify(args.apk, args.sdk, args.channel, args.commit, args.certificate)
+        identity = identify(args.apk, args.sdk, args.channel, args.commit, args.certificate,
+                            args.builds, args.sha256, args.previous)
         if args.prepare:
             prepare(args.directory, identity)
             print(json.dumps(dict(status="prepared", build=identity)))
@@ -223,8 +261,8 @@ def main():
         return 0 if result["status"] == "consistent" else 1
     except FileExistsError:
         print("Elige una carpeta nueva para preparar las fichas.", file=sys.stderr)
-    except (*INVALID, subprocess.SubprocessError):
-        print("Revisa la APK firmada, certificado, canal, revisión, SDK y carpeta de pruebas.", file=sys.stderr)
+    except (*INVALID, subprocess.SubprocessError, BadZipFile, ET.ParseError):
+        print("Revisa la APK firmada, certificado, canal, revisión, compilaciones, versión anterior, SDK y carpeta de pruebas.", file=sys.stderr)
     return 2
 
 

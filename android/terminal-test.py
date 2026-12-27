@@ -274,6 +274,8 @@ def offline_tools():
     def read_file(name):
         return adb("exec-out", "run-as", package, "cat", "files/offline/" + name)
 
+    command("neb --version", "Git " + os.environ["GITHUB_SHA"][:12])
+    record("NEBULA_REVISION_OK " + os.environ["GITHUB_SHA"])
     command("neb tool verify", "python OK")
     command("neb tool search py", r"python 3\.14\.11 · activo")
     command("neb tool version git", r"git 2\.56\.1 · activo")

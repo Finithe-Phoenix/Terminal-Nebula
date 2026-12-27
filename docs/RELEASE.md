@@ -76,6 +76,8 @@ y copia automática. Compara nombres, orden, compresión y contenido de las
 entradas con la compilación aprobada. El informe incluye la suma de la
 APK firmada que se entregaría al propietario.
 
+Desde el código 40, la [revisión del equipo](REVISION-ARM64.md) permite comprobar en una sola operación las dos compilaciones, el commit incluido dentro de la APK, la firma y la compatibilidad con el instalador anterior. La primera línea de cada `toolchain.txt` debe coincidir con la revisión aprobada.
+
 ## Ensayo de actualización y reversión
 
 La [prueba automatizada](../android/tools/release-test.py) firma en un

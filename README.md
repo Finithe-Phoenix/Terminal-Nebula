@@ -17,6 +17,8 @@ Terminal para Android con núcleo en Rust. Hay dos formas de probar el proyecto.
 
 [Guía de Linux](docs/LINUX.md) · [Ejemplo de procesamiento de registros](examples/linux.sh) · [Mediciones de 0.4.28](docs/3a4f2aa/README.md)
 
+En las APK de CI desde 0.4.31, `neb --version` muestra la versión de la CLI, la de la APK y la revisión de Git. Para comprobar un instalador antes de usarlo sigue la [guía del equipo](docs/REVISION-ARM64.md).
+
 Desde 0.4.29 puedes consultar 109 nombres, verificar los requisitos de una tarea y ejecutar la herramienta seleccionada en Android o Linux.
 
 ~~~sh

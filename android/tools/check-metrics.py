@@ -151,7 +151,10 @@ if __name__ == "__main__":
         if args.workload:
             with args.workload.open("rb") as f:
                 raw = f.read(32769)
-        report = review(load(args.report), load(args.load) if args.load else None,
+        first = load(args.report)
+        if isinstance(first, dict) and positive(first.get("version_code")) and first["version_code"] >= metrics["stamp"]["FIRST_CODE"]:
+            require(metrics["stamp"]["revision"](args.apk).startswith(args.commit))
+        report = review(first, load(args.load) if args.load else None,
                         "energy-idle" if args.load else args.scenario,
                         metrics["digest"](args.apk), args.commit, args.channel, raw)
         print(json.dumps(report, indent=2, allow_nan=False))

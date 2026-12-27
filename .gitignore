@@ -6,6 +6,7 @@
 /android/app/src/main/jniLibs/
 *.jks
 *.keystore
+/android/app/src/main/assets/nebula-revision.txt
 /android/app/src/main/assets/rust-notices.txt
 /android/__pycache__/
 /android/app/src/main/assets/py314/

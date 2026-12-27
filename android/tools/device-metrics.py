@@ -4,10 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from runpy import run_path
 import subprocess
 import sys
 import time
 
+stamp = run_path(str(Path(__file__).with_name("check-revision.py")))
 BASE = "dev.nebula.terminal"
 CHANNELS = {name: BASE + "." + name for name in ("debug", "pilot", "benchmark")}
 CHANNELS["release"] = BASE
@@ -140,6 +142,9 @@ def measure(scenario, refresh, commit, channel="debug", apk=None, form=None):
     code = integer(r"^\s*versionCode=(\d+)", info)
     if not version or not code:
         raise RuntimeError("No se encontró la versión instalada")
+    if apk and code >= stamp["FIRST_CODE"]:
+        if not stamp["revision"](apk).startswith(commit):
+            raise ValueError("La revisión indicada difiere de la APK instalada")
     hz = int(read("getconf", "CLK_TCK"))
     pid = read("pidof", "-s", package)
     if not re.fullmatch("[1-9][0-9]*", pid):

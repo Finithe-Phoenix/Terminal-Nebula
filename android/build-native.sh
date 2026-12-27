@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Stamp the same revision into the Rust command and the signed app assets.
+# An edited checkout or a source folder without Git must not claim a clean HEAD.
+revision=local
+if head=$(git rev-parse --verify HEAD 2>/dev/null) && [[ $head =~ ^[a-f0-9]{40}$ ]] &&
+    git diff --quiet HEAD -- && [[ -z $(git ls-files --others --exclude-standard) ]]; then
+    revision=$head
+fi
+export NEBULA_APK_REVISION="$revision"
+version=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' android/app/build.gradle.kts)
+[[ $version =~ ^[a-zA-Z0-9.+-]+$ ]]
+export NEBULA_APK_VERSION="$version"
 python3 android/notices.py
 python3 android/tools/ssh.py
 android/tools/build.sh
@@ -24,3 +35,4 @@ for arch in aarch64 x86_64; do
     "$toolchain/llvm-strip" -o "$dest/libneb_cli.so" "target/$target/release/neb"
     "$toolchain/llvm-readelf" -l "$dest/libneb_cli.so" | grep 'Requesting program interpreter: /system/bin/linker64'
 done
+printf '%s\n' "$revision" > android/app/src/main/assets/nebula-revision.txt

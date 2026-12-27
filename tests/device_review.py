@@ -118,3 +118,93 @@ with TemporaryDirectory() as temp:
     (phone/"jornada.jsonl").symlink_to(phone/"original")
     assert "invalid/jornada.jsonl" in review(directory, identity)["devices"]["phone"]["issues"]
 print("Synthetic device review OK: two worksheets, 82 rows, 16 PTY reports, 2 days, identity, energy and privacy")
+
+# Inert APK-shaped ZIPs. Validate the actual embedded revision and the pair of
+# unsigned builds independently from the mocked SDK boundary.
+from unittest.mock import patch
+import warnings
+from zipfile import ZipFile
+
+
+def reject_build(function, *args):
+    try:
+        function(*args)
+    except ValueError:
+        return
+    raise AssertionError("Se aceptó una compilación incompatible")
+
+
+release = check["release"]
+stamp = release["stamp"]
+revision = stamp["revision"]
+commit = identity["revision"]
+different = "f"*40
+payload = (commit + "\n").encode()
+with TemporaryDirectory() as folder:
+    work = Path(folder)
+    builds = [work/"one", work/"two"]
+    for path in builds:
+        path.mkdir()
+        (path/"toolchain.txt").write_bytes(payload + b"toolchain\n")
+    first, second = (folder/"app-pilot-unsigned.apk" for folder in builds)
+    signed = work/"candidate.apk"
+    previous = work/"previous.apk"
+
+    def sample(path, entries, body=b"program"):
+        with warnings.catch_warnings(), ZipFile(path, "w") as archive:
+            warnings.simplefilter("ignore", UserWarning)
+            archive.writestr("AndroidManifest.xml", b"manifest")
+            archive.writestr("classes.dex", body)
+            for entry in entries:
+                archive.writestr(stamp["ASSET"], entry)
+
+    for items in ([], [payload, payload], [payload[:-1]], [b"local\n"], [payload.upper()],
+                  [b"g"*40+b"\n"], [payload+b"\n"], [payload*4096]):
+        sample(first, items)
+        reject_build(revision, first)
+    first.write_bytes(b"not a zip")
+    reject_build(revision, first)
+    sample(first, [payload])
+    assert revision(first, commit) == commit
+    reject_build(revision, first, different)
+    second.write_bytes(first.read_bytes())
+    signed.write_bytes(first.read_bytes())
+    previous.write_bytes(b"previous")
+    checksum = release["digest"](first)
+    pair = check["build_pair"]
+    assert pair(builds, checksum, commit, "pilot") == first
+    reject_build(pair, [builds[0]]*2, checksum, commit, "pilot")
+    reject_build(pair, builds, "0"*64, commit, "pilot")
+    reject_build(pair, builds, checksum, different, "pilot")
+    toolchain = builds[1]/"toolchain.txt"
+    toolchain.write_bytes(payload+b"changed\n")
+    reject_build(pair, builds, checksum, commit, "pilot")
+    toolchain.write_bytes(payload+b"toolchain\n")
+    sample(second, [payload], b"other")
+    reject_build(pair, builds, checksum, commit, "pilot")
+    second.write_bytes(first.read_bytes())
+    cert = "a"*64
+
+    def inspect(path, tools):
+        return dict(package=release["PILOT"], certificate_sha256=cert, min_sdk=29,
+                    version_code=39 if path == previous else 40, version_name="fixture",
+                    apk_sha256=release["digest"](path), abis=["arm64-v8a", "x86_64"], debug=False)
+
+    identify = check["identify"]
+    args = [signed, work, "pilot", commit, cert]
+    with patch.dict(release["update"], inspect=inspect), patch.object(release["subprocess"], "run"), \
+            patch.object(release["subprocess"], "check_output", return_value=b"ignored"), \
+            patch.dict(release["audit"].__globals__, manifest=lambda *_: []):
+        result = identify(*args, builds, checksum, previous)
+        assert result["revision_embedded"] and result["previous_version_code"] == 39
+        assert result["unsigned_sha256"] == checksum and result["revision"] == commit
+        assert not identify(previous, *args[1:])["revision_embedded"]
+        reject_build(identify, signed, work, "pilot", different, cert)
+        reject_build(identify, *args, builds, checksum, signed)
+        reject_build(identify, *args, builds)
+        reject_build(identify, *args, None, checksum)
+        sample(signed, [payload], b"other")
+        reject_build(identify, *args, builds, checksum, previous)
+        sample(signed, [])
+        reject_build(identify, *args)
+print("Build identity OK: embedded revision, distinct unsigned files, payload, previous APK and legacy fallback")

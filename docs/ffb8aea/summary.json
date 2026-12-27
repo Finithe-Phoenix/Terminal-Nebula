@@ -1,0 +1,59 @@
+{
+  "commit": "ffb8aeafe1761eb2a4bc3ff8a63db9a9a1050672",
+  "run": 52057405725,
+  "debug_sha256": "34e527f8b1fa086533cac88514abf319f75ef3eee0a7cf947e40be2d757fa913",
+  "unsigned_sha256": "4124a91c2bc0525194e6b6bb383b173f219685d4ed0d2d6f577471141361917f",
+  "linux_x86_64": {
+    "binary": "a7cbb371e7a395eced7f24f5359f3cc70010d678cc6a0678c45e567fc6131737",
+    "elapsed_ms": 600835,
+    "tasks": 420,
+    "db": "ok",
+    "supervisors_lost": 42,
+    "confirmed": 378,
+    "observed_running": 420,
+    "query_us": {
+      "n": 21,
+      "p50": 2807,
+      "p95": 5697,
+      "max": 29651
+    }
+  },
+  "devices": {
+    "phone-reboot": {
+      "arch": "x86_64",
+      "available": 79,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 4,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      },
+      "identical": true
+    },
+    "phone-tab-2": {
+      "arch": "x86_64",
+      "available": 81,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 8,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      },
+      "identical": true
+    },
+    "tablet-tab-2": {
+      "arch": "x86_64",
+      "available": 81,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 11,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      },
+      "identical": true
+    }
+  }
+}
