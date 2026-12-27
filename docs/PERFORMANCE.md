@@ -124,6 +124,21 @@ Es un aviso simulado. Queda pendiente la prueba con poca RAM física.
 Los [resultados en Android](b06f6b6/README.md) incluyen mediciones del
 proceso con veinte shells y con una sola después de 100 000 números.
 
+## Revisión 0.4.31
+
+El [informe de la revisión ceeec4d](ceeec4d/README.md) reúne 272 aperturas,
+el detalle de las pulsaciones, desplazamiento, reposo, 20 sesiones e historial.
+Se verificaron los datos originales de Android 10 y 15 en emuladores x86_64.
+El script de medición se puede usar con la variante benchmark en un perfil
+de prueba ARM64, Android 12 o posterior. El control de ADB se probó con un
+transporte simulado. Queda pendiente la ejecución física.
+
+En las 32 pulsaciones con caché, el texto quedó listo en menos de 16 ms.
+Doce cuadros llegaron a enviarse en ese tiempo. En la pulsación más lenta,
+el texto estuvo listo a los 0,45 ms, el predibujo ocurrió a los 77,52 ms
+y el envío a los 181,14 ms. El p95 del total fue de 28,16 ms. Se requiere
+una comparación en hardware antes de atribuir el retraso a una causa.
+
 ## Lo que falta para cerrar H18
 
 Medir en una APK de rendimiento sin depurador. Registrar el tiempo desde

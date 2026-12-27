@@ -1,0 +1,13 @@
+{"arch":"x86_64","mode":"10m","os":"android","rounds":11,"schema":1}
+{"ms":257,"round":1,"start_ms":0}
+{"ms":169,"round":2,"start_ms":60000}
+{"ms":173,"round":3,"start_ms":120000}
+{"ms":178,"round":4,"start_ms":180000}
+{"ms":177,"round":5,"start_ms":240000}
+{"ms":171,"round":6,"start_ms":300000}
+{"ms":172,"round":7,"start_ms":360000}
+{"ms":171,"round":8,"start_ms":420000}
+{"ms":170,"round":9,"start_ms":480000}
+{"ms":171,"round":10,"start_ms":540000}
+{"ms":174,"round":11,"start_ms":600000}
+{"complete":true,"elapsed_ms":600174}

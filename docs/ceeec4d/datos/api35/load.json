@@ -1,0 +1,64 @@
+{
+  "protocol": "emulator-lines-v1",
+  "commit": "ceeec4dab5564cbf43ed9e3051aaab0d50fe3b86",
+  "api": 35,
+  "apk_sha256": "d08e33ef1d0e371020250af643ac04f358836718aae117c4a16fa0fbffad9bc7",
+  "lines_sha256": "a8adaa3d6f94d0f13e00a1b69baf22b49b9c5fc0f2450e9533aecec399880051",
+  "samples": [
+    {
+      "app_start": 3297,
+      "app_ticks": 166,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 44006,
+      "before_boot_ms": 660260,
+      "after_boot_ms": 660370
+    },
+    {
+      "app_start": 3297,
+      "app_ticks": 171,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 43973,
+      "before_boot_ms": 670260,
+      "after_boot_ms": 670380
+    },
+    {
+      "app_start": 3297,
+      "app_ticks": 175,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 44053,
+      "before_boot_ms": 680260,
+      "after_boot_ms": 680380
+    },
+    {
+      "app_start": 3297,
+      "app_ticks": 179,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 44161,
+      "before_boot_ms": 690260,
+      "after_boot_ms": 690380
+    },
+    {
+      "app_start": 3297,
+      "app_ticks": 184,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 44245,
+      "before_boot_ms": 700270,
+      "after_boot_ms": 700390
+    },
+    {
+      "app_start": 3297,
+      "app_ticks": 189,
+      "shell_start": 3415,
+      "shell_ticks": 0,
+      "pss_kib": 44410,
+      "before_boot_ms": 710270,
+      "after_boot_ms": 710390
+    }
+  ],
+  "resumed": true
+}

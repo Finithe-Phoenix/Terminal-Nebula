@@ -30,6 +30,7 @@ jobs:
       - run: python3 tests/screen_capture.py
       - run: python3 tests/startup.py
       - run: python3 tests/latency.py
+      - run: python3 -B docs/ceeec4d/pruebas.py
       - run: python3 tests/update.py
       - run: python3 tests/release.py
       - run: python3 tests/notices.py

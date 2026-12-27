@@ -1,0 +1,283 @@
+{
+  "protocol": "android-session-10m-v1",
+  "api": 35,
+  "abi": "x86_64",
+  "commit": "ceeec4dab5564cbf43ed9e3051aaab0d50fe3b86",
+  "apk": "d08e33ef1d0e371020250af643ac04f358836718aae117c4a16fa0fbffad9bc7",
+  "samples": [
+    {
+      "stage": "start",
+      "completed": 0,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 41249,
+      "uptime_ms": 104660,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 1,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 47375,
+      "uptime_ms": 111880,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 2,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 42144,
+      "uptime_ms": 166440,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 4,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 48260,
+      "uptime_ms": 292700,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 5,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 42810,
+      "uptime_ms": 347230,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 7,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 48731,
+      "uptime_ms": 470420,
+      "foreground_service": true
+    },
+    {
+      "stage": "detached",
+      "completed": 8,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 43247,
+      "uptime_ms": 527980,
+      "foreground_service": true
+    },
+    {
+      "stage": "finish",
+      "completed": 11,
+      "processes": [
+        {
+          "pid": 2952,
+          "start": 4666
+        },
+        {
+          "pid": 3063,
+          "start": 4836
+        },
+        {
+          "pid": 3702,
+          "start": 5698
+        },
+        {
+          "pid": 3697,
+          "start": 5692
+        },
+        {
+          "pid": 3698,
+          "start": 5694
+        }
+      ],
+      "pss_kib": 51374,
+      "uptime_ms": 734060,
+      "foreground_service": true
+    }
+  ],
+  "returns": [
+    {
+      "cycle": 1,
+      "pids": [
+        3702,
+        3697,
+        3698
+      ],
+      "git": 1,
+      "python": 7,
+      "task_exit": 17
+    },
+    {
+      "cycle": 2,
+      "pids": [
+        3702,
+        3697,
+        3698
+      ],
+      "git": 2,
+      "python": 14,
+      "task_exit": 17
+    },
+    {
+      "cycle": 3,
+      "pids": [
+        3702,
+        3697,
+        3698
+      ],
+      "git": 3,
+      "python": 21,
+      "task_exit": 17
+    }
+  ],
+  "doctor": "43727c94900acdfb785d8b85078e10c2545ba9d1936072543d6ee2c1f1c96358",
+  "final_pids": [
+    3063,
+    3702,
+    3697,
+    3698
+  ]
+}

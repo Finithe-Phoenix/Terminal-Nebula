@@ -1,0 +1,58 @@
+{
+  "commit": "ceeec4dab5564cbf43ed9e3051aaab0d50fe3b86",
+  "run": 52062263387,
+  "debug_sha256": "d08e33ef1d0e371020250af643ac04f358836718aae117c4a16fa0fbffad9bc7",
+  "physical_validation": "pending",
+  "channels": {
+    "pilot": {
+      "unsigned_sha256": "e3c8b1f48efc8f25658ae3472e212cf965e387a113908d8076c6918c337cae2d",
+      "same_bytes": true,
+      "previous_code": 13,
+      "code": 40,
+      "old_exit": 17,
+      "next_exit": 23,
+      "signing": "CI temporary only"
+    },
+    "release": {
+      "unsigned_sha256": "9292b284a651e8365c41baf547c3172cc0335f83b52d48cba41afd80b82f3491",
+      "same_bytes": true,
+      "previous_code": 13,
+      "code": 40,
+      "old_exit": 17,
+      "next_exit": 23,
+      "signing": "CI temporary only"
+    }
+  },
+  "android_x86_64": {
+    "phone-tab-2": {
+      "available": 81,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 8,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      }
+    },
+    "phone-reboot": {
+      "available": 79,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 22,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      }
+    },
+    "tablet-tab-2": {
+      "available": 81,
+      "latest": {
+        "attempt": 2,
+        "elapsed_ms": 9,
+        "exit_code": 17,
+        "name": "demo",
+        "state": "finished"
+      }
+    }
+  }
+}

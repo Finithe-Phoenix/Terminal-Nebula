@@ -1,0 +1,14 @@
+NEBULA_LAYOUT_V3_OK
+NEBULA_DAMAGED_DB_PRESERVED tabs history read write
+pss_one_kib=43214
+surfaces_for_20_tabs=1
+pss_20_kib=54655
+independent_ptys=20 unique_pids=20 rejected_tab_21=true
+lines_per_shell=1000 pss_after_output_kib=50315
+misses=20 pss_after_miss_kib=50358 native_miss_delta_bytes=-480
+independent_matches=20 pss_after_match_kib=54584 native_total_delta_bytes=4146144
+simulated_trim_count=20 trimmed_capacity_bytes=26558368
+pss_before_trim_kib=93844 pss_after_trim_kib=53590 native_trim_delta_bytes=-40663296
+scroll_500_verified=20 pss_scrolled_kib=53862
+picker_name=true picker_id=true detached_writes=20 same_pid_and_variable=20
+NEBULA_CAPACITY_OK
