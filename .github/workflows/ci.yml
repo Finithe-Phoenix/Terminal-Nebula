@@ -304,7 +304,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir review-kit
-          cp --parents docs/*.md docs/Ficha-ARM64.html examples/{equipo,linux}.sh \
+          cp --parents docs/*.md docs/Ficha-ARM64.html examples/{equipo,estado,linux}.sh \
             android/tools/check-*.py android/tools/{device-metrics,sign-pilot}.py \
             android/app/src/main/AndroidManifest.xml tests/{device_review,device_metrics,release,update}.py \
             evidence/{pilot-device-review,device-review}.json review-kit/

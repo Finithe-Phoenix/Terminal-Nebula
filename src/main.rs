@@ -30,6 +30,10 @@ neb session rename NOMBRE NUEVO
 Ctrl+] desconecta el cliente y deja viva la shell.";
 
 pub(crate) fn tty_size() -> io::Result<nix::pty::Winsize> {
+    tty_size_for(nix::libc::STDIN_FILENO)
+}
+
+fn tty_size_for(fd: std::os::fd::RawFd) -> io::Result<nix::pty::Winsize> {
     use nix::{errno::Errno, libc, pty::Winsize};
     let mut ws = Winsize {
         ws_row: 0,
@@ -38,7 +42,7 @@ pub(crate) fn tty_size() -> io::Result<nix::pty::Winsize> {
         ws_ypixel: 0,
     };
     // SAFETY: TIOCGWINSZ writes into a live, correctly sized winsize.
-    Errno::result(unsafe { libc::ioctl(0, libc::TIOCGWINSZ, &mut ws) })?;
+    Errno::result(unsafe { libc::ioctl(fd, libc::TIOCGWINSZ, &mut ws) })?;
     Ok(ws)
 }
 

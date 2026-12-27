@@ -430,25 +430,81 @@ impl Store {
         if json {
             writeln!(out, "{}", serde_json::json!({"schema":1,"tasks":result}))?;
         } else {
-            writeln!(out, "SESIÓN\tINTENTO\tESTADO\tSALIDA\tTIEMPO")?;
-            for task in result {
-                let label = match task.state {
-                    "ready" => "Sin ejecutar",
-                    "running" => "En curso",
-                    "finished" => "Terminada",
-                    "launch_failed" => "No arrancó",
-                    _ => "Sin confirmar",
-                };
-                write!(out, "{}\t{}\t{label}\t", task.name, task.attempt)?;
-                if let (Some(code), Some(ms)) = (task.exit_code, task.elapsed_ms) {
-                    writeln!(out, "{code}\t{ms}ms")?;
-                } else {
-                    writeln!(out, "-\t-")?;
-                }
-            }
+            let width = crate::tty_size_for(nix::libc::STDOUT_FILENO)
+                .map(|s| usize::from(s.ws_col))
+                .ok()
+                .filter(|w| *w > 0)
+                .unwrap_or(80);
+            render_status(&mut out, &result, width)?;
         }
         Ok(())
     }
+}
+
+fn render_status(out: &mut impl Write, tasks: &[Current], width: usize) -> io::Result<()> {
+    if tasks.is_empty() {
+        return writeln!(out, "Sin tareas");
+    }
+    // Names are ASCII. All labels and numbers use single-cell characters.
+    let names = tasks.iter().map(|t| t.name.len()).max().unwrap_or(0).max(6);
+    let attempts = tasks
+        .iter()
+        .map(|t| t.attempt.to_string().len())
+        .max()
+        .unwrap_or(0)
+        .max(7);
+    let times = tasks
+        .iter()
+        .filter_map(|t| t.elapsed_ms)
+        .max()
+        .unwrap_or(0)
+        .to_string()
+        .len();
+    let table = names + attempts + 13 + 6 + (times + 3).max(6) + 8 <= width;
+    if table {
+        writeln!(
+            out,
+            "{:<names$}  {:>attempts$}  {:<13}  {:>6}  TIEMPO",
+            "SESIÓN", "INTENTO", "ESTADO", "SALIDA"
+        )?;
+    }
+    for task in tasks {
+        let label = match task.state {
+            "ready" => "Sin ejecutar",
+            "running" => "En curso",
+            "finished" => "Terminada",
+            "launch_failed" => "No arrancó",
+            _ => "Sin confirmar",
+        };
+        if table {
+            write!(
+                out,
+                "{:<names$}  {:>attempts$}  {label:<13}  ",
+                task.name, task.attempt
+            )?;
+            if let (Some(code), Some(ms)) = (task.exit_code, task.elapsed_ms) {
+                writeln!(out, "{code:>6}  {ms} ms")?;
+            } else {
+                writeln!(out, "{:>6}  -", "-")?;
+            }
+        } else {
+            let title = format!("{}  #{}  {label}", task.name, task.attempt);
+            if title.chars().count() <= width {
+                writeln!(out, "{title}")?;
+            } else {
+                writeln!(out, "{}  #{}\n  {label}", task.name, task.attempt)?;
+            }
+            if let (Some(code), Some(ms)) = (task.exit_code, task.elapsed_ms) {
+                let details = format!("  Salida {code}  {ms} ms");
+                if details.len() <= width {
+                    writeln!(out, "{details}")?;
+                } else {
+                    writeln!(out, "  Salida {code}\n  {ms} ms")?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

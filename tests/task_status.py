@@ -2,6 +2,8 @@
 import ctypes
 import json
 import os
+import pty
+import termios
 from pathlib import Path
 import select
 import sqlite3
@@ -80,6 +82,27 @@ with tempfile.TemporaryDirectory() as temp:
     assert (root / "tally").read_text() == "una\n"
     cli("run", "api", "sh", "-c", "exit 17", expected=17)
     check(2, "finished", 17)
+    # stdout controls the layout even if stdin is redirected from /dev/null.
+    master, slave = pty.openpty()
+    try:
+        for cols in (20, 32, 36, 48, 80, 120):
+            termios.tcsetwinsize(slave, (25, cols))
+            subprocess.run([binary, "status"], env=env, cwd=root, stdin=subprocess.DEVNULL,
+                           stdout=slave, timeout=5, check=True)
+            assert select.select([master], [], [], 5)[0]
+            data = os.read(master, 4096)
+            while select.select([master], [], [], .05)[0]:
+                data += os.read(master, 4096)
+            output = data.decode()
+            assert all(len(line) <= cols for line in output.splitlines()), output
+            assert "Terminada" in output and "Sin ejecutar" in output and "17" in output
+            if cols < 48:
+                assert "Salida 17" in output and "api  #2" in output and "SESIÓN" not in output
+            else:
+                assert "SESIÓN" in output and "TIEMPO" in output
+    finally:
+        os.close(slave)
+        os.close(master)
     previous = cli("list", "--json")
     cli("run", "api", "./nonexistent", expected=1)
     check(3, "launch_failed")

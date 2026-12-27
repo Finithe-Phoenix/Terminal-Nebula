@@ -33,6 +33,9 @@ La carpeta y la duración cambian según el equipo.
 Ejecuta `neb status` para ver todas las tareas, o `neb status ejemplo`
 para ver una sola. Para automatizar, usa `neb status ejemplo --json`.
 Un proceso puede leer el estado mientras otro ejecuta la tarea.
+En una pantalla estrecha aparece el nombre con el número de intento
+(por ejemplo `demo  #2`) y los resultados debajo. La tabla se usa cuando
+caben las columnas. El ancho de la terminal no afecta al JSON.
 
 ~~~json
 {"schema":1,"tasks":[{"name":"ejemplo","attempt":2,"state":"running","exit_code":null,"elapsed_ms":null}]}
