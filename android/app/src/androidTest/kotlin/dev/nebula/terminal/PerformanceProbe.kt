@@ -183,14 +183,20 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
         ready("first prompt") { view.frame?.visible?.contains("nebula $") == true }
         settle()
         lateinit var first: Shell
+        lateinit var original: android.widget.TextView
+        lateinit var background: android.graphics.drawable.Drawable
         ui {
             check(view.isHardwareAccelerated)
             first = shell()
+            original = checkNotNull(app.window.decorView.findViewWithTag<android.widget.TextView>(first))
+            check(original.isSelected)
+            background = checkNotNull(original.background)
             key(KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
         }
         ready("second prompt") { shell() !== first && prompt() }
         var previous: Frame? = null
         ui {
+            check(original.isAttachedToWindow && !original.isSelected && original.background === background)
             first.timeFrames = true
             shell().timeFrames = true
             previous = first.frame
@@ -203,6 +209,7 @@ internal class PerformanceProbe(private val runner: Instrumentation) {
                 prompt() && view.frame!!.visible.contains("PERF_TWO café")
         }
         measure("return to hidden shell", { prompt() && view.frame!!.visible.contains("120\nPERF_ONE") }) { tab() }
+        ui { check(original.isSelected && original.background === background) }
         measure("return to second shell", { prompt() && view.frame!!.visible.contains("PERF_TWO café") }) { tab() }
         compare()
     }

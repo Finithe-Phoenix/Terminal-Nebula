@@ -50,7 +50,7 @@ internal fun tabPicker(app: Activity, owner: SessionService, appearance: Appeara
         isSaveEnabled = false
     }
     val results = box()
-    val list = ScrollView(app).apply { addView(results) }
+    val list = ScrollView(app).apply { preferSmoothMotion(); addView(results) }
     val dialog = AlertDialog.Builder(app).setView(body).create()
     fun choose(shell: Shell) {
         dialog.dismiss()

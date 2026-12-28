@@ -10,7 +10,9 @@ import android.view.Gravity
 import android.view.Window
 import android.widget.*
 
-internal fun keycap(color: Int, radius: Int) = RippleDrawable(
+internal fun keycap(color: Int, radius: Int): RippleDrawable = keycap(ColorStateList.valueOf(color), radius)
+
+internal fun keycap(color: ColorStateList, radius: Int) = RippleDrawable(
     ColorStateList.valueOf(0x38ffffff), GradientDrawable().apply {
         cornerRadius = radius.toFloat()
         setColor(color)
@@ -90,7 +92,7 @@ internal class AppearanceDialog(
             isAccessibilityHeading = true
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         })
-        root.addView(ScrollView(app).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(ScrollView(app).apply { preferSmoothMotion(); addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
         val preview = text("").apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO

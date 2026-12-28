@@ -202,7 +202,7 @@ internal class Projects(
             } else text("Necesitas ${panes.length()} pestañas libres. Ocultar un panel conserva su proceso.",14,colors.danger)
             button("Exportar TOML") { dismiss(); exportText = source; pick("$name.toml") }
             button("Cancelar") { dismiss() }
-            preview.setContentView(ScrollView(app).apply { addView(body) })
+            preview.setContentView(ScrollView(app).apply { preferSmoothMotion(); addView(body) })
             preview.window?.setBackgroundDrawableResource(android.R.color.transparent)
             preview.window?.setLayout(minOf(dp(500), app.resources.displayMetrics.widthPixels - dp(20)), -2)
             show(preview)

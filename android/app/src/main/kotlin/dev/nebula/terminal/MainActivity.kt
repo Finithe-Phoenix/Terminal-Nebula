@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.WindowInsetsController
@@ -146,6 +147,7 @@ class MainActivity : Activity() {
         root.addView(top)
         tabs = row()
         strip = HorizontalScrollView(this).apply {
+            preferSmoothMotion()
             isHorizontalScrollBarEnabled = false
             setPadding(dp(10), 0, dp(10), dp(5))
             addView(tabs)
@@ -183,6 +185,7 @@ class MainActivity : Activity() {
         root.addView(status, -1, -2)
         tools = row().apply { setPadding(dp(4), 0, dp(4), 0) }
         toolStrip = HorizontalScrollView(this).apply {
+            preferSmoothMotion()
             isHorizontalScrollBarEnabled = false
             addView(tools)
         }
@@ -650,8 +653,13 @@ class MainActivity : Activity() {
     private fun refreshTabs(restyle: Boolean = false) {
         // Reuse the measured controls for a selection change. Replacing
         // them leaves zero-sized tap targets until the next layout pass.
-        if (tabs.childCount != shells.size ||
-            shells.indices.any { tabs.getChildAt(it).tag !== shells[it] }) tabs.removeAllViews()
+        // Shells append in order. Drop only closed controls, preserving
+        // the existing layout and touch targets when another tab opens.
+        var indexInStrip = 0
+        while (indexInStrip < tabs.childCount) {
+            if (tabs.getChildAt(indexInStrip).tag === shells.getOrNull(indexInStrip)) indexInStrip++
+            else tabs.removeViewAt(indexInStrip)
+        }
         for ((index, shell) in shells.withIndex()) {
             val selected = current === shell
             val existing = tabs.getChildAt(index) as? TextView
@@ -682,11 +690,13 @@ class MainActivity : Activity() {
             val label = shell.label
             if (tab.text != label) tab.text = label
             showActivity(tab, shell)
-            if (existing == null || restyle || tab.isSelected != selected) {
-                tab.isSelected = selected
-                tab.setTextColor(if (selected) violet else muted)
-                tab.background = controlBackground(if (selected) colors.active else Color.TRANSPARENT, dp(10))
+            if (existing == null || restyle) {
+                val states = arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf())
+                tab.setTextColor(ColorStateList(states, intArrayOf(violet, muted)))
+                val fill = ColorStateList(states, intArrayOf(colors.active, Color.TRANSPARENT))
+                tab.background = keycap(fill, (application as NebulaApplication).keyRadius(dp(10)))
             }
+            if (tab.isSelected != selected) tab.isSelected = selected
             if (selected) tab.post {
                 if (tab.isSelected) tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height))
             }
@@ -769,7 +779,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         AlertDialog.Builder(this).setTitle("Seleccionar salida visible")
-            .setView(ScrollView(this).apply { addView(text) }).setPositiveButton("Cerrar", null).show()
+            .setView(ScrollView(this).apply { preferSmoothMotion(); addView(text) }).setPositiveButton("Cerrar", null).show()
     }
 
     private fun openFiles() {

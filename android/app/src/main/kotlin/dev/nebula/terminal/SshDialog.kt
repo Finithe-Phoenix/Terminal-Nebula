@@ -47,7 +47,7 @@ internal class SshDialog(private val app: Activity, private val open: (SshProfil
             line(title, 20, colors.text)
             build()
         }
-        val view = AlertDialog.Builder(app).setView(ScrollView(app).apply { addView(body) })
+        val view = AlertDialog.Builder(app).setView(ScrollView(app).apply { preferSmoothMotion(); addView(body) })
             .setCancelable(allowCancel).create()
         view.setOnCancelListener { dismiss() }
         dialog = view

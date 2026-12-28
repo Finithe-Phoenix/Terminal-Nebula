@@ -44,6 +44,7 @@ class BackupActivity : Activity() {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
         scroll = ScrollView(this).apply {
+            preferSmoothMotion()
             setBackgroundColor(colors.background)
             setOnApplyWindowInsetsListener { view, insets ->
                 val x = maxOf(dp(18), (resources.displayMetrics.widthPixels - dp(580)) / 2)

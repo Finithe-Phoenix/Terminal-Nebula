@@ -100,6 +100,7 @@ internal class TerminalView(context: Context) : View(context) {
     val cols get() = (width / cw).toInt().coerceIn(8, 320)
 
     init {
+        preferSmoothMotion()
         isFocusableInTouchMode = true
         isFocusable = true
         isClickable = true

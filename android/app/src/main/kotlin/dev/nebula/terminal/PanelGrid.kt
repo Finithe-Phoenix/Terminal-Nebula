@@ -187,6 +187,7 @@ internal class PanelGrid(
         var initial = Panels()
         var moved = false
         fun setRatio(value: Int, x: Boolean = across) {
+            if (value == (if (x) panels.x else panels.y)) return
             panels = if (x) panels.copy(x = value) else panels.copy(y = value)
             this@PanelGrid.requestLayout()
         }

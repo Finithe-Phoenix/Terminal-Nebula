@@ -111,6 +111,7 @@ internal class CommandDialog(
         empty.gravity = Gravity.CENTER
         body.addView(empty, LinearLayout.LayoutParams(-1,0,1f))
         body.addView(ListView(app).apply {
+            preferSmoothMotion()
             dividerHeight = dp(1)
             divider = android.graphics.drawable.ColorDrawable(panel)
             adapter = this@CommandDialog.adapter

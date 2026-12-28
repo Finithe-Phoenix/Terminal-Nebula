@@ -3,6 +3,14 @@ package dev.nebula.terminal
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
+import android.view.View
+
+// Android votes for a refresh rate while this view draws. Leave the
+// actual rate and idle downshift to the system and the user's power mode.
+internal fun View.preferSmoothMotion() {
+    if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+}
 
 internal enum class Palette(
     val title: String, ink: String, panel: String, key: String, active: String,

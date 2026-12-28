@@ -152,6 +152,7 @@ class FilesActivity : Activity() {
         })
         rail.gap()
         list = ListView(this).apply {
+            preferSmoothMotion()
             divider = null
             dividerHeight = dp(5)
             adapter = Entries()
@@ -203,6 +204,8 @@ class FilesActivity : Activity() {
             val view = recycled as? LinearLayout ?: row().apply {
                 pad(10)
                 addView(label("", 12).apply {
+                    background = keycap(colors.key, dp(7))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
                 }, dp(46), dp(38))
@@ -214,12 +217,13 @@ class FilesActivity : Activity() {
                 addView(label("›", 22, colors.muted))
             }
             val active = name == entry && file != null
-            view.background = keycap(if (active) colors.active else colors.panel, dp(12))
+            if (view.tag != active) {
+                view.tag = active
+                view.background = keycap(if (active) colors.active else colors.panel, dp(12))
+            }
             (view.getChildAt(0) as TextView).apply {
                 text = if (dir) "/" else entry.substringAfterLast('.', "TXT").take(4).uppercase()
                 setTextColor(if (dir) colors.accent else colors.good)
-                background = keycap(colors.key, dp(7))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val lines = view.getChildAt(2) as LinearLayout
             (lines.getChildAt(0) as TextView).text = entry
@@ -337,6 +341,7 @@ class FilesActivity : Activity() {
             val content = if (binary) "Vista previa no disponible. Puedes exportar el archivo completo."
                 else data.getString("text").ifEmpty { "Archivo vacío" }
             detail.addView(ScrollView(this).apply {
+                preferSmoothMotion()
                 background = keycap(colors.panel, dp(10))
                 addView(label(content, look.size, if (binary) colors.muted else colors.text).apply {
                     setPadding(dp(14), dp(14), dp(14), dp(14))

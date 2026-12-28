@@ -55,6 +55,7 @@ class DiagnosticActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = ScrollView(this).apply {
+            preferSmoothMotion()
             setBackgroundColor(ink)
             isFillViewport = true
             setOnApplyWindowInsetsListener { v, insets ->
