@@ -64,8 +64,8 @@ internal class Frame(bytes: ByteArray) {
     val runs by decoded
     val prepared get() = decoded.isInitialized()
 
-    val visible by lazy {
-        buildString {
+    val visible by lazy(LazyThreadSafetyMode.NONE) {
+        buildString((runs.size * 32).coerceAtMost(4096)) {
             var y = 0
             var x = 0
             for (run in runs) {
@@ -101,7 +101,9 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
             else if (prefix == "sh") title else "$prefix · $title"
     }
 
-    private val main = Handler(Looper.getMainLooper())
+    // Keep PTY events in FIFO order on one handler, but allow ready echoes
+    // to reach the pending traversal across a ViewRoot sync barrier.
+    private val main = Handler.createAsync(Looper.getMainLooper())
     private val output = java.util.concurrent.atomic.AtomicBoolean()
     fun takeOutput() = output.getAndSet(false)
     private val latest = AtomicReference<Frame?>()
@@ -175,7 +177,11 @@ internal class Shell(val id: Int, home: String, libraries: String, rows: Int, co
         fun publish(next: Frame) {
             if (!next.highlighted) activeQuery = ""
             next.matchText = activeQuery
-            if (viewed) next.runs
+            // The visible view needs the accessibility text on every frame.
+            // Prepare it before publication and never build it for private tabs.
+            if (viewed) {
+                if (mode == TabMode.PRIVATE) next.runs else next.visible
+            }
             if (next.modes and 8 != 0) output.set(true)
             // Keep only the newest screen, including searches during bursts.
             if (timeFrames) next.timing = Frame.Timing(System.nanoTime())

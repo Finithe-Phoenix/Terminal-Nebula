@@ -178,6 +178,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), 0, dp(8), 0)
             setSingleLine()
             minHeight = dp(28)
+            setOnClickListener { statusClicked() }
         }
         root.addView(status, -1, -2)
         tools = row().apply { setPadding(dp(4), 0, dp(4), 0) }
@@ -461,9 +462,17 @@ class MainActivity : Activity() {
             finishAndRemoveTask()
             return
         }
+        val previous = if (tab === current) terminal.frame else null
         grid.update(tab)
-        if (tab === current) updateStatus()
-        else if (tab.unread) {
+        if (tab === current) {
+            val next = tab.frame
+            // A new live frame only changes terminal contents. Command
+            // callbacks reuse the same frame and must still update status.
+            if (previous == null || next == null || previous === next || tab.finished ||
+                previous.offset != next.offset || previous.highlighted != next.highlighted) {
+                updateStatus()
+            }
+        } else if (tab.unread) {
             val i = shells.indexOf(tab)
             if (i >= 0) (tabs.getChildAt(i) as? TextView)?.let { showActivity(it, tab) }
         }
@@ -711,13 +720,17 @@ class MainActivity : Activity() {
         }
         val text = if (service?.layoutAvailable == false) "Temporal · $message" else message
         if (status.text.toString() != text) status.text = text
-        status.setOnClickListener {
-            if (frame != null && (frame.offset > 0 || frame.highlighted)) tab.send(scroll = -100000)
-            else if (result != null && tab.mode != TabMode.PRIVATE) {
-                AlertDialog.Builder(this).setTitle(result.detail)
-                    .setMessage(result.directory.ifEmpty { "Carpeta desconocida" })
-                    .setPositiveButton("Cerrar",null).show()
-            }
+    }
+
+    private fun statusClicked() {
+        val tab = current ?: return
+        val frame = tab.frame
+        val result = tab.last
+        if (frame != null && (frame.offset > 0 || frame.highlighted)) tab.send(scroll = -100000)
+        else if (result != null && tab.mode != TabMode.PRIVATE) {
+            AlertDialog.Builder(this).setTitle(result.detail)
+                .setMessage(result.directory.ifEmpty { "Carpeta desconocida" })
+                .setPositiveButton("Cerrar", null).show()
         }
     }
 

@@ -96,6 +96,20 @@ impl Cell {
         self.attrs = attrs;
     }
 
+    /// Single-byte continuation of an existing ASCII style run.
+    /// The packed length also excludes wide cells and continuations.
+    #[must_use]
+    #[inline]
+    pub fn ascii_like(&self, first: &Self) -> Option<u8> {
+        match self.len {
+            1 if self.attrs == first.attrs => Some(self.contents[0]),
+            0 if self.attrs == first.attrs
+                && (self.bgcolor() != crate::Color::Default
+                    || self.inverse() || self.underline()) => Some(b' '),
+            _ => None,
+        }
+    }
+
     /// Returns the text contents of the cell.
     ///
     /// Can include multiple unicode characters if combining characters are

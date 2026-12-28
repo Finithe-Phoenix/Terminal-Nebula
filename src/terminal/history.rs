@@ -19,7 +19,6 @@ pub(super) struct History {
     pages: VecDeque<Page>,
     rows: usize,
     bytes: usize,
-    scratch: String,
     // Extra rows above vt100's oldest viewport.
     deep: usize,
     selected: Option<(String, isize)>,
@@ -30,17 +29,12 @@ impl vt100::Callbacks for History {
         if !self.enabled || alternate {
             return;
         }
-        self.scratch.clear();
-        contents
-            .write_formatted_basic(&mut self.scratch, &mut Default::default())
-            .unwrap();
         if self.pages.back().is_none_or(|p| p.ends.len() == PAGE) {
             self.pages.push_back(Page::default());
         }
         let page = self.pages.back_mut().unwrap();
         let start = page.text.len();
-        page.text
-            .extend(vt100::capture::basic_formatted_to_plain(&self.scratch));
+        contents.append_plain(&mut page.text);
         self.bytes += page.text.len() - start;
         page.ends.push(page.text.len() as u32);
         self.rows += 1;
@@ -94,8 +88,7 @@ impl History {
 
     pub(super) fn compact(parser: &mut Parser) -> usize {
         let (screen, history) = parser.screen_and_callbacks_mut();
-        let mut freed = screen.compact_scrollback() + history.scratch.capacity();
-        history.scratch = String::new();
+        let mut freed = screen.compact_scrollback();
         for page in &mut history.pages {
             let text = page.text.capacity();
             let ends = page.ends.capacity();

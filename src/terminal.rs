@@ -412,6 +412,15 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
     for row in prefix..rows.get() {
         let mut run = None;
         for (col, cell) in screen.cells_in_row(row - prefix) {
+            if let Some((first, _)) = run
+                && let Some(byte) = cell.ascii_like(first)
+            {
+                out.push(byte);
+                continue;
+            }
+            if let Some((_, start)) = run.take() {
+                finish_ascii(&mut out, start);
+            }
             if cell.is_wide_continuation() {
                 continue;
             }
@@ -420,7 +429,6 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
             let default_fg = cell.fgcolor() == vt100::Color::Default;
             let default_bg = cell.bgcolor() == vt100::Color::Default;
             if !cell.has_contents() && default_bg && !cell.inverse() && !cell.underline() {
-                run = None;
                 continue;
             }
             let fg = color(cell.fgcolor(), 0xe2e7f5);
@@ -438,30 +446,32 @@ fn encode(screen: &vt100::Screen, history: &History, exit: Option<i32>) -> Vec<u
             } else {
                 " "
             };
-            let style = (fg, bg, flags);
-            let (offset, start) = match run {
-                Some((prev, off, start)) if prev == style && text.is_ascii() => (off, start),
-                _ => {
-                    let off = out.len();
-                    out.extend(row.to_be_bytes());
-                    out.extend(col.to_be_bytes());
-                    out.extend([0; 2]);
-                    out.extend(fg.to_be_bytes());
-                    out.extend(bg.to_be_bytes());
-                    out.push(flags);
-                    out.extend([0; 2]);
-                    (off, col)
-                }
-            };
+            let start = out.len();
+            out.extend(row.to_be_bytes());
+            out.extend(col.to_be_bytes());
+            out.extend((1 + u16::from(cell.is_wide())).to_be_bytes());
+            out.extend(fg.to_be_bytes());
+            out.extend(bg.to_be_bytes());
+            out.push(flags);
+            out.extend((text.len() as u16).to_be_bytes());
             out.extend(text.as_bytes());
-            let width = col - start + 1 + u16::from(cell.is_wide());
-            out[offset + 4..offset + 6].copy_from_slice(&width.to_be_bytes());
-            let len = (out.len() - offset - 17) as u16;
-            out[offset + 15..offset + 17].copy_from_slice(&len.to_be_bytes());
-            run = text.is_ascii().then_some((style, offset, start));
+            if text.is_ascii() {
+                run = Some((cell, start));
+            }
+        }
+        if let Some((_, start)) = run {
+            finish_ascii(&mut out, start);
         }
     }
     out
+}
+
+// Only single-column ASCII cells share a run. Patch its width and byte
+// count once, even when the final cell lands at the right margin.
+fn finish_ascii(out: &mut [u8], start: usize) {
+    let len = ((out.len() - start - 17) as u16).to_be_bytes();
+    out[start + 4..start + 6].copy_from_slice(&len);
+    out[start + 15..start + 17].copy_from_slice(&len);
 }
 
 fn color(value: vt100::Color, default: u32) -> u32 {
@@ -515,6 +525,84 @@ mod tests {
         let mut byte = [0];
         drop(writer);
         assert_eq!(nix::unistd::read(&reader, &mut byte).unwrap(), 1);
+    }
+
+    #[test]
+    fn run_boundaries_keep_gaps_unicode_backgrounds_and_right_margin() {
+        let mut p = parser();
+        p.process("AB\x1b[2Ccd界e\u{301}fg\x1b[44mXYZ\x1b[K".as_bytes());
+        let packet = frame(p.screen(), None);
+        let mut body = &packet[11..];
+        let mut runs = Vec::new();
+        while !body.is_empty() {
+            let word = |at| u16::from_be_bytes([body[at], body[at + 1]]);
+            let end = 17 + usize::from(word(15));
+            runs.push((
+                word(2),
+                word(4),
+                std::str::from_utf8(&body[17..end]).unwrap(),
+            ));
+            body = &body[end..];
+        }
+        assert_eq!(
+            runs,
+            [
+                (0, 2, "AB"),
+                (4, 2, "cd"),
+                (6, 2, "界"),
+                (8, 1, "e\u{301}"),
+                (9, 2, "fg"),
+                (11, 9, "XYZ      ")
+            ]
+        );
+    }
+
+    #[test]
+    fn recycled_rows_match_plain_capture_and_start_empty() {
+        #[derive(Default)]
+        struct Compare(usize);
+        impl vt100::Callbacks for Compare {
+            fn on_scroll(&mut self, row: vt100::capture::RowContents<'_>, _: bool) {
+                let mut styled = String::new();
+                row.write_formatted_basic(&mut styled, &mut Default::default())
+                    .unwrap();
+                let mut plain = String::from("prefix|");
+                row.append_plain(&mut plain);
+                assert_eq!(
+                    &plain[7..],
+                    vt100::capture::basic_formatted_to_plain(&styled).collect::<String>()
+                );
+                self.0 += 1;
+            }
+        }
+        let mut p = vt100::Parser::new_with_callbacks(
+            2.try_into().unwrap(),
+            20.try_into().unwrap(),
+            1,
+            Compare::default(),
+        );
+        for line in [
+            "abc",
+            "",
+            "x\x1b[3C界",
+            "\x1b[31me\u{301}fg\x1b[0m",
+            "01234567890123456789",
+            "x\x1b[44m\x1b[K\x1b[0m",
+            "",
+            "",
+            "",
+        ] {
+            p.process(line.as_bytes());
+            p.process(b"\r\n");
+            assert!(
+                p.screen()
+                    .cells_in_row(1)
+                    .all(|(_, cell)| !cell.has_contents()
+                        && cell.bgcolor() == vt100::Color::Default
+                        && !cell.is_wide_continuation())
+            );
+        }
+        assert_eq!(p.callbacks().0, 7);
     }
 
     #[test]
@@ -722,5 +810,35 @@ mod remote_tests {
         let final_frame = t.step(b"", 24, 80, 0, -1).unwrap().unwrap();
         assert_eq!(&final_frame[..4], &255i32.to_be_bytes());
         assert!(final_frame.windows(4).any(|v| v == b"tail"));
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "microbenchmark, run with --release --ignored --nocapture"]
+fn viewport_cost() {
+    for (rows, cols, text) in [
+        (46u16, 52u16, "0123456789ab ".repeat(4)),
+        (48, 140, "0123456789abcdef ".repeat(8)),
+        (46, 52, "\x1b[32musuario\x1b[0m $ cargo test 🦀".to_owned()),
+        (46, 52, "abc".to_owned()),
+    ] {
+        let mut p = vt100::Parser::new(rows.try_into().unwrap(), cols.try_into().unwrap(), 0);
+        p.process(format!("{text}\r\n").repeat(usize::from(rows)).as_bytes());
+        let mut samples = Vec::new();
+        for _ in 0..13 {
+            let start = std::time::Instant::now();
+            for _ in 0..500 {
+                std::hint::black_box(frame(std::hint::black_box(p.screen()), None));
+            }
+            samples.push(start.elapsed().as_nanos() / 500);
+        }
+        samples.sort_unstable();
+        println!(
+            "{rows}x{cols} input_bytes={} median_ns={} bytes={}",
+            text.len(),
+            samples[6],
+            frame(p.screen(), None).len()
+        );
     }
 }

@@ -54,6 +54,11 @@ impl BasicFormattedCaptureState {
 pub struct RowContents<'a>(pub(crate) &'a crate::row::Row);
 
 impl RowContents<'_> {
+    /// Appends one basic row without emitting SGR codes or a newline.
+    pub fn append_plain(&self, out: &mut alloc::string::String) {
+        let _ = self.0.write_basic(out, None);
+    }
+
     /// Writes the contents of the row to the provided buffer, in the same
     /// format as [`Screen::contents_formatted_basic`].
     ///

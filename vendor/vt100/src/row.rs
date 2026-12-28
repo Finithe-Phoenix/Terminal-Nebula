@@ -161,15 +161,38 @@ impl Row {
         (old - self.cells.capacity()) * core::mem::size_of::<crate::Cell>()
     }
 
-    /// Trims trailing blank cells from the row.
-    pub fn trim(&mut self) {
+    /// Keep the full-width allocation on the live grid for short lines.
+    /// Copying a small prefix avoids shrinking and reallocating a full row
+    /// on every newline. All cells after the prefix are already blank.
+    pub fn take_for_scrollback(&mut self) -> Self {
+        let len = self.trimmed_len();
+        let cols = self.cols();
+        if len > self.cells.len() / 2 {
+            self.cells.truncate(len);
+            self.cells.shrink_to_fit();
+            return core::mem::replace(self, Self::new(cols));
+        }
+        let cells = self.cells[..len].to_vec();
+        self.cells[..len].fill(crate::Cell::new());
+        Self {
+            cells,
+            wrapped: core::mem::take(&mut self.wrapped),
+        }
+    }
+
+    fn trimmed_len(&self) -> usize {
         let excess = self
             .cells
             .iter()
             .rev()
             .take_while(|c| **c == crate::cell::Cell::DEFAULT)
             .count();
-        self.cells.truncate(self.cells.len() - excess);
+        self.cells.len() - excess
+    }
+
+    /// Trims trailing blank cells from the row.
+    pub fn trim(&mut self) {
+        self.cells.truncate(self.trimmed_len());
         self.cells.shrink_to_fit();
     }
 
@@ -388,6 +411,14 @@ impl Row {
         writer: &mut impl alloc::fmt::Write,
         current_attrs: &mut crate::attrs::Attrs,
     ) -> alloc::fmt::Result {
+        self.write_basic(writer, Some(current_attrs))
+    }
+
+    pub fn write_basic(
+        &self,
+        writer: &mut impl alloc::fmt::Write,
+        mut attrs: Option<&mut crate::attrs::Attrs>,
+    ) -> alloc::fmt::Result {
         let mut prev_was_wide = false;
         let mut num_empty = 0;
 
@@ -406,9 +437,11 @@ impl Row {
                 writer.write_char(' ')?;
             }
 
-            let new_attrs = *cell.attrs();
-            new_attrs.write_escape_code_diff_fmt(writer, current_attrs)?;
-            *current_attrs = new_attrs;
+            if let Some(current) = attrs.as_deref_mut() {
+                let new_attrs = *cell.attrs();
+                new_attrs.write_escape_code_diff_fmt(writer, current)?;
+                *current = new_attrs;
+            }
             if cell.has_contents() {
                 writer.write_str(cell.contents())?;
             } else {

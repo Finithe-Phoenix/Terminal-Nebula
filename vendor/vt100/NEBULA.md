@@ -39,3 +39,18 @@ Al actualizar la dependencia, revisar primero si upstream ya expone
 estas operaciones. Conservar desactivadas las características por
 defecto. La compilación Android incluye el texto de la licencia en los
 avisos de Rust y verifica su presencia en ambas APK.
+
+## Coste por pantalla y por línea
+
+`Cell::ascii_like` permite agrupar caracteres de un byte con atributos
+idénticos. Los espacios con fondo, subrayado o vídeo inverso cuentan como
+celdas visibles. Los caracteres anchos y las marcas combinadas se tratan aparte.
+`Row::take_for_scrollback` conserva el búfer de la pantalla viva cuando la
+línea ocupa como máximo la mitad de las columnas. `RowContents::append_plain`
+comparte con la captura básica la lógica de espacios y caracteres anchos y
+omite la generación de secuencias de color en el historial de texto.
+
+Para medir solo la codificación de la pantalla en memoria se puede ejecutar
+`cargo test --locked --release --lib viewport_cost -- --ignored --nocapture`.
+La prueba utiliza 13 lotes de 500 pantallas por caso e informa la mediana
+por pantalla en nanosegundos. No incluye el dibujo de Android.
