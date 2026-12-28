@@ -62,7 +62,9 @@ def measure(apk, baseline, folder):
     versions = {"baseline": baseline, "candidate": ROOT}
     samples = {key: [] for key in versions}
     for key, source in versions.items():
-        build(source, folder / key, manifest, folder / "build")
+        # Both checkouts vendor vt100 at the same package version. Sharing
+        # a target directory can link the candidate against baseline code.
+        build(source, folder / key, manifest, folder / "build" / key)
     if (folder / "baseline").read_bytes() == (folder / "candidate").read_bytes():
         raise ValueError("Los dos ejecutables son idénticos")
     order = ["baseline", "candidate", "candidate", "baseline"]
